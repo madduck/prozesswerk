@@ -1,0 +1,184 @@
+# prozesswerk
+
+Guidance for coding agents. `prozesswerk` is a process engine that coordinates
+people through steps, like a team's shared to-do list with rules: tasks, sign-offs,
+parallel work and final deliverables. Voting is one kind of step, not the purpose.
+It is a REST API with WebSocket endpoints, written in Python.
+
+Priorities, in order: correctness and security of authentication, clarity of
+code, then performance.
+
+Specs are in `docs/`: `auth.md` for identity, sessions and the CLI login, and
+`processes.md` for processes, retries and notifications. `user-stories.md` lists
+the behaviour they must satisfy. Read the relevant spec before changing its area.
+Decisions and their reasons are in `docs/decisions/`.
+
+## Stack
+
+- FastAPI. REST and WebSocket endpoints share dependency-injected auth.
+- SQLModel on SQLAlchemy 2.0 and Pydantic. Drop to SQLAlchemy constructs where
+  they are clearer, especially for group sync.
+- Alembic for migrations. Every schema change ships with one.
+- Authlib for the browser OIDC flow (authorisation code with PKCE).
+- PyJWT: `PyJWKClient` for IdP tokens during login and refresh only; HS256 for
+  engine tokens.
+- argon2-cffi for password hashing.
+
+## Document map
+
+Read the relevant document before changing its area. Decisions and their reasons are in
+`docs/decisions/`, indexed in its README.
+
+- `docs/processes.md`: definitions, actors, quorum, votes, outcomes, retries, escalation,
+  webhooks, reverts. The behaviour of runs.
+- `docs/data-model.md`: tables, keys, constraints, and how events map to them.
+- `docs/api.md`: every route, its caller, and its CLI command.
+- `docs/auth.md`: identity, sessions, local accounts and the CLI login.
+- `docs/operations.md`: deployment, configuration, secrets, backup, failure behaviour.
+- `docs/testing.md`: test levels, golden runs, traceability.
+- `docs/threat-model.md`: threats, their controls, and their tests.
+- `docs/glossary.md`: the meaning of every term used in the specs.
+- `docs/user-stories.md`: the behaviour each area must satisfy. IDs are stable.
+- `docs/notes-to-future-self.md`: deferred items, triggers and next steps.
+
+## Engine rules
+
+These apply to all code, in addition to the rules below.
+
+- Engine code contains no user-visible text. Labels, outcome names in displays, email
+  text and anything a person reads come from the process bundle (ADR-0051). Engine codes
+  (`count`, `note`, `veto`, `ok`, `expired`, `forced`, `exhausted`) and event type names are
+  the exception: they are the API contract, and they stay in English.
+- Every story test carries a `story` marker with the story ID. A story with no test fails
+  the build unless it is marked withdrawn.
+- Golden runs in `tests/golden/` are the acceptance tests for behaviour. Write the golden
+  run before the code that makes it pass. Change an expected trace only with a reviewed
+  snapshot update (ADR-0057).
+- PostgreSQL is the only supported database. PostgreSQL-specific features are isolated in
+  named modules, and each is listed in the notes file (ADR-0053).
+- The two spikes (SpiffWorkflow, PgQueuer) run before any production code that depends on
+  them. Record each result in its ADR (ADR-0015, ADR-0020).
+- Time is injected. Nothing reads the wall clock in engine code; replay never does.
+
+## Development
+
+- Use `uv`: `uv sync --locked` to set up, `uv add` to add dependencies (with
+  `--group dev` for tooling), `uv run` for project tools, `uv build` for
+  distributions.
+- Prefer existing dependencies and the standard library. Ask before adding
+  runtime dependencies.
+
+## Authentication rules
+
+These are non-negotiable.
+
+- Engine tokens are the only tokens the API and WebSockets accept. Never
+  validate IdP tokens on a request.
+- Verify engine tokens with HS256 only. Reject every other algorithm, including
+  `none`.
+- Key users on `(provider, subject)`, never on email. Never link identities by
+  email.
+- Authorisation reads group membership from the database, never from token
+  claims.
+- OIDC group sync replaces only `source = 'oidc'` memberships. Never touch
+  `source = 'local'` rows.
+- Unknown group names are ignored. `OIDCConfig.autocreate_groups` stays off
+  unless explicitly enabled for a deployment.
+- Store refresh tokens only as SHA-256 hashes. Reuse of a rotated refresh token
+  revokes the session.
+- Never put tokens in query strings. Cookie-authenticated WebSocket upgrades
+  must pass the `Origin` allow-list check.
+- `?all=1` changes only what the login page shows. It must not alter any check.
+- Never log passwords or password hashes.
+- Local accounts are created only by the admin CLI. No self-registration and no
+  self-service password reset.
+
+## Sessions and revocation
+
+Revocation is checked at refresh. API and WebSocket requests validate the
+engine token's signature, audience and expiry only. Revoking a session
+therefore takes effect within the access token TTL (5 minutes). This is the
+accepted staleness bound. Changing it requires updating `docs/auth.md` and this
+file together.
+
+## Decisions and specs
+
+- Record each decision that changes behaviour, data, dependencies or security as
+  an ADR in `docs/decisions/`, using `TEMPLATE.md`. Do not restate its reasoning
+  in specs or code comments.
+- When a decision changes, update its ADR and add a History line in the same
+  commit as the spec or code change.
+- Deferred items, things to verify and bridges to cross later are tracked in
+  `docs/notes-to-future-self.md`. Add to it when you defer something.
+- User story IDs are stable (`US-<AREA>-<NN>`). Never renumber. Withdraw a
+  story rather than deleting it. See `docs/user-stories.md`.
+- Keep `docs/user-stories.md` in step with the behaviour. A story with no test is
+  not done.
+- ADR-0027 is a buy-first decision: we build on SpiffWorkflow until it becomes
+  too costly to work with. If that happens, challenge the ADR. Record the cost,
+  then evaluate the fallback director or alternatives before adding more
+  workarounds.
+- Implementation spikes are time-boxed. Their result is recorded in the
+  relevant ADR before the code that depends on it is merged.
+
+## Testing
+
+- Use test-driven development for behavioural changes and bug fixes. Assert on
+  observable behaviour. Keep fixtures deterministic.
+- Run relevant tests during development, then the full suite:
+
+  ```sh
+  uv run pre-commit run --all-files
+  uv run pytest --cov-fail-under=100
+  ```
+
+- Maintain 100% statement and branch coverage. Justify each exclusion
+  individually.
+- Auth changes need tests for the cases listed in `docs/auth.md`. Use a mock
+  OIDC provider with a generated JWKS key. Never test against a live IdP.
+- Run the migration tests after any model change.
+- Do not weaken checks, remove assertions, or mark regressions as expected
+  failures. Report any check you did not run, and why.
+
+## Implementation
+
+- Keep changes focused. Do not refactor, reformat or upgrade unrelated code or
+  dependencies. Flag them instead.
+- Preserve public interfaces unless the task requires a change.
+- Use relative imports within the package, and module-level imports. Ask before
+  introducing exceptions outside tests.
+- Use Google-style docstrings and type annotations for public functions.
+- Keep message output separate from diagnostics. Make user-facing strings
+  translatable.
+- Keep HTTP and WebSocket handlers thin. Routes never parse tokens; they use the
+  `current_user` dependency (REST) or its WebSocket equivalent.
+- Update affected docs, docstrings and comments in the same change.
+- Use British spelling and UTF-8 typography in prose, except where literal
+  syntax or protocol requirements dictate otherwise.
+
+## Command-line interface
+
+- The CLI is a Typer application. Configuration comes from pydantic-settings:
+  a TOML file in the platformdirs config directory, overridden by environment
+  variables and then flags.
+- The CLI calls the API over HTTP with `httpx2`. It has no direct database
+  access, with two exceptions: `prozesswerk admin bootstrap` and migrations.
+- Request and response models live in `prozesswerk.api.schemas`, shared by
+  routes and the CLI client. Do not duplicate them.
+- Every API route has a CLI command, or appears in the exemption list in the
+  test suite with a stated reason. The test fails otherwise.
+- Admin-only routes and commands require membership of the `Administrators` group.
+- Store only the engine refresh token locally, in a file readable only by its
+  owner (mode 0600). Never store IdP tokens or passwords.
+
+## Git and files
+
+- Inspect the working tree and current branch before editing. Continue on the
+  assigned branch, or create `feature/<short-name>` from `main`. Ask if
+  ownership is unclear.
+- Preserve unrelated changes and respect agent-managed worktrees.
+- Keep each logical change, with its tests and docs, in one commit. Use
+  scope-prefixed messages such as `auth:` or `docs:`, not Conventional Commits.
+- Do not commit to `main`, push, merge or rewrite history without authorisation.
+- Do not access credentials, `.env` files or unrelated local data. Do not edit
+  generated artifacts, virtual environments or vendored dependencies.

@@ -1,0 +1,22 @@
+# ADR-0053: PostgreSQL only, through SQLAlchemy
+
+- **Status:** Accepted
+- **Specs:** `docs/operations.md, docs/data-model.md`
+- **Date:** 2026-12-13
+
+## Context
+
+The engine's durability depends on transactions, enum types, row locks and partial indexes. Supporting several databases would multiply that testing. But the code should not lock us to one database without need.
+
+## Decision
+
+PostgreSQL is the only officially supported database. It is already required by PgQueuer (ADR-0020), so it is kept. Code uses SQLModel and SQLAlchemy abstractions wherever they can express the need. Any PostgreSQL-specific feature (dialect enums, partial unique indexes, `SELECT ... FOR UPDATE`, queue library internals) must be isolated in a named module, with a comment saying why, and recorded in this ADR's History.
+
+## Consequences
+
+Tests run against PostgreSQL, so dialect features are exercised, not assumed. Moving to another database later means revisiting the listed features, not rewriting the model.
+
+## History
+
+- 2026-12-13: Accepted.
+- 2026-12-13: Confirmed. PostgreSQL stays, as PgQueuer requires it.

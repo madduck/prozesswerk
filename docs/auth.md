@@ -1,0 +1,266 @@
+# Authentication design
+
+This document describes how `prozesswerk` authenticates users, manages
+sessions, and syncs group membership. `AGENTS.md` holds the rules; this file
+holds the reasoning and the detailed flows.
+
+## Overview
+
+The engine is the only issuer of tokens that the API and WebSockets accept.
+Users can authenticate through OIDC or with a local account. Both end in the
+same place: the engine issues a short-lived access token and a rotating refresh
+token. Only refresh talks to the IdP, and only for OIDC sessions.
+
+## Identity model
+
+Three tables, deliberately separate:
+
+- `user`: `id`, `display_name`, `email`, `is_active`. Email is an attribute,
+  never a key.
+- `identity`: `user_id`, `provider`, `subject`, unique on `(provider, subject)`.
+  Provider is `oidc:<issuer>` or `local`. For OIDC, subject is the `sub` claim.
+  For local, subject is the username.
+- `local_credential`: `user_id` (primary key), `password_hash`. Kept apart from
+  `user` so the OIDC path never touches passwords.
+
+OIDC users are created on first successful login, in the same transaction as
+group sync. Email and display name refresh from claims on every login and
+refresh. Local and OIDC identities are never linked automatically. Linking is
+an explicit admin action and is out of scope for now.
+
+## Local accounts
+
+Local auth is off by default and enabled with `AuthConfig.local_enabled`.
+
+- Accounts are created by `prozesswerk users create`. There is no
+  self-registration, and no self-service or email-based password reset. An
+  admin can set a new password through the CLI.
+- Passwords are hashed with argon2id.
+- Login checks a dummy hash when the username is unknown, so timing does not
+  reveal which usernames exist. Unknown user and wrong password return the same
+  response.
+- Failed logins are rate-limited per username and per client IP.
+- With `local_enabled` false, the local login endpoint returns 404 and refresh
+  rejects existing local sessions. Local users and their data are kept.
+  Disabling is not deletion.
+- Startup fails if neither OIDC nor local auth is enabled.
+
+## Login entry point
+
+`GET /auth/login` is the single browser entry point.
+
+- By default it redirects straight to the IdP. If OIDC is the only enabled
+  method, users never see an intermediate page.
+- `?all=1` renders the chooser: OIDC, plus the local form if local auth is
+  enabled. With local auth disabled, the chooser offers OIDC only.
+- `?all=1` changes what is shown and nothing else. No other query parameter may
+  change authentication behaviour.
+- The OIDC redirect uses PKCE, plus `state` and `nonce`, all verified on the
+  callback.
+
+## Sessions and tokens
+
+Every successful login creates a row in `session` and returns a token pair.
+
+- **Access token:** JWT signed with HS256 using a secret from settings. Lifetime
+  5 minutes (`SessionConfig.access_token_ttl`). Claims: `sub` (user id), `sid`
+  (session id), `aud`, `iat`, `exp`. Verification pins HS256 and rejects all
+  other algorithms, including `none`.
+- **Refresh token:** opaque random value of at least 256 bits, returned once.
+  Stored only as a SHA-256 hash in `session`, with `user_id`, `provider`,
+  `expires_at`, `revoked_at`, and the hash of the current token.
+- **Rotation:** each refresh issues a new refresh token and invalidates the old
+  one.
+- **Reuse:** presenting an already-rotated refresh token revokes the session.
+  Treat it as compromise.
+- **Revocation:** setting `revoked_at` ends the session. It is checked at
+  refresh, so the staleness bound is the access token TTL. API and WebSocket
+  requests do not query the session table.
+- **Deactivation:** a user with `is_active = false` cannot refresh, for any
+  provider.
+- **Admin revocation:** administrators revoke a user's sessions through
+  `POST /users/{id}/sessions/revoke` or the CLI. Each revocation is recorded in the
+  system log with a reason (ADR-0046).
+
+Only the engine verifies access tokens. If another service must verify them,
+move to asymmetric signing first and record that decision below.
+
+## Group membership
+
+Each membership row records its source.
+
+- `group_membership`: `user_id`, `group_id`, `source`. Primary key
+  `(user_id, group_id, source)`. Source is `oidc` or `local`.
+- OIDC sync writes only `oidc` rows. Admin actions write only `local` rows.
+- A user's effective groups are the union of both sources.
+- Authorisation reads this table. Group claims in any token are never trusted
+  for authorisation.
+
+## Group sync
+
+The IdP is the source of truth for `oidc` rows only. Sync runs on initial OIDC
+login and on every OIDC refresh. Nothing else writes `oidc` rows.
+
+1. Read the groups claim from the validated ID token. The name comes from
+   `OIDCConfig.groups_claim` (default `groups`). Azure AD may send a different
+   claim or group IDs; the config controls this.
+2. A missing claim means an empty set, so the user loses all `oidc` groups. Log
+   a warning on refresh, since this usually means a misconfigured IdP scope.
+3. Replace the user's `oidc` rows with the claimed set. Do not merge. Never
+   touch `local` rows.
+4. Ignore unknown group names. `OIDCConfig.autocreate_groups` can create them,
+   but it is off by default in every environment, including development. Anyone
+   who can create a group in the IdP could otherwise create groups here.
+5. Sync and login writes share one transaction. A failed sync must not leave a
+   partial membership set.
+
+`sync_identity` in the auth module is the only place this logic lives.
+
+## Refresh flow
+
+`POST /auth/refresh` with a refresh token:
+
+1. Look up the session by the token's hash. If the token was already rotated,
+   revoke the session and return 401.
+2. Reject if the session is revoked or expired, if the user is deactivated, or
+   if the provider is `local` and local auth is disabled.
+3. For an OIDC session, exchange the refresh token at the IdP's token endpoint
+   with the `refresh_token` grant. Validate the returned ID token (`iss`, `aud`,
+   `exp`, signature via JWKS). If it has no ID token, fetch claims from userinfo
+   once, during refresh only. Run `sync_identity`. If the IdP rejects the token,
+   revoke the session and return 401. Do not retry.
+4. For a local session, skip the IdP entirely.
+5. Issue a new access token, rotate the refresh token, and update the session.
+
+## API and WebSocket authentication
+
+- Browsers carry the access token in a cookie set at login: `HttpOnly`,
+  `Secure`, `SameSite=Lax`.
+- Other clients send `Authorization: Bearer <token>`.
+- Validation checks signature, `aud` and `exp`. It does not contact the IdP and
+  does not query the session table.
+- Cookie-authenticated WebSocket upgrades must pass an `Origin` allow-list
+  check. Browsers send cookies on cross-origin WebSocket requests, so without
+  this check a malicious site can open an authenticated socket.
+- Tokens never go in query strings. They leak into logs and proxies.
+- Reject before accepting the socket if validation fails.
+- Close the socket with a defined close code when the token's `exp` passes. The
+  client refreshes and reconnects.
+- Permission checks inside a connection re-read group membership from the
+  database, not from the token captured at connect time.
+
+## Command-line interface
+
+### Libraries
+
+- **Typer** for commands, declared with type hints.
+- **pydantic-settings** for configuration. Precedence is flags, then
+  environment, then the TOML file, then defaults. Invalid values fail at
+  startup.
+- **httpx2** as the HTTP client. It is maintained by the Pydantic team and
+  requires Python 3.11 or later. Confirm that its test transport works with the
+  API test harness before relying on it.
+- **platformdirs** for config and data locations.
+
+### Login
+
+The engine brokers the login, so the CLI never handles IdP tokens.
+
+- **Device flow (preferred).** The CLI calls `POST /auth/cli/device`. The engine
+  starts the device authorisation grant with Authentik and returns the user code
+  and verification URI. The CLI polls `POST /auth/cli/token`. The engine polls
+  Authentik on its behalf, and when the user approves, it runs `sync_identity`,
+  creates a session and returns an engine refresh token.
+- **Loopback redirect (fallback).** The CLI starts a listener on
+  `127.0.0.1` and opens the browser login. The engine redirects back to the
+  loopback address with a one-time code, which the CLI exchanges for an engine
+  session. Authentik is configured with the regular expression
+  `http://127\.0\.0\.1:\d+/callback` as an allowed redirect URI, so any port
+  works. The pattern covers only that path on loopback.
+- **Local accounts.** `prozesswerk login --local` prompts for the password and
+  posts it to the local login endpoint.
+
+After login the CLI stores the refresh token and renews its access token
+through `POST /auth/refresh`, like any other client. The file is written with
+mode 0600.
+
+### Admin group
+
+Admin rights come from membership of the group named `Administrators`. Membership
+can arrive from either source:
+
+- An Authentik group named `Administrators`, synced as an `oidc` membership.
+- A `local` membership, assigned by another admin.
+
+Because unknown group names are ignored, the `Administrators` group must exist
+before any sync. A migration seeds it. Its name is fixed in code, not configuration.
+
+### Bootstrap
+
+The first admin cannot log in until an admin exists, so
+`prozesswerk admin bootstrap` creates the first local admin directly in the
+database. It runs only on the server host, requires database access, refuses to
+run if an admin already exists, and is the only command that bypasses the API.
+
+### Keeping the CLI and API in sync
+
+- Routes and CLI commands share schemas from `prozesswerk.api.schemas`.
+- A test lists every route. Each must map to a CLI command or to an exemption
+  with a reason. A new route without either fails the build.
+- CLI tests run against the real application through the API test transport,
+  not a mock server.
+
+## Decisions
+
+The decisions behind this document are recorded in `docs/decisions/`:
+ADR-0001 to ADR-0012 cover identity, sessions, local accounts, groups, the CLI and
+its login. This document links to them rather than restating them.
+
+## Test coverage
+
+OIDC:
+
+- First login creates the user; repeat login updates attributes.
+- Group addition and removal take effect on login and on refresh.
+- A missing groups claim removes all `oidc` groups.
+- Unknown group names are ignored unless `autocreate_groups` is enabled.
+- An expired access token closes a WebSocket.
+
+Local:
+
+- Local login returns 404 when disabled, and refresh rejects existing local
+  sessions.
+- Unknown username and wrong password return the same response.
+- Repeated failures are rate-limited.
+- Passwords are stored only as argon2id hashes.
+
+Login entry point:
+
+- `GET /auth/login` redirects to the IdP by default.
+- `?all=1` shows only the enabled methods.
+- Startup fails when no login method is enabled.
+
+Sessions:
+
+- Refresh rotates the token, and the old one stops working.
+- Reuse of a rotated token revokes the session.
+- A deactivated user cannot refresh. A revoked session cannot refresh.
+- Access tokens signed with any algorithm other than HS256, including `none`,
+  are rejected.
+
+Group membership:
+
+- OIDC sync leaves `local` rows alone, and local rows survive OIDC login and
+  refresh.
+- Effective groups are the union of both sources.
+
+WebSockets:
+
+- A cookie-authenticated upgrade from a disallowed `Origin` is rejected.
+
+CLI:
+
+- Every API route maps to a CLI command or an exemption with a reason.
+- Device login stores only the engine refresh token, with mode 0600.
+- `admin bootstrap` refuses to run when an admin already exists.
+- Admin-only commands are rejected for non-admin users.

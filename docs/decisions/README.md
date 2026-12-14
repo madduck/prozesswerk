@@ -1,0 +1,79 @@
+# Architecture decision records
+
+Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
+`docs/` describe the design. These records explain why it is that way.
+
+## Rules
+
+- Every decision that changes behaviour, data, dependencies or security has a
+  record.
+- When a decision changes, update its record and add a line to its History.
+  Do not delete history.
+- Set Status to `Superseded by ADR-NNNN` when a new record replaces it, and
+  create the new record.
+- A spec that depends on a record links to it. Specs do not restate the record's
+  decision in a way that could drift.
+- Use `docs/decisions/TEMPLATE.md` for new records and number them in sequence.
+
+## Index
+
+| Record | Title | Status |
+| --- | --- | --- |
+| [0001](0001-engine-issued-sessions.md) | Engine-issued sessions | Accepted |
+| [0002](0002-identity-keyed-on-issuer-and-subject.md) | Identity keyed on issuer and subject | Accepted |
+| [0003](0003-group-membership-sources-and-oidc-sync.md) | Group membership sources and OIDC sync | Accepted |
+| [0004](0004-optional-local-accounts.md) | Optional local accounts | Accepted |
+| [0005](0005-seamless-oidc-login.md) | Seamless OIDC login | Accepted |
+| [0006](0006-token-lifetime-and-revocation-checkpoint.md) | Token lifetime and revocation checkpoint | Accepted |
+| [0007](0007-hs256-for-engine-tokens.md) | HS256 for engine tokens | Accepted |
+| [0008](0008-no-admin-endpoint-for-session-revocation-yet.md) | No admin endpoint for session revocation yet | Superseded by ADR-0046. Was: Accepted |
+| [0009](0009-administrators-group-and-bootstrap.md) | Administrators group and bootstrap | Accepted |
+| [0010](0010-cli-libraries-and-configuration.md) | CLI libraries and configuration | Accepted |
+| [0011](0011-cli-authentication.md) | CLI authentication | Accepted |
+| [0012](0012-cli-and-api-stay-in-sync.md) | CLI and API stay in sync | Accepted |
+| [0013](0013-event-log-as-the-source-of-truth.md) | Event log as the source of truth | Accepted |
+| [0014](0014-immutable-versioned-definitions.md) | Immutable, versioned definitions | Accepted |
+| [0015](0015-bpmn-execution-with-spiffworkflow.md) | BPMN execution with SpiffWorkflow | Accepted, first task is a spike |
+| [0016](0016-cel-for-conditions-expressions-and-quorum.md) | CEL for conditions, expressions and quorum | Accepted |
+| [0017](0017-actor-resolution-and-quorum.md) | Actor resolution and quorum | Accepted |
+| [0018](0018-approval-rounds-data-policy-and-rejection.md) | Approval rounds, data policy and rejection | Partly superseded by ADR-0040 and ADR-0041 |
+| [0019](0019-step-urls-and-task-access.md) | Step URLs and task access | Partly superseded by ADR-0047 (the step URL is no longer built by the engine) |
+| [0020](0020-pgqueuer-for-background-jobs.md) | PgQueuer for background jobs | Accepted, transactional enqueue is verified first |
+| [0021](0021-service-tasks-retry-policies-and-parking.md) | Service tasks, retry policies and parking | Accepted |
+| [0022](0022-escalation-instead-of-deadlines.md) | Escalation instead of deadlines | Superseded by ADR-0022 (boundary timers, same number) |
+| [0022](0022-escalation-via-boundary-timers.md) | Escalation via boundary timer events | Accepted, strategy catalogue pending |
+| [0023](0023-notifications-email-and-signed-webhooks.md) | Notifications: email and signed webhooks | Accepted |
+| [0024](0024-data-separated-from-events-redaction-on-absence.md) | Data separated from events, redaction on absence | Accepted |
+| [0025](0025-scale-availability-and-deployment.md) | Scale, availability and deployment | Accepted |
+| [0026](0026-svelte-ui-with-live-updates-over-websockets.md) | Svelte UI with live updates over WebSockets | Accepted |
+| [0027](0027-buy-first-build-on-spiffworkflow.md) | Buy first: build on SpiffWorkflow | Accepted |
+| [0028](0028-calendar-time-deadlines.md) | Calendar-time deadlines | Accepted |
+| [0029](0029-closed-outcome-vocabulary.md) | Closed outcome vocabulary | Accepted |
+| [0030](0030-no-sweeper-no-run-lease.md) | No sweeper and no run lease | Accepted |
+| [0031](0031-database-enforced-vocabularies.md) | Database-enforced vocabularies and loud writes | Accepted |
+| [0032](0032-form-validation-blank-is-unanswered.md) | Form validation: blank is unanswered | Accepted |
+| [0033](0033-designer-modeler-with-bpmn-js.md) | Designer modeler with bpmn-js | Accepted |
+| [0034](0034-one-engine-per-organisation.md) | One engine per organisation | Accepted |
+| [0035](0035-definition-deployment-and-start-authorisation.md) | Definition deployment and start authorisation | Accepted |
+| [0036](0036-kickoff-data.md) | Kickoff data at run start | Accepted |
+| [0037](0037-submissions-per-round.md) | Submissions per round | Accepted |
+| [0038](0038-reverting-an-instance.md) | Reverting and reopening a run | Accepted |
+| [0039](0039-irreversible-service-tasks.md) | Irreversible service tasks | Accepted |
+| [0040](0040-votes-quorum-and-round-closing.md) | Votes, quorum and round closing | Accepted |
+| [0041](0041-proxy-votes-and-owner-overrides.md) | Proxy votes and owner overrides | Accepted |
+| [0042](0042-unknown-outcome-of-a-service-call.md) | Unknown outcome of a service call | Accepted |
+| [0043](0043-system-audit-log.md) | System audit log | Accepted |
+| [0044](0044-one-round-per-activation.md) | One round per activation | Accepted |
+| [0045](0045-api-conventions.md) | API conventions | Accepted |
+| [0046](0046-session-revocation-endpoint.md) | Session revocation endpoint | Accepted |
+| [0047](0047-engine-knows-no-ui.md) | The engine knows no UI | Accepted |
+| [0048](0048-definition-bundles-and-templates.md) | Definition bundles and notification emails | Accepted |
+| [0049](0049-declared-webhooks-and-deployment-bindings.md) | Declared webhooks and deployment bindings | Accepted |
+| [0050](0050-notification-retention.md) | Notification retention | Accepted |
+| [0051](0051-process-vocabulary.md) | Process vocabulary | Accepted |
+| [0052](0052-declared-actors.md) | Declared actors | Accepted |
+| [0053](0053-postgresql-only-through-sqlalchemy.md) | PostgreSQL only, through SQLAlchemy | Accepted |
+| [0054](0054-encryption-key-from-secret-store.md) | Encryption key from the deployment secret store | Accepted |
+| [0055](0055-availability-and-recovery-targets.md) | Availability and recovery targets | Accepted |
+| [0056](0056-cel-library.md) | CEL library | Proposed, pending approval as a runtime dependency |
+| [0057](0057-golden-runs-as-python-tests.md) | Golden runs as Python tests with inline snapshots | Accepted |

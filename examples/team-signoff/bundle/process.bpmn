@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:pw="https://prozesswerk.example/ns"
+             id="team-signoff" targetNamespace="https://prozesswerk.example/examples">
+  <process id="team_signoff" name="Team sign-off" isExecutable="true">
+    <extensionElements>
+      <pw:actors>
+        <pw:actor name="jane" person="jane"/>
+        <pw:actor name="finance" group="Finance"/>
+        <pw:actor name="joe" person="joe"/>
+        <pw:actor name="alice" person="alice"/>
+        <pw:actor name="emily" person="emily"/>
+      </pw:actors>
+      <pw:startRule kind="person" ref="jane"/>
+    </extensionElements>
+
+    <startEvent id="start"/>
+    <sequenceFlow id="f0" sourceRef="start" targetRef="draft"/>
+
+    <userTask id="draft" name="Draft">
+      <extensionElements>
+        <pw:actor source="slot" ref="jane"/>
+        <pw:label action="Draft done" done="Drafted"/>
+        <pw:choices>
+          <pw:choice code="count" label="Draft done"/>
+        </pw:choices>
+        <pw:quorum expr="one"/>
+        <pw:form>{"type": "object", "required": ["summary"],
+          "properties": {"summary": {"type": "string"}}}</pw:form>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="f1" sourceRef="draft" targetRef="signoff"/>
+
+    <userTask id="signoff" name="Sign-off">
+      <extensionElements>
+        <pw:actor source="slot" ref="finance"/>
+        <pw:label action="Sign off" done="Signed off"/>
+        <pw:choices>
+          <pw:choice code="count" label="Sign off"/>
+          <pw:choice code="note" label="Raise a concern"/>
+          <pw:choice code="veto" label="Reject"/>
+        </pw:choices>
+        <pw:quorum expr="one"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="f2" sourceRef="signoff" targetRef="fork"/>
+
+    <parallelGateway id="fork"/>
+    <sequenceFlow id="f3" sourceRef="fork" targetRef="joe_task"/>
+    <sequenceFlow id="f4" sourceRef="fork" targetRef="alice_task"/>
+
+    <userTask id="joe_task" name="Joe's task">
+      <extensionElements>
+        <pw:actor source="slot" ref="joe"/>
+        <pw:label action="Done" done="Done"/>
+        <pw:choices><pw:choice code="count" label="Done"/></pw:choices>
+        <pw:quorum expr="one"/>
+      </extensionElements>
+    </userTask>
+    <userTask id="alice_task" name="Alice's task">
+      <extensionElements>
+        <pw:actor source="slot" ref="alice"/>
+        <pw:label action="Done" done="Done"/>
+        <pw:choices><pw:choice code="count" label="Done"/></pw:choices>
+        <pw:quorum expr="one"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="f5" sourceRef="joe_task" targetRef="join"/>
+    <sequenceFlow id="f6" sourceRef="alice_task" targetRef="join"/>
+
+    <parallelGateway id="join"/>
+    <sequenceFlow id="f7" sourceRef="join" targetRef="finalise"/>
+
+    <userTask id="finalise" name="Finalise and submit">
+      <extensionElements>
+        <pw:actor source="slot" ref="emily"/>
+        <pw:label action="Submit" done="Submitted"/>
+        <pw:choices><pw:choice code="count" label="Submit"/></pw:choices>
+        <pw:quorum expr="one"/>
+        <pw:form>{"type": "object", "required": ["deliverable"],
+          "properties": {"deliverable": {"type": "string"}}}</pw:form>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="f8" sourceRef="finalise" targetRef="end"/>
+
+    <endEvent id="end"/>
+  </process>
+</definitions>

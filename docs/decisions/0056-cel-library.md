@@ -1,0 +1,48 @@
+# ADR-0056: CEL library
+
+- **Status:** Proposed, pending approval as a runtime dependency
+- **Specs:** `docs/processes.md`, `docs/testing.md`
+- **Date:** 2026-12-15
+
+## Context
+
+Conditions, quorum expressions and deploy-time checks are written in CEL (ADR-0016). The
+engine's routing and quorum must behave the way the expression reads, so the implementation
+should follow the language's reference semantics. The library is a runtime dependency and
+needs approval (AGENTS.md).
+
+Two Python options exist on PyPI:
+
+- **cel-expr-python** (cel-expr organisation, 0.1.4). A Python wrapper around the CEL C++
+  reference implementation. It supports declared variable types in the environment, which
+  the deploy-time checks need. It ships compiled code, so installation depends on wheels
+  for our platforms.
+- **cel-python** (cloud-custodian, 0.5.0, ten releases). A pure-Python implementation of
+  CEL. It installs anywhere and is simple to read, but it is a separate implementation, so
+  its behaviour at the edges may differ from the reference.
+
+## Decision
+
+Proposed: **cel-expr-python**. Routing and quorum are the core of the engine's behaviour,
+and they should follow the reference semantics rather than a re-implementation. The cost
+is compiled code and a younger package.
+
+Before acceptance, a spike must confirm:
+
+1. Wheels exist for the platforms we run on, including the container base image.
+2. The custom helpers (`one`, `majority`, `all`, `count(n)`, `percent(p)`, `min(a, b)`)
+   can be declared as functions in the environment.
+3. Deploy-time type checking rejects an undeclared variable.
+4. Evaluation can be bounded. The library may not bound cost itself, so expression depth
+   is checked on the parsed tree at deploy (threat T-16).
+
+If the spike fails on (1) or (2), fall back to cel-python and record the reason here.
+
+## Consequences
+
+One expression language, with reference semantics. Native code joins the dependency list,
+which the operations and supply-chain controls (T-31) must cover.
+
+## History
+
+- 2026-12-15: Proposed. Options compared. Spike to confirm before acceptance.

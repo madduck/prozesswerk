@@ -1,0 +1,186 @@
+# Operations
+
+Status: draft. How the engine is deployed, configured, upgraded, backed up and watched.
+Decisions still open are listed at the end.
+
+## Components
+
+| Component | Role | Count |
+| --- | --- | --- |
+| API process | Serves `/api/v1`, authentication and the device flow. Stateless. | One, for now |
+| Worker process | Runs the PgQueuer consumer: service steps, timers, escalations, notifications, webhooks, key rotation, expiry. | One (ADR-0025) |
+| PostgreSQL | Everything durable: definitions, runs, events, queue tables, system log. | One primary |
+| Reverse proxy | TLS, request size limits, HSTS. | One |
+| Secret store | Holds the encryption key and the signing secrets. | External |
+| SMTP relay | Sends email. | External |
+| Identity provider | Authentik (ADR-0001, ADR-0011). | External |
+
+API and worker are the same image with two entry points. Both connect to the same
+database.
+
+## Availability
+
+The target is 99.9% per calendar month (ADR-0025). That allows about 43 minutes of
+downtime a month. With one API process, one worker and one database, the database is
+the single point of failure, and a restart alone may use a large share of the budget.
+
+Required:
+
+- The API and worker run under a supervisor that restarts them on failure.
+- The database has automated failover, or a restore that can be completed within the
+  recovery target below. Decision needed: see Open decisions.
+
+Recovery targets, proposed:
+
+- **RPO** (data loss): 5 minutes, from continuous WAL archiving.
+- **RTO** (time to service): 30 minutes, for a failed database host.
+
+## Configuration
+
+Configuration uses pydantic-settings, with this precedence: flags, environment, TOML
+file, defaults (ADR-0010). The server and the CLI share the same settings classes.
+
+- Secrets never appear in the TOML file or in the repository. They come from the
+  environment or from files mounted by the secret store.
+- Settings are validated at startup. An invalid value stops the process before it
+  serves a request.
+- Settings groups: `AuthConfig`, `OIDCConfig`, `SessionConfig`, `BundleConfig`
+  (ADR-0048) and `CleanupConfig`. Others are as the specs name them.
+
+## Secrets
+
+| Secret | Used for | Rotation |
+| --- | --- | --- |
+| Encryption key (master) | Encrypts webhook secrets and bearer tokens at rest (ADR-0049). | See below |
+| Session signing secret | HS256 for engine tokens (ADR-0007). | Overlap of one access token lifetime, 5 minutes (ADR-0006) |
+| Webhook secrets | Signing per binding. | Per binding, with 24-hour overlap (API) |
+| Bearer tokens | Per binding, where chosen. | Per binding |
+| SMTP credentials | Email relay. | Per the relay's policy |
+| Identity provider client secret | If the confidential client is used. | Per the identity provider's policy |
+
+### Encryption key
+
+Ciphertext records which key encrypted it: a key id, stored next to the ciphertext. The
+master key comes from the secret store at startup and is never written to the database.
+
+Rotation: add a new key with a new id, encrypt new writes with it, and run a worker job
+that re-encrypts existing ciphertext under the new key. Once no ciphertext uses the old
+id, retire the old key. Retirement is recorded in the system log.
+
+## Migrations
+
+- Alembic, forward-only in production. Downgrades are restore-from-backup, not reverse
+  scripts.
+- Expand then contract. A change that breaks the previous API or worker is split across
+  two releases.
+- A migration sets the application role's grants, including the absence of update and
+  delete on the event, data and system log tables (ADR-0031).
+- Every migration is tested against a copy of the previous schema.
+
+## Upgrade order
+
+1. Take a backup, and confirm it restores (see Backup).
+2. Run migrations as a one-shot job, to head.
+3. Start the new worker, and stop the old one once its in-flight jobs finish. PgQueuer
+   leases make a stopped worker's unfinished jobs available to the new one.
+4. Start the new API, and stop the old one.
+5. Run the smoke test: start a run, complete a step, check the event log.
+
+Old and new versions must coexist for the duration of the upgrade. That is the expand
+rule above, and it is why migrations run before either process changes.
+
+## Backup and restore
+
+- Continuous WAL archiving to storage outside the database host, plus a daily base backup.
+- A restore drill once a quarter: restore to a clean host, run the smoke test.
+- After a restore, pending queue jobs are restored with the database. Notifications and
+  webhooks that were sent after the backup point may be sent again. Receivers handle
+  this through the event id, and email recipients may see a duplicate. This is the
+  at-least-once rule (ADR-0023).
+- Idempotency keys are restored with the database, so a retried request after the
+  restore returns its original result where it still exists.
+
+## Failure behaviour
+
+| Failure | Behaviour |
+| --- | --- |
+| API process crashes | Stateless; clients retry, and idempotency keys make the retry safe (ADR-0045). |
+| Worker crashes mid-job | PgQueuer's heartbeat requeues the job. Jobs re-read state before acting (data model, queue section). |
+| Worker crashes during a service call | An attempt with a start record and no outcome is an unknown outcome. The run parks for reconciliation (ADR-0042). |
+| Database unavailable | Writes fail loudly and nothing is partially recorded, because every change is one transaction (ADR-0031). |
+| Email relay unavailable | Notifications stay pending and retry under their policy. |
+| Webhook receiver unavailable | Deliveries retry under the policy, then record `NotificationFailed`. Later events still go out (ADR-0049). |
+| Engine token secret rotated early | Tokens signed with the old secret stop working after at most 5 minutes. |
+
+## Observability
+
+Logs are structured JSON. They never contain secrets, bearer tokens, form values or
+`Authorization` headers.
+
+Metrics:
+
+- Queue depth, and age of the oldest waiting job.
+- Job failures and retries, by job type.
+- Parked runs, by park reason.
+- Notifications pending and failed, by channel.
+- Unknown outcomes open.
+- Login failures and rate-limit hits.
+- API request rate, latency and 5xx rate.
+
+Alerts:
+
+- The oldest waiting job older than 10 minutes.
+- No worker heartbeat for 2 minutes.
+- Database unreachable.
+- Any unknown outcome open for longer than one working day.
+- Parked runs increasing over an hour.
+- API 5xx rate above a small threshold for 5 minutes.
+
+Endpoints:
+
+- `GET /healthz`: the process is alive.
+- `GET /readyz`: the database is reachable and migrations are at head.
+
+## Scheduled maintenance
+
+Run by the worker, on schedules set in `CleanupConfig`:
+
+- Expire idempotency keys older than `idempotency_retention` (default `PT24H`), checked
+  every `idempotency_cleanup_every` (default `PT1H`).
+- Remove expired sessions, checked every `session_cleanup_every` (default `P1D`).
+
+`CleanupConfig` is engine configuration, like the other settings groups. Changing a
+schedule needs no deployment change beyond restarting the worker.
+
+Run by an administrator, when wanted, through the CLI and API:
+
+- Queue prune (ADR-0021).
+- Notification prune (ADR-0050).
+- System-log actions are never pruned by these jobs.
+
+## Egress
+
+Outbound calls leave from the worker. Network policy should also block private and
+link-local ranges from the worker, as a second layer behind the address checks in
+ADR-0023. Email goes only to the configured relay.
+
+## Capacity
+
+Expected volume is tens of runs and events a day (ADR-0025). A small virtual machine and a
+small managed database are enough. No load test is planned. Revisit the single-worker
+decision when volume grows, or when queue latency is measured in production (see notes).
+
+## Bootstrap
+
+The first administrator is created on the server host with `prozesswerk admin bootstrap`
+(ADR-0009). Nothing else bypasses the API.
+
+## Decisions
+
+- **Database.** PostgreSQL only, through SQLAlchemy (ADR-0053).
+- **Availability and recovery.** 99.9% per month, RPO 5 minutes, RTO 30 minutes, managed
+  failover (ADR-0055). The RPO sets the WAL archive timeout.
+- **Encryption key.** From the deployment secret store. No cloud key service (ADR-0054).
+- **Idempotency key retention.** Configurable, default 24 hours.
+- **Session cleanup.** Configurable, default daily, in the worker.
+- **Cleanup schedules.** All cleanup periods are in `CleanupConfig`. Nothing is hard-coded.
