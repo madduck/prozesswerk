@@ -1,6 +1,6 @@
 # ADR-0015: BPMN execution with SpiffWorkflow
 
-- **Status:** Accepted, gateway and replay spike passed
+- **Status:** Accepted, token tests passed, CEL integration pending
 - **Specs:** `docs/processes.md`
 - **Date:** 2026-12-13
 
@@ -41,7 +41,17 @@ not SpiffWorkflow task UUIDs. The test supplies decisions through
 application database. The test covers single activations. Repeated activations
 need their own identity.
 
+`tests/unit/test_spiff_quorum.py` checks a fourth definition. Three instances
+start together. Recorded quorum results close the round after one, two or three
+completions. SpiffWorkflow cancels only the outstanding instances. This test
+uses native multi-instance XML inside the probe. It does not extend the public
+BPMN subset or test how the engine maps actors to instances.
+
+The full milestone in `docs/processes.md` still requires a real CEL adapter.
+Repeat these cases after the dependency decision in ADR-0056.
+
 ## History
 
 - 2026-12-13: Accepted.
 - 2026-12-14: Kept SpiffWorkflow after the gateway and replay spike.
+- 2026-12-14: Verified cancellation of outstanding parallel instances.
