@@ -11,30 +11,28 @@ the outcome in the relevant ADR or spec.
   transaction. This is not yet verified. Trigger: first implementation task.
   Action: run the prototype. If it fails, reopen ADR-0030 and design a liveness
   mechanism before continuing.
-- **SpiffWorkflow fitness.** ADR-0015 and ADR-0027 build on SpiffWorkflow.
-  Trigger: first implementation task. Action: run the three-definition spike,
-  covering gateway behaviour and replay. If it fails, build the director.
 - **Camunda and Flowable.** ADR-0027 assumes they are too heavy. This is
   untested. Trigger: a SpiffWorkflow workaround exceeds its stated cost. Action:
   evaluate both before adding more workarounds.
-- **httpx2 test transport.** ADR-0010 depends on it for CLI tests. Trigger: first
-  CLI test. Action: confirm the test transport works with our API harness. If it
-  does not, use httpx.
+- **httpx2 test transport.** ADR-0010 depends on it for CLI tests. Trigger:
+  first CLI test. Action: confirm the test transport works with our API harness.
+  If it does not, use httpx.
 
 ## Deferred on purpose
 
 - **Form data retention and erasure.** Deferred by decision. The data table is
   separate from events so this can be added later (ADR-0024). Trigger: first
   real personal data in production, or a compliance request.
-- **Replay after redaction.** Not supported. Replay is a debugging tool (ADR-0013).
-  Revisit only if an audit requirement needs replay of redacted runs.
-- **Business-hours deadlines.** Not supported (ADR-0028). Trigger: a process that
-  must not run its clock outside working hours.
+- **Replay after redaction.** Not supported. Replay is a debugging tool
+  (ADR-0013). Revisit only if an audit requirement needs replay of redacted
+  runs.
+- **Business-hours deadlines.** Not supported (ADR-0028). Trigger: a process
+  that must not run its clock outside working hours.
 - **Hash-chain tamper evidence.** Not in this version (US-AUD-04). Trigger: an
-  auditor asks for verifiable immutability.
-  Trigger: the first time an administrator needs to revoke a session in a hurry.
-- **Asymmetric engine tokens.** HS256 for now (ADR-0007). Trigger: another service
-  must verify engine tokens.
+  auditor asks for verifiable immutability. Trigger: the first time an
+  administrator needs to revoke a session in a hurry.
+- **Asymmetric engine tokens.** HS256 for now (ADR-0007). Trigger: another
+  service must verify engine tokens.
 - **Multi-tenancy.** One engine per organisation (ADR-0034). Trigger: the number
   of organisations makes separate deployments unmanageable.
 - **Escalation strategy catalogue.** Pending (ADR-0022). Trigger: the first
@@ -44,8 +42,8 @@ the outcome in the relevant ADR or spec.
 - **Voting-based rejection.** Not in this version (ADR-0018).
 - **Loops and retry budgets.** Not in the subset. Trigger: a process needs a
   bounded retry of a user task. Revisit the loop guard then.
-- **Other notification channels.** Email and webhooks only (ADR-0023). Trigger: a
-  channel is needed that a webhook cannot serve.
+- **Other notification channels.** Email and webhooks only (ADR-0023). Trigger:
+  a channel is needed that a webhook cannot serve.
 - **Horizontal scaling.** Single worker (ADR-0025). Trigger: sustained queue
   backlog or the availability target being missed.
 
@@ -64,27 +62,28 @@ the outcome in the relevant ADR or spec.
 
 ## Deferred from the voting design
 
-- **Delegation to a standing deputy.** Actors pre-assign a deputy who may vote for
-  them. Proxy voting by the owner covers the immediate need (ADR-0041). Trigger:
-  the first time an owner proxies for the same person repeatedly.
+- **Delegation to a standing deputy.** Actors pre-assign a deputy who may vote
+  for them. Proxy voting by the owner covers the immediate need (ADR-0041).
+  Trigger: the first time an owner proxies for the same person repeatedly.
 - **Message events.** Manual close is an engine command, not a BPMN message, so
   message events stay out of the subset (ADR-0040). Revisit if a process needs
   BPMN-native coordination with an outside system.
 
-- **Auto-advance with a block present.** When a block is cast before quorum, does
-  auto-advance still complete at quorum, closing as `veto`, or does the round
-  wait for every actor to vote? Currently the former. Trigger: first real process
-  with blocking and auto-advance.
+- **Auto-advance with a block present.** When a block is cast before quorum,
+  does auto-advance still complete at quorum, closing as `veto`, or does the
+  round wait for every actor to vote? Currently the former. Trigger: first real
+  process with blocking and auto-advance.
 
-- **Human step for unknown service outcomes.** ADR-0042 is an explicit exception to
-  the no-administrator rule. Trigger: the first real unknown outcome. Revisit if
-  designers want unattended recovery for specific tools, which would need the
+- **Human step for unknown service outcomes.** ADR-0042 is an explicit exception
+  to the no-administrator rule. Trigger: the first real unknown outcome. Revisit
+  if designers want unattended recovery for specific tools, which would need the
   tool to be safe to re-run.
 
-- **Migration of runs already in progress.** Out of scope for now: a running process stays
-  on its template (ADR-0014). Revisit when a process must change mid-run. Open
-  question to answer then: when a run moves while a round is open, does the
-  round carry over unchanged, or close and reopen on the same step with prefill?
+- **Migration of runs already in progress.** Out of scope for now: a running
+  process stays on its template (ADR-0014). Revisit when a process must change
+  mid-run. Open question to answer then: when a run moves while a round is open,
+  does the round carry over unchanged, or close and reopen on the same step with
+  prefill?
 
 ## Quick pass, closed
 
@@ -108,37 +107,42 @@ the outcome in the relevant ADR or spec.
 
 ## Open with the bundle and template design
 
-- **Size caps.** The proposed defaults are in ADR-0048. Confirm them before the first
-  deployment.
-- **HTML email.** Deferred. If wanted, it is a new ADR covering a Markdown or HTML
-  renderer, a sanitiser, a text part for `multipart/alternative`, and whether
-  placeholder values are escaped before rendering. Without the last point, a value
-  containing markup could change the email's structure.
+- **Size caps.** The proposed defaults are in ADR-0048. Confirm them before the
+  first deployment.
+- **HTML email.** Deferred. If wanted, it is a new ADR covering a Markdown or
+  HTML renderer, a sanitiser, a text part for `multipart/alternative`, and
+  whether placeholder values are escaped before rendering. Without the last
+  point, a value containing markup could change the email's structure.
 
 ## Resolved
 
-- Late group joiners do not see open steps. Membership is frozen at activation, which keeps quorum fixed (ADR-0017). Confirmed.
+- Late group joiners do not see open steps. Membership is frozen at activation,
+  which keeps quorum fixed (ADR-0017). Confirmed.
 
 - `pw:veto` is not allowed by default (ADR-0040). Confirmed.
-- Notification rows are kept and prunable by an administrator at any time (ADR-0050).
+- Notification rows are kept and prunable by an administrator at any time
+  (ADR-0050).
 
 ## Resolved
 
 - Header injection is handled by folding, not refusal (threat model T-17).
 - `pw:proxy ownerAsActor` is configurable, default `forbid` (threat model T-04).
-- No notification rate limit for now (threat model T-24). Revisit if a flood happens.
-- Audit against database administrators is not a current priority (threat model T-28).
+- No notification rate limit for now (threat model T-24). Revisit if a flood
+  happens.
+- Audit against database administrators is not a current priority (threat model
+  T-28).
 
 ## From the threat model
 
 - Threat model decisions: T-04 (owner as actor), T-24 (notification rate limit),
   T-28 (audit trail against database administrators), T-20 (kickoff opt-in).
-- Controls the specs did not yet state: header-injection refusal, no redirects on
-  webhook delivery, entity-safe BPMN parsing, request size limits.
+- Controls the specs did not yet state: header-injection refusal, no redirects
+  on webhook delivery, entity-safe BPMN parsing, request size limits.
 
 ## Resolved
 
-- Kickoff, reassignment and visibility are limited to the definition's declared actors (ADR-0052).
+- Kickoff, reassignment and visibility are limited to the definition's declared
+  actors (ADR-0052).
 
 ## PostgreSQL-specific features to watch (ADR-0053)
 
@@ -149,18 +153,22 @@ the outcome in the relevant ADR or spec.
 
 ## Scale triggers
 
-- **Load testing.** Not planned (ADR-0025). Trigger: sustained queue backlog, or volume
-  reaching ten times the expected level. Then design a load test and decide where it runs.
+- **Load testing.** Not planned (ADR-0025). Trigger: sustained queue backlog, or
+  volume reaching ten times the expected level. Then design a load test and
+  decide where it runs.
 
-## Next steps, recorded and not started
+## Next steps
 
-- **SpiffWorkflow spike.** Run on the team sign-off example and the others in
-  `docs/testing.md`. Record the result in ADR-0015. If it fails, build the small director
-  and supersede ADR-0015.
-- **PgQueuer check.** Confirm that an enqueue inside the event transaction commits and
-  rolls back with it. Record the result in ADR-0020. The sweeper removal (ADR-0030) depends
-  on it, so this comes before any queue code.
-- **CEL library.** Proposed in ADR-0056: `cel-expr-python`, pending approval and a spike.
+- **Team sign-off deployment.** Before the first golden run, reconcile the
+  example with `docs/processes.md`. Three tasks omit the required form. Finance
+  offers a veto without `pw:veto`. Task flows omit outcomes. Decide how to
+  represent a task without input and a single outcome before writing the
+  validator.
+- **PgQueuer check.** Confirm that an enqueue inside the event transaction
+  commits and rolls back with it. Record the result in ADR-0020. The sweeper
+  removal (ADR-0030) depends on it, so this comes before any queue code.
+- **CEL library.** Proposed in ADR-0056: `cel-expr-python`, pending approval and
+  a spike.
 
 ## Later
 
