@@ -9,3 +9,9 @@ wheels/
 # Virtual environments
 .venv
 .direnv
+
+# Test and lint output
+.coverage
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/

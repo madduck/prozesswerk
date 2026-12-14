@@ -1,0 +1,60 @@
+"""Shared PostgreSQL fixtures and story checks."""
+
+from collections.abc import Iterator
+from contextlib import ExitStack
+from pathlib import Path
+
+import pytest
+from docker.errors import DockerException
+from sqlalchemy import Connection, Engine, create_engine
+from testcontainers.community.postgres import PostgresContainer
+
+from scripts.check_stories import ROOT, story_errors
+
+
+def pytest_sessionfinish(session: pytest.Session) -> None:
+    """Check traceability when pytest collects the whole suite."""
+    if {Path(arg).resolve() for arg in session.config.args} not in (
+        {ROOT / "tests"},
+        {ROOT},
+    ):
+        return
+    marked = [
+        mark.args[0] for item in session.items for mark in item.iter_markers("story")
+    ]
+    errors = story_errors(
+        (ROOT / "docs/user-stories.md").read_text(encoding="utf-8"), marked
+    )
+    if errors:
+        if session.exitstatus == pytest.ExitCode.OK:
+            session.exitstatus = pytest.ExitCode.TESTS_FAILED
+        reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+        reporter.write_sep("=", f"Story traceability: {len(errors)} errors")
+        for error in errors:
+            reporter.write_line(error)
+
+
+@pytest.fixture(scope="session")
+def postgres() -> Iterator[Engine]:
+    """Start a disposable PostgreSQL server for database tests."""
+    with ExitStack() as stack:
+        try:
+            server = stack.enter_context(
+                PostgresContainer("postgres:17", driver="psycopg")
+            )
+        except DockerException as exc:
+            pytest.fail(
+                f"Cannot start PostgreSQL. Check that Docker is running: {exc}",
+                pytrace=False,
+            )
+        engine = create_engine(server.get_connection_url())
+        stack.callback(engine.dispose)
+        yield engine
+
+
+@pytest.fixture
+def connection(postgres: Engine) -> Iterator[Connection]:
+    """Roll back all changes when the test ends."""
+    with postgres.connect() as conn, conn.begin() as transaction:
+        yield conn
+        transaction.rollback()

@@ -6,12 +6,56 @@ readme = "README.md"
 authors = [
   { name = "martin f. krafft", email = "prozesswerk@pobox.madduck.net" },
 ]
-requires-python = ">=3.13"
-dependencies = []
+requires-python = ">=3.11"
+dependencies = [
+    "alembic>=1.20.1",
+    "argon2-cffi>=25.1.0",
+    "authlib>=1.9.11",
+    "fastapi>=0.168.1",
+    "httpx2>=2.18.1",
+    "pgqueuer>=2.3.1",
+    "platformdirs>=4.15.0",
+    "psycopg[binary]>=3.3.10",
+    "pydantic-settings>=2.16.4",
+    "pyjwt>=2.15.1",
+    "spiffworkflow>=3.2.0",
+    "sqlalchemy>=2.1.10",
+    "sqlmodel>=0.0.50",
+    "typer>=0.29.3",
+]
 
-[project.scripts]
-prozesswerk = "prozesswerk:main"
+[tool.ruff]
+line-length = 88
+include = ["*.py", "*.pyi", "pyproject.toml"]
+
+[tool.mypy]
+strict = true
+files = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = ["story(id): user story covered by this test"]
+addopts = "--strict-markers --cov=src/prozesswerk --cov-branch"
+
+[tool.coverage.run]
+branch = true
+source = ["src/prozesswerk"]
+
+[tool.coverage.report]
+fail_under = 100
 
 [build-system]
 requires = ["uv_build>=0.13.0,<0.14.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "inline-snapshot>=0.38.0",
+    "mypy>=2.4.1",
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.7",
+    "testcontainers[postgres]>=4.15.0",
+]
