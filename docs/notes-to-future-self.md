@@ -14,9 +14,6 @@ the outcome in the relevant ADR or spec.
 - **Camunda and Flowable.** ADR-0027 assumes they are too heavy. This is
   untested. Trigger: a SpiffWorkflow workaround exceeds its stated cost. Action:
   evaluate both before adding more workarounds.
-- **httpx2 test transport.** ADR-0010 depends on it for CLI tests. Trigger:
-  first CLI test. Action: confirm the test transport works with our API harness.
-  If it does not, use httpx.
 
 ## Deferred on purpose
 
