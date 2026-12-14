@@ -6,16 +6,36 @@
 
 ## Context
 
-Retries, escalations and notifications need a durable queue. Celery's broker sits outside our database, so enqueueing cannot share our transaction without an outbox relay.
+Retries, escalations and notifications need a durable queue. Celery's broker
+sits outside our database, so enqueueing cannot share our transaction without an
+outbox relay.
 
 ## Decision
 
-Jobs run on PgQueuer, which stores them in our PostgreSQL database. Enqueueing shares the event transaction, so a crash cannot leave an event without its job, or a job without its event. The first implementation task verifies commit and rollback behaviour.
+Jobs run on PgQueuer, which stores them in our PostgreSQL database. Enqueueing
+shares the event transaction, so a crash cannot leave an event without its job,
+or a job without its event. The first implementation task verifies commit and
+rollback behaviour.
 
 ## Consequences
 
-Celery is rejected unless the team already runs one of its brokers and accepts an outbox.
+Celery is rejected unless the team already runs one of its brokers and accepts
+an outbox.
+
+## Spike result
+
+Blocked before database startup. Docker could not connect to its daemon. This
+result says nothing about whether PgQueuer 2.3.1 shares the transaction. Keep
+production queue work on hold. ADR-0030 still depends on this check.
+
+With Docker running and the test images available, run
+`uv run pytest tests/integration/test_pgqueuer.py --no-cov`. The test passes
+SQLAlchemy’s psycopg connection to `SyncPsycopgDriver`. Before commit, the
+writer must see both rows and a second connection must see neither. After
+commit, the second connection must see both. After rollback, it must see
+neither.
 
 ## History
 
 - 2026-12-13: Accepted.
+- 2026-12-14: Added the commit and rollback tests. Both stopped at Docker setup.
