@@ -55,7 +55,9 @@ Against PostgreSQL, through the application's service layer:
 - The application role cannot update or delete events, the system log or data
   records. Redaction is the only deletion path, and it is tested as such.
 - Enqueue inside the event transaction: a rollback removes both the event and
-  its job (the PgQueuer check, kept as a permanent test once it passes).
+  its job (the PgQueuer check in `tests/integration/test_pgqueuer.py`).
+- Kill a worker after its handler receives a job. Another manager must finish
+  the same job with its original payload after heartbeat expiry.
 
 ### Golden runs
 

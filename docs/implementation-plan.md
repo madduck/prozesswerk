@@ -31,8 +31,8 @@ for the tests. This plan proposes an order of work. The decisions in
 ## Build order and exit tests
 
 1. **Finish the dependency checks.** The PostgreSQL commit and rollback tests
-   pass (ADR-0020). Verify worker recovery separately. Finish the CEL safety and
-   deployment checks in ADR-0056. The four SpiffWorkflow probes with a CEL
+   and the worker crash recovery probe pass (ADR-0020). Finish the CEL safety
+   and deployment checks in ADR-0056. The four SpiffWorkflow probes with a CEL
    adapter and replay of each prefix pass (ADR-0015). Reject unsupported
    expressions without falling back to Python. Keep the recorded decisions for
    replay.

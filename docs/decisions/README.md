@@ -38,7 +38,7 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0017](0017-actor-resolution-and-quorum.md)                     | Actor resolution and quorum                       | Accepted                                                                      |
 | [0018](0018-approval-rounds-data-policy-and-rejection.md)       | Approval rounds, data policy and rejection        | Partly superseded by ADR-0040 and ADR-0041                                    |
 | [0019](0019-step-urls-and-task-access.md)                       | Step URLs and task access                         | Partly superseded by ADR-0047 (the step URL is no longer built by the engine) |
-| [0020](0020-pgqueuer-for-background-jobs.md)                    | PgQueuer for background jobs                      | Accepted, transactional enqueue verified                                      |
+| [0020](0020-pgqueuer-for-background-jobs.md)                    | PgQueuer for background jobs                      | Accepted, atomic enqueue and worker recovery verified                         |
 | [0021](0021-service-tasks-retry-policies-and-parking.md)        | Service tasks, retry policies and parking         | Accepted                                                                      |
 | [0022](0022-escalation-instead-of-deadlines.md)                 | Escalation instead of deadlines                   | Superseded by ADR-0022 (boundary timers, same number)                         |
 | [0022](0022-escalation-via-boundary-timers.md)                  | Escalation via boundary timer events              | Accepted, strategy catalogue pending                                          |

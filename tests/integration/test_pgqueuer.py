@@ -2,11 +2,15 @@
 
 import asyncio
 from collections.abc import Iterator
+from datetime import timedelta
+from multiprocessing import get_context
+from multiprocessing.connection import Connection as Pipe
 from typing import ClassVar
+from uuid import UUID
 
 import psycopg
 import pytest
-from pgqueuer import DBSettings, PsycopgDriver, Queries, SyncQueries
+from pgqueuer import DBSettings, Job, PsycopgDriver, Queries, QueueManager, SyncQueries
 from sqlalchemy import Connection, Engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -47,6 +51,69 @@ def queue_schema(postgres: Engine) -> Iterator[DBSettings]:
     finally:
         with postgres.begin() as conn:
             conn.exec_driver_sql("DROP SCHEMA IF EXISTS queue_probe CASCADE")
+
+
+def _worker(url: str, settings: DBSettings, started: Pipe | None) -> tuple[int, UUID]:
+    async def serve() -> tuple[int, UUID]:
+        async with await psycopg.AsyncConnection.connect(url, autocommit=True) as conn:
+            queries = Queries(PsycopgDriver(conn), settings)
+            manager = QueueManager(queries, channel=settings.channel)
+            received = []
+
+            @manager.entrypoint("recover")
+            async def recover(job: Job) -> None:
+                received.append(job)
+                if started is not None:
+                    started.send((job.id, job.payload, job.queue_manager_id))
+                    await asyncio.Event().wait()
+                manager.shutdown.set()
+
+            async with asyncio.timeout(12):
+                await manager.run(
+                    batch_size=1,
+                    dequeue_timeout=timedelta(milliseconds=100),
+                    heartbeat_timeout=timedelta(seconds=1),
+                )
+            assert len(received) == 1
+            job = received[0]
+            job_id = job.id
+            assert job.payload == b"original"
+            assert job.queue_manager_id is not None
+            assert await queries.queue_job_by_id(job_id) is None
+            assert await queries.job_status([job_id]) == [(job_id, "successful")]
+            return job_id, job.queue_manager_id
+
+    return asyncio.run(serve())
+
+
+def test_replacement_claims_job_after_worker_dies(
+    postgres: Engine, queue_schema: DBSettings
+) -> None:
+    with Session(postgres) as writer, writer.begin():
+        (job_id,) = SyncQueries(SessionDriver(writer), queue_schema).enqueue(
+            "recover", b"original"
+        )
+    url = postgres.url.set(drivername="postgresql").render_as_string(
+        hide_password=False
+    )
+    context = get_context("spawn")
+    reader, sender = context.Pipe(duplex=False)
+    with reader, sender:
+        child = context.Process(target=_worker, args=(url, queue_schema, sender))
+        child.start()
+        sender.close()
+        try:
+            assert reader.poll(15)
+            picked, payload, owner = reader.recv()
+            assert (picked, payload) == (job_id, b"original")
+            assert owner is not None
+        finally:
+            child.kill()
+            child.join(timeout=5)
+        assert not child.is_alive()
+    recovered, new_owner = _worker(url, queue_schema, None)
+    assert recovered == job_id
+    assert new_owner != owner
 
 
 def _counts(conn: Connection) -> tuple[int, int]:

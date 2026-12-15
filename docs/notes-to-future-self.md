@@ -6,8 +6,9 @@ the outcome in the relevant ADR or spec.
 
 ## Verify before relying on them
 
-- **Worker recovery.** Before relying on ADR-0030, stop a worker mid-job and
-  verify recovery. Atomic enqueue (ADR-0020) covers only the event transaction.
+- **Worker recovery.** PgQueuer redelivery passed (ADR-0020). Before enabling
+  service tasks, kill the worker after recording a call start. Verify that
+  redelivery creates a reconciliation task instead of repeating the call.
 - **Camunda and Flowable.** ADR-0027 assumes they are too heavy. This is
   untested. Trigger: a SpiffWorkflow workaround exceeds its stated cost. Action:
   evaluate both before adding more workarounds.

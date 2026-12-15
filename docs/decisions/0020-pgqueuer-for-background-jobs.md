@@ -1,6 +1,6 @@
 # ADR-0020: PgQueuer for background jobs
 
-- **Status:** Accepted, transactional enqueue verified
+- **Status:** Accepted, atomic enqueue and worker recovery verified
 - **Specs:** `docs/processes.md`
 - **Date:** 2026-12-13
 
@@ -30,7 +30,15 @@ with autocommit enabled, but it gives the application two transaction managers.
 Instead, use `SessionDriver` for enqueue. It implements PgQueuer’s `SyncDriver`
 protocol with a psycopg `RawCursor` on the SQLModel session’s connection. The
 session alone controls commit and rollback. Use the normal PgQueuer drivers for
-installation and workers. This check does not establish worker crash recovery.
+installation and workers.
+
+The recovery probe starts a separate worker process. Once its handler reports
+the picked job, the test kills the worker without shutdown and starts a second
+queue manager. After the one-second test heartbeat timeout, the replacement
+receives the original job ID and payload under a different owner. The queue
+reports successful completion. The test uses public PgQueuer operations only.
+This verifies redelivery, not exactly-once execution. It does not resolve an
+external call that started before the first worker stopped (ADR-0042).
 
 For rootless Podman, use the commands in `docs/repository-setup.md`, section 6.
 With Docker running and the test images available, run
@@ -40,6 +48,8 @@ commit, the second connection must see both. After rollback, it must see
 neither.
 
 ## History
+
+- 2026-12-15: Verified redelivery after an abrupt worker process exit.
 
 - 2026-12-13: Accepted.
 - 2026-12-14: Added the commit and rollback tests. Both stopped at Docker setup.
