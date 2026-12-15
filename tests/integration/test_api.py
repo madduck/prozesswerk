@@ -110,6 +110,9 @@ def test_repeated_revoke_preserves_new_sessions(app_database: Engine) -> None:
             client.headers["Authorization"] = f"Bearer {actor.access_token}"
             assert (await client.post(path, json=body)).status_code == 422
             client.headers["Idempotency-Key"] = "first-request"
+            assert (
+                await client.post(path, json={"reason": "device\x00lost"})
+            ).status_code == 422
             assert (await client.post(path, json={"reason": " "})).status_code == 422
             other = {"Authorization": f"Bearer {first.access_token}"}
             assert (
@@ -136,6 +139,21 @@ def test_repeated_revoke_preserves_new_sessions(app_database: Engine) -> None:
             assert (
                 await client.post(f"users/{UUID(int=0)}/sessions/revoke", json=body)
             ).status_code == 404
+
+    asyncio.run(exercise())
+
+
+def test_invalid_username_is_a_client_error(app_database: Engine) -> None:
+    async def exercise() -> None:
+        async with httpx2.AsyncClient(
+            transport=_transport(app_database), base_url=URL, headers=HEADERS
+        ) as client:
+            response = await client.post(
+                "local/login", json={**CREDS, "username": "jane\x00extra"}
+            )
+            assert response.status_code == 422
+            assert "username" in response.json()["fields"]
+            assert CREDS["password"] not in response.text
 
     asyncio.run(exercise())
 

@@ -26,6 +26,9 @@ action, out of scope for now.
 
 ## History
 
+- 2026-12-15: Reject NUL and unpaired Unicode surrogates in stored identity,
+  membership and audit text before passing those values to PostgreSQL.
+
 - 2026-12-13: Accepted.
 - 2026-12-15: Specify concurrent first login and missing profile attributes.
 - 2026-12-15: Migration `0002` uses `(provider, subject)` as the primary key.

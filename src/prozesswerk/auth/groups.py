@@ -4,14 +4,17 @@ import logging
 from collections.abc import Mapping
 from uuid import UUID
 
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import delete
 from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import Session, col, select
 
 from ..config.oidc import OIDCConfig
 from ..db.identity import Group, GroupMembership, Source, User
+from .fields import StoredText
 
 logger = logging.getLogger(__name__)
+_GROUP_NAMES = TypeAdapter(list[StoredText])
 
 
 def effective_groups(session: Session, user_id: UUID) -> set[str]:
@@ -44,9 +47,10 @@ def sync_groups(
         if refresh:
             logger.warning("oidc_groups_claim_missing")
         raw = []
-    if not isinstance(raw, list) or not all(isinstance(name, str) for name in raw):
-        raise ValueError("invalid_oidc_groups_claim")
-    names = sorted(set(raw))
+    try:
+        names = sorted(set(_GROUP_NAMES.validate_python(raw, strict=True)))
+    except ValidationError:
+        raise ValueError("invalid_oidc_groups_claim") from None
     # Serialise replacement across simultaneous logins, even for an empty set.
     session.exec(select(User.id).where(User.id == user_id).with_for_update()).one()
     if config.autocreate_groups and names:

@@ -37,6 +37,9 @@ Local auth is off by default and enabled with `AuthConfig.local_enabled`.
 - Accounts are created by `prozesswerk users create`. There is no
   self-registration, and no self-service or email-based password reset. An admin
   can set a new password through the CLI.
+- Usernames, provider profile fields, group names and audit reasons must be
+  valid UTF-8 text without NUL characters. Reject invalid claims before changing
+  the profile or memberships.
 - Passwords are hashed with argon2id. Local login and bootstrap accept usernames
   of 1–255 characters and passwords of 1–4096 characters.
 - Login checks a dummy hash when the username is unknown, so timing does not

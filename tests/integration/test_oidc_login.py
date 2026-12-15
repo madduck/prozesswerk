@@ -51,6 +51,13 @@ def _login(db: Session, **changes: object) -> UUID:
     return row.user_id
 
 
+@pytest.mark.parametrize("field", ["name", "email", "sub"])
+def test_invalid_profile_text(session: Session, field: str) -> None:
+    with pytest.raises(ValueError):
+        _login(session, **{field: "bad\x00text"})
+    assert session.exec(select(User)).first() is None
+
+
 def test_login_sync_and_isolation(session: Session) -> None:
     local = User(display_name="Jane", email=CLAIMS["email"])
     session.add(local)

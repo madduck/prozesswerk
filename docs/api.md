@@ -176,10 +176,11 @@ administrators may read the log, including subsequent pages.
 
 `POST /users/{id}/sessions/revoke` requires engine authentication,
 `X-Prozesswerk-Request: 1`, an `Idempotency-Key` of 1–255 characters and a JSON
-`reason` of 1–1024 characters. Neither key nor reason can be blank. The response
-is `{"revoked": 2}` for two sessions. The same administrator can repeat the
-request with the same key to retrieve the count. Changing the reason or target
-with the same key returns 409 until expiry. The default retention is 24 hours.
+`reason` of 1–1024 characters. Neither key nor reason can be blank. A NUL
+character in the reason or a local username returns 422. The response is
+`{"revoked": 2}` for two sessions. The same administrator can repeat the request
+with the same key to retrieve the count. Changing the reason or target with the
+same key returns 409 until expiry. The default retention is 24 hours.
 
 ## Queue (`operations`)
 

@@ -60,15 +60,29 @@ def test_missing_claim_clears_grants_and_warns_only_at_refresh(
 
 
 @pytest.mark.parametrize(
-    "bad", ["Administrators", ["Team", 1], None, {"Administrators": True}]
+    "bad",
+    [
+        "Administrators",
+        ["Team", 1],
+        ["Finance\x00Other"],
+        ["\ud800"],
+        None,
+        {"Administrators": True},
+    ],
 )
 def test_malformed_claim_fails_before_writing(session: Session, bad: object) -> None:
     user = User(display_name="Jane")
     session.add(user)
     session.flush()
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="invalid_oidc_groups_claim"):
         sync_groups(session, user.id, {"groups": bad}, OIDCConfig(), refresh=False)
     assert effective_groups(session, user.id) == set()
+    sync_groups(
+        session, user.id, {"groups": ["Administrators"]}, OIDCConfig(), refresh=False
+    )
+    with pytest.raises(ValueError, match="invalid_oidc_groups_claim"):
+        sync_groups(session, user.id, {"groups": bad}, OIDCConfig(), refresh=True)
+    assert effective_groups(session, user.id) == {"Administrators"}
 
 
 def test_rollback_restores_memberships_and_drops_new_groups(session: Session) -> None:

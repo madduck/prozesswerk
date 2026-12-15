@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
+from ..auth.fields import StoredText
 from ..config.oidc import Endpoint
 
 
@@ -57,7 +58,7 @@ class LocalCredentials(BaseModel):
     """Local login request, excluded from diagnostic representations."""
 
     model_config = ConfigDict(hide_input_in_errors=True, extra="forbid")
-    username: str = Field(min_length=1, max_length=255)
+    username: StoredText = Field(min_length=1, max_length=255)
     password: str = Field(min_length=1, max_length=4096, repr=False)
 
 
@@ -77,7 +78,7 @@ class TokenPair(RefreshRequest):
 class RevokeRequest(BaseModel):
     """Administrator-supplied reason for ending a user’s sessions."""
 
-    reason: str = Field(min_length=1, max_length=1024, pattern=r"\S")
+    reason: StoredText = Field(min_length=1, max_length=1024, pattern=r"\S")
 
 
 class RevokeResult(BaseModel):

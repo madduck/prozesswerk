@@ -25,6 +25,7 @@ from ..db.sessions import (
     SpentRefresh,
 )
 from .credentials import CredentialKeys, open_credential, seal_credential
+from .fields import StoredText
 from .groups import effective_groups, sync_groups
 from .provider import FederatedLogin
 from .tokens import Access, issue_access
@@ -82,10 +83,10 @@ def _start(
 
 class _Profile(BaseModel):
     model_config = ConfigDict(hide_input_in_errors=True)
-    iss: str
-    sub: str = Field(min_length=1, max_length=255)
-    name: str | None = None
-    email: str | None = None
+    iss: StoredText
+    sub: StoredText = Field(min_length=1, max_length=255)
+    name: StoredText | None = None
+    email: StoredText | None = None
 
 
 def issue_oidc(
