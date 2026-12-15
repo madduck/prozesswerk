@@ -165,9 +165,16 @@ and events. We allow seven node types and sequence flows:
 | `userTask`         | Requires `pw:actor` and `pw:form`.                                      |
 | `serviceTask`      | Calls a named engine tool. Requires `pw:call`.                          |
 | `boundaryEvent`    | Timer only, attached to a user task. Used for deadlines and escalation. |
-| `exclusiveGateway` | Conditions are CEL. One default flow required.                          |
+| `exclusiveGateway` | Conditions are CEL. A split needs a default outgoing flow.              |
 | `parallelGateway`  | Fork and join. Joins wait for all incoming flows.                       |
 | `sequenceFlow`     | Optional CEL `conditionExpression`.                                     |
+
+Nodes and sequence flows need distinct, non-empty IDs. Each sequence flow
+connects two nodes. Every node must be reachable from the single start event. A
+timer attaches to a user task instead of receiving an incoming flow. End events
+cannot have outgoing flows. Only end events and boundary timers may have no
+outgoing flow. A default flow must leave the gateway that names it. A merge with
+one outgoing flow needs no default.
 
 Message and signal events, sub-processes, call activities, loops, script tasks
 and business rule tasks are not in this version. Each is rejected at deploy

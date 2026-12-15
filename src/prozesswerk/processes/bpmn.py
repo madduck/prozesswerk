@@ -43,6 +43,13 @@ class Document:
 
     process: Element
     lines: dict[Element, int]
+    columns: dict[Element, int]
+
+    def error(self, code: str, node: Element) -> DefinitionError:
+        """Locate a semantic error at the opening tag of the relevant element."""
+        return DefinitionError(
+            code, node.tag.rpartition("}")[2], self.lines[node], self.columns[node]
+        )
 
 
 def _expanded(name: str) -> str:
@@ -59,6 +66,7 @@ def parse_bpmn(data: bytes) -> Document:
     builder = TreeBuilder()
     parents: list[str] = []
     lines: dict[Element, int] = {}
+    columns: dict[Element, int] = {}
 
     def reject_doctype(*args: object) -> None:
         raise DefinitionError(
@@ -87,6 +95,7 @@ def parse_bpmn(data: bytes) -> Document:
             _expanded(name), {_expanded(k): v for k, v in attrs.items()}
         )
         lines[node] = parser.CurrentLineNumber
+        columns[node] = parser.CurrentColumnNumber + 1
 
     def end(name: str) -> None:
         builder.end(_expanded(name))
@@ -107,4 +116,4 @@ def parse_bpmn(data: bytes) -> Document:
     root = builder.close()
     if len(root) != 1:
         raise DefinitionError("process_count", "definitions", lines[root], 1)
-    return Document(root[0], lines)
+    return Document(root[0], lines, columns)

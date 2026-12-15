@@ -27,6 +27,11 @@ parents as well as local names. Keep source locations for diagnostics.
 SpiffWorkflow must receive a graph built from checked content, never the
 original upload. This structural check does not validate `pw:` semantics.
 
+Validate an acyclic graph with one start and at least one end. Interpret the
+user task attachment as a boundary timer’s predecessor for reachability and
+cycle checks. Require a default on an exclusive split, not on a merge with a
+single outgoing flow. Check topology independently of route expressions.
+
 ## Consequences
 
 Our own code is limited to the script engine, the event recording and the subset
@@ -57,6 +62,8 @@ The full milestone in `docs/processes.md` still requires a real CEL adapter.
 Repeat these cases after the dependency decision in ADR-0056.
 
 ## History
+
+- 2026-12-15: Specify graph validation and clarify defaults on exclusive merges.
 
 - 2026-12-15: Add a non-executing XML boundary before semantic validation.
 
