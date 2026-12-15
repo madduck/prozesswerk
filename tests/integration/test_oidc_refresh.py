@@ -1,6 +1,7 @@
 """Refresh exchanges use only server-side credentials and a fixed identity."""
 
 import asyncio
+import logging
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from unittest.mock import patch
@@ -57,6 +58,8 @@ def _client(engine: Engine, handler: httpx2.MockTransport) -> httpx2.AsyncClient
 def test_rotation_and_userinfo(
     app_database: Engine, caplog: pytest.LogCaptureFixture
 ) -> None:
+    caplog.set_level(logging.INFO)
+    secrets = [CONFIG.client_secret.get_secret_value()]
     private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     public = jwt.algorithms.RSAAlgorithm.to_jwk(private.public_key(), as_dict=True)
     first = _issue(app_database)
@@ -86,10 +89,12 @@ def test_rotation_and_userinfo(
                 "exp": int(NOW.timestamp()) + 120,
                 "aud": CONFIG.client_id,
             }
+            signed = jwt.encode(
+                claims, private, algorithm="RS256", headers={"kid": "test"}
+            )
+            secrets.append(signed)
             result.update(
-                id_token=jwt.encode(
-                    claims, private, algorithm="RS256", headers={"kid": "test"}
-                ),
+                id_token=signed,
                 refresh_token="new-secret",
             )
         return httpx2.Response(200, json=result)
@@ -126,9 +131,10 @@ def test_rotation_and_userinfo(
         asyncio.run(exercise())
     assert exchanges == ["server-only", "new-secret", "new-secret"]
     assert info == ["Bearer upstream-access"] * 2
+    assert METADATA["token_endpoint"] in caplog.text
     assert all(
         value not in caplog.text
-        for value in [first, "server-only", "new-secret", "upstream-access"]
+        for value in [first, "server-only", "new-secret", "upstream-access", *secrets]
     )
 
 

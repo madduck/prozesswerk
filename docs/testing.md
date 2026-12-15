@@ -130,6 +130,13 @@ For the BPMN subset (ADR-0015):
   tests come from the SpiffWorkflow spike, which is the first implementation
   task.
 
+### Authentication log checks
+
+Capture INFO logs during real HTTP login, refresh and reuse, and during refresh
+against the mock identity provider. Confirm the capture contains request records
+before checking that passwords, hashes, tokens and credentials stay out of the
+logs (T-13, T-30). Check proxy logging separately at deployment.
+
 ### API and CLI contract
 
 - The route list is read from the application's OpenAPI description. Every route
