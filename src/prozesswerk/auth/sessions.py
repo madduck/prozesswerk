@@ -6,13 +6,18 @@ from hashlib import sha256
 from secrets import token_urlsafe
 from uuid import UUID
 
-from sqlalchemy import update
+from sqlalchemy import delete, update
 from sqlmodel import Session, col, select
 
 from ..config.session import SessionConfig
 from ..db.audit import SystemEvent, SystemEventType
 from ..db.identity import User
-from ..db.sessions import LoginSession, RevocationReceipt, SpentRefresh
+from ..db.sessions import (
+    LoginSession,
+    ProviderCredential,
+    RevocationReceipt,
+    SpentRefresh,
+)
 from .groups import effective_groups
 from .tokens import Access, issue_access
 
@@ -67,14 +72,7 @@ def refresh_local(
     if row is None:
         spent = db.get(SpentRefresh, digest)
         if spent is not None:
-            db.execute(
-                update(LoginSession)
-                .where(
-                    col(LoginSession.id) == spent.session_id,
-                    col(LoginSession.revoked_at).is_(None),
-                )
-                .values(revoked_at=at)
-            )
+            _revoke(db, spent.session_id, at=at)
         return None
     if not enabled or row.revoked_at is not None or at >= row.expires_at:
         return None
@@ -88,15 +86,26 @@ def refresh_local(
 
 def logout(db: Session, access: Access, *, at: datetime) -> None:
     """End only the signed-in session. Repeating logout preserves the first time."""
-    db.execute(
-        update(LoginSession)
-        .where(
-            col(LoginSession.id) == access.session_id,
-            col(LoginSession.user_id) == access.user_id,
-            col(LoginSession.revoked_at).is_(None),
-        )
-        .values(revoked_at=at)
+    _revoke(db, access.session_id, at=at, user_id=access.user_id)
+
+
+def _revoke(
+    db: Session, session_id: UUID, *, at: datetime, user_id: UUID | None = None
+) -> None:
+    statement = update(LoginSession).where(
+        col(LoginSession.id) == session_id, col(LoginSession.revoked_at).is_(None)
     )
+    if user_id is not None:
+        statement = statement.where(col(LoginSession.user_id) == user_id)
+    revoked = db.execute(
+        statement.values(revoked_at=at).returning(col(LoginSession.id))
+    ).scalar_one_or_none()
+    if revoked is not None:
+        db.execute(
+            delete(ProviderCredential).where(
+                col(ProviderCredential.session_id) == revoked
+            )
+        )
 
 
 class RequestConflict(Exception):
@@ -146,7 +155,7 @@ def revoke_user_sessions(
         .with_for_update()
     ).all()
     for row in rows:
-        row.revoked_at = at
+        _revoke(db, row.id, at=at)
         db.add(
             SystemEvent(
                 type=SystemEventType.SessionRevoked,

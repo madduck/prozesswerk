@@ -179,8 +179,10 @@ the outcome in the relevant ADR or spec.
   rows in the cleanup job. Reuse already resets an expired window.
 
 - **Session expiry.** Before production, schedule deletion of expired sessions
-  and their spent digests with a restricted cleanup role. Delete encrypted
-  provider credentials on expiry and every revocation path when OIDC lands.
+  and their spent digests with a restricted cleanup role. Session deletion also
+  deletes provider credentials. If retaining expired sessions, run
+  `expire_credentials` at cleanup. Add the key rotation worker and audit key
+  retirement before retiring any provider key (ADR-0054).
 
 - **Story baseline.** Remove the US-RUN-13 skip with the engine fixture. Remove
   the temporary baseline once every active story has a test (ADR-0059).

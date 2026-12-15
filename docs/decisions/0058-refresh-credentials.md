@@ -22,6 +22,11 @@ ADR-0054. Replace the credential when the provider rotates it. Delete it on
 revocation or expiry. Never send provider tokens to clients or write tokens to
 logs.
 
+Use `cryptography` directly for AES-256-GCM. Prefix each ciphertext with a fresh
+12-byte random nonce. Authenticate the purpose, session UUID, user UUID and
+provider as associated data. A key ID selects a 32-byte key from the deployment
+secret store. New writes always use the active key.
+
 ## Consequences
 
 Serialise refreshes for a session. Recheck the digest before contacting the
@@ -32,6 +37,8 @@ lost, the user must log in again. Do not retry with a spent credential.
 ## History
 
 - 2026-12-15: Accepted separate storage and rotation for provider credentials.
+- 2026-12-15: Approved `cryptography` and specified the envelope for migration
+  `0007`.
 - 2026-12-15: Migration `0004` stores engine digests and their session links. A
   deployment supplies a fixed session lifetime. A concurrent repeat revokes the
   winner’s session.

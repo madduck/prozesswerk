@@ -21,6 +21,17 @@ class LoginSession(SQLModel, table=True):
     )
 
 
+class ProviderCredential(SQLModel, table=True):
+    """An encrypted provider refresh token held separately from engine digests."""
+
+    __tablename__ = "provider_credential"
+    session_id: UUID = Field(
+        primary_key=True, foreign_key="session.id", ondelete="CASCADE"
+    )
+    key_id: str
+    ciphertext: bytes = Field(repr=False, exclude=True)
+
+
 class RevocationReceipt(SQLModel, table=True):
     """Retain the original count, not the reason or any token, for request replay."""
 

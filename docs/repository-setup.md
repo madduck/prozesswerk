@@ -37,6 +37,7 @@ Runtime dependencies, each approved in the specs:
 | alembic                     | Migrations                         | operations.md          |
 | psycopg[binary]             | PostgreSQL driver                  | ADR-0053               |
 | authlib                     | OIDC browser flow                  | ADR-0001               |
+| cryptography                | Provider credential encryption     | ADR-0058               |
 | pyjwt                       | Token validation and engine tokens | ADR-0007               |
 | argon2-cffi                 | Password hashing                   | ADR-0004               |
 | typer                       | CLI                                | ADR-0010               |

@@ -81,8 +81,11 @@ digest on `session` and previous digests in `spent_refresh`.
   `provider`, `expires_at` and `revoked_at`. Keep spent hashes linked to the
   session until expiry.
 - **Provider refresh token:** for OIDC only, store a separate encrypted
-  credential on the server (ADR-0058). Bind it to the provider and session.
-  Delete it on revocation or expiry. Never log it or return it to a client.
+  credential on the server (ADR-0058). Migration `0007` adds
+  `provider_credential`, keyed by session ID. It stores only the key ID and
+  ciphertext with its nonce. Encryption binds the credential to the provider,
+  user and session. Delete it on revocation or expiry. Never log it or return it
+  to a client.
 - **Rotation:** each refresh issues a new refresh token and invalidates the old
   one.
 - **Reuse:** presenting an already-rotated refresh token revokes the session.
