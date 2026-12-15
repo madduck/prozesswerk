@@ -32,6 +32,7 @@ Runtime dependencies, each approved in the specs:
 | Package                     | Why                                | Source                 |
 | --------------------------- | ---------------------------------- | ---------------------- |
 | fastapi                     | API                                | ADR-0045               |
+| uvicorn[standard]           | ASGI server                        | ADR-0061               |
 | sqlmodel, sqlalchemy        | Persistence                        | ADR-0053               |
 | alembic                     | Migrations                         | operations.md          |
 | psycopg[binary]             | PostgreSQL driver                  | ADR-0053               |

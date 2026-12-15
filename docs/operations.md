@@ -226,12 +226,11 @@ Bootstrap does not enable local login.
 
 ## Local bearer API and CLI
 
-The current ASGI factory is `prozesswerk.api.server:create_server`. Run it in
-factory mode with an ASGI server behind TLS. Supply the runtime database URL and
-`PROZESSWERK_SESSION__SIGNING_KEY` through the secret store. Use a random
-signing key of at least 32 bytes. Keep it separate from the encryption key. The
-current factory requires explicit local login and rate limits. These are example
-environment settings, not defaults:
+Run Uvicorn behind a TLS reverse proxy (ADR-0061). Supply the runtime database
+URL and `PROZESSWERK_SESSION__SIGNING_KEY` through the secret store. Use a
+random signing key of at least 32 bytes. Keep it separate from the encryption
+key. The current factory requires explicit local login and rate limits. These
+are example environment settings, not defaults:
 
 ```sh
 export PROZESSWERK_AUTH__LOCAL_ENABLED=true
@@ -241,8 +240,16 @@ export PROZESSWERK_AUTH__LIMITS__WINDOW=PT5M
 export PROZESSWERK_SESSION__SESSION_TTL=P1D
 ```
 
-Configure the ASGI server to accept forwarded client addresses only from your
-trusted proxy. The API uses the client address from the ASGI connection.
+For a trusted proxy on the same host, start the listener with:
+
+```sh
+uv run uvicorn prozesswerk.api.server:create_server --factory \
+  --host 127.0.0.1 --port 8000 --no-access-log --forwarded-allow-ips 127.0.0.1
+```
+
+Only trust forwarded client addresses from the proxy. The API uses this address
+for login rate limits. Strip query strings from proxy logs and never log cookies
+or authorisation headers.
 
 On the client, set the HTTPS origin in `config.toml` under the platform’s
 `prozesswerk` configuration directory (`server = "https://example.org"`), set

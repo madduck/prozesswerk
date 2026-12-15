@@ -1,0 +1,26 @@
+# ADR-0061: Serve FastAPI with Uvicorn
+
+- **Status:** Accepted
+- **Specs:** `docs/operations.md`
+- **Date:** 2026-12-15
+
+## Context
+
+FastAPI implements the application, not the listener. The in-process test
+transport cannot verify HTTP framing or WebSocket upgrades.
+
+## Decision
+
+Use `uvicorn[standard]` to serve the ASGI factory. Terminate TLS at the trusted
+reverse proxy. Disable default access logs because they can include callback
+query strings. Do not trust arbitrary forwarded addresses.
+
+## Consequences
+
+The server and its WebSocket support are runtime dependencies. Test the listener
+on loopback as well as testing the application in process.
+
+## History
+
+- 2026-12-15: Approved the dependency and verified the HTTP listener with
+  PostgreSQL.

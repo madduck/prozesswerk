@@ -80,3 +80,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0058](0058-refresh-credentials.md)                             | Separate engine and provider refresh credentials  | Accepted                                                                      |
 | [0059](0059-story-baseline.md)                                  | Temporary story baseline                          | Accepted                                                                      |
 | [0060](0060-postgresql-roles.md)                                | Separate PostgreSQL ownership from runtime access | Accepted                                                                      |
+| [0061](0061-uvicorn.md)                                         | Serve FastAPI with Uvicorn                        | Accepted                                                                      |
