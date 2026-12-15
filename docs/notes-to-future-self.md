@@ -140,6 +140,9 @@ the outcome in the relevant ADR or spec.
 
 ## PostgreSQL-specific features to watch (ADR-0053)
 
+- `prozesswerk.auth.local` inserts missing counters with
+  `ON CONFLICT DO NOTHING` and locks them with `FOR UPDATE`.
+
 - `migrations/env.py` selects the owner role. Migration `0003` grants runtime
   permissions (ADR-0060). Before storing sensitive form data, provision the
   separate `prozesswerk_data` role and test it with a restricted login.
@@ -162,6 +165,9 @@ the outcome in the relevant ADR or spec.
   decide where it runs.
 
 ## Next steps
+
+- **Login counter retention.** Before production, prune expired `login_failures`
+  rows in the cleanup job. Reuse already resets an expired window.
 
 - **Session expiry.** Before production, schedule deletion of expired sessions
   and their spent digests with a restricted cleanup role. Delete encrypted

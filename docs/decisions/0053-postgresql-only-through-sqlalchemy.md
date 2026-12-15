@@ -28,6 +28,8 @@ rewriting the model.
 ## History
 
 - 2026-12-13: Accepted.
+- 2026-12-15: `prozesswerk.auth.local` uses `ON CONFLICT DO NOTHING` and locks
+  login counters in IP then username order.
 - 2026-12-15: `prozesswerk.auth.sessions` locks matching sessions with
   `FOR UPDATE` and uses a fresh `READ COMMITTED` statement to detect concurrent
   rotation.

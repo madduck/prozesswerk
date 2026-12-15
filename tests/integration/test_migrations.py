@@ -40,6 +40,19 @@ def test_sessions_preserve_existing_audit_events(connection: Connection) -> None
     )
 
 
+def test_login_counters_preserve_identities(connection: Connection) -> None:
+    config = Config("alembic.ini")
+    config.attributes["connection"] = connection
+    command.upgrade(config, "0004")
+    command.upgrade(config, "0005")
+    assert "login_failures" in inspect(connection).get_table_names()
+    command.downgrade(config, "0004")
+    assert (
+        connection.exec_driver_sql('SELECT name FROM "group"').scalar_one()
+        == "Administrators"
+    )
+
+
 def test_head_matches_models(connection: Connection) -> None:
     config = Config("alembic.ini")
     config.attributes["connection"] = connection

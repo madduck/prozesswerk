@@ -39,7 +39,11 @@ Local auth is off by default and enabled with `AuthConfig.local_enabled`.
 - Login checks a dummy hash when the username is unknown, so timing does not
   reveal which usernames exist. Unknown user and wrong password return the same
   response.
-- Failed logins are rate-limited per username and per client IP.
+- `LoginLimits` sets the number of failed attempts per username and per client
+  IP within a fixed window. The window starts at the first attempt for each key.
+  When either limit is reached, refuse attempts until that window expires.
+  Successful logins do not reset the counters. Migration `0005` stores the
+  shared counters under hashes of the username and IP.
 - With `local_enabled` false, the local login endpoint returns 404 and refresh
   rejects existing local sessions. Local users and their data are kept.
   Disabling is not deletion.
