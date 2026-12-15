@@ -7,15 +7,9 @@ for the tests. This plan proposes an order of work. The decisions in
 
 ## Decisions before implementation
 
-1. **Identity provider refresh.** `auth.md` defines an opaque engine token, then
-   asks the engine to exchange a token at the provider. The provider cannot
-   redeem an engine token. A SHA-256 digest cannot recover the provider token.
-   Decide whether to allow encrypted, server-only storage for provider refresh
-   tokens or require a new login. I recommend a separate encrypted credential
-   with key rotation and deletion on revocation. This requires an explicit
-   change to the token storage rule. Keep engine refresh tokens hash-only.
-   Retain spent digests until session expiry so reuse identifies the session.
-   Test concurrent refresh and provider token rotation before exposing login.
+1. **Identity provider refresh, resolved.** Follow ADR-0058. Test concurrent
+   refresh, provider token rotation and credential removal before exposing
+   login.
 2. **Example validity.** `processes.md` requires forms and explicit outcome
    routes. The example omits three forms and the task flow outcomes. Finance
    offers a veto without permission or a veto route. I recommend explicit empty

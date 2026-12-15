@@ -1,17 +1,17 @@
 # prozesswerk
 
 Guidance for coding agents. `prozesswerk` is a process engine that coordinates
-people through steps, like a team's shared to-do list with rules: tasks, sign-offs,
-parallel work and final deliverables. Voting is one kind of step, not the purpose.
-It is a REST API with WebSocket endpoints, written in Python.
+people through steps, like a team's shared to-do list with rules: tasks,
+sign-offs, parallel work and final deliverables. Voting is one kind of step, not
+the purpose. It is a REST API with WebSocket endpoints, written in Python.
 
 Priorities, in order: correctness and security of authentication, clarity of
 code, then performance.
 
 Specs are in `docs/`: `auth.md` for identity, sessions and the CLI login, and
 `processes.md` for processes, retries and notifications. `user-stories.md` lists
-the behaviour they must satisfy. Read the relevant spec before changing its area.
-Decisions and their reasons are in `docs/decisions/`.
+the behaviour they must satisfy. Read the relevant spec before changing its
+area. Decisions and their reasons are in `docs/decisions/`.
 
 ## Stack
 
@@ -26,15 +26,16 @@ Decisions and their reasons are in `docs/decisions/`.
 
 ## Document map
 
-Read the relevant document before changing its area. Decisions and their reasons are in
-`docs/decisions/`, indexed in its README.
+Read the relevant document before changing its area. Decisions and their reasons
+are in `docs/decisions/`, indexed in its README.
 
-- `docs/processes.md`: definitions, actors, quorum, votes, outcomes, retries, escalation,
-  webhooks, reverts. The behaviour of runs.
+- `docs/processes.md`: definitions, actors, quorum, votes, outcomes, retries,
+  escalation, webhooks, reverts. The behaviour of runs.
 - `docs/data-model.md`: tables, keys, constraints, and how events map to them.
 - `docs/api.md`: every route, its caller, and its CLI command.
 - `docs/auth.md`: identity, sessions, local accounts and the CLI login.
-- `docs/operations.md`: deployment, configuration, secrets, backup, failure behaviour.
+- `docs/operations.md`: deployment, configuration, secrets, backup, failure
+  behaviour.
 - `docs/testing.md`: test levels, golden runs, traceability.
 - `docs/threat-model.md`: threats, their controls, and their tests.
 - `docs/glossary.md`: the meaning of every term used in the specs.
@@ -45,20 +46,22 @@ Read the relevant document before changing its area. Decisions and their reasons
 
 These apply to all code, in addition to the rules below.
 
-- Engine code contains no user-visible text. Labels, outcome names in displays, email
-  text and anything a person reads come from the process bundle (ADR-0051). Engine codes
-  (`count`, `note`, `veto`, `ok`, `expired`, `forced`, `exhausted`) and event type names are
-  the exception: they are the API contract, and they stay in English.
-- Every story test carries a `story` marker with the story ID. A story with no test fails
-  the build unless it is marked withdrawn.
-- Golden runs in `tests/golden/` are the acceptance tests for behaviour. Write the golden
-  run before the code that makes it pass. Change an expected trace only with a reviewed
-  snapshot update (ADR-0057).
-- PostgreSQL is the only supported database. PostgreSQL-specific features are isolated in
-  named modules, and each is listed in the notes file (ADR-0053).
-- The two spikes (SpiffWorkflow, PgQueuer) run before any production code that depends on
-  them. Record each result in its ADR (ADR-0015, ADR-0020).
-- Time is injected. Nothing reads the wall clock in engine code; replay never does.
+- Engine code contains no user-visible text. Labels, outcome names in displays,
+  email text and anything a person reads come from the process bundle
+  (ADR-0051). Engine codes (`count`, `note`, `veto`, `ok`, `expired`, `forced`,
+  `exhausted`) and event type names are the exception: they are the API
+  contract, and they stay in English.
+- Every story test carries a `story` marker with the story ID. A story with no
+  test fails the build unless it is marked withdrawn.
+- Golden runs in `tests/golden/` are the acceptance tests for behaviour. Write
+  the golden run before the code that makes it pass. Change an expected trace
+  only with a reviewed snapshot update (ADR-0057).
+- PostgreSQL is the only supported database. PostgreSQL-specific features are
+  isolated in named modules, and each is listed in the notes file (ADR-0053).
+- The two spikes (SpiffWorkflow, PgQueuer) run before any production code that
+  depends on them. Record each result in its ADR (ADR-0015, ADR-0020).
+- Time is injected. Nothing reads the wall clock in engine code; replay never
+  does.
 
 ## Development
 
@@ -84,8 +87,11 @@ These are non-negotiable.
   `source = 'local'` rows.
 - Unknown group names are ignored. `OIDCConfig.autocreate_groups` stays off
   unless explicitly enabled for a deployment.
-- Store refresh tokens only as SHA-256 hashes. Reuse of a rotated refresh token
-  revokes the session.
+- On the server, store engine refresh tokens only as SHA-256 hashes. Keep spent
+  hashes until session expiry. Reuse revokes the session.
+- Store provider refresh tokens only as separate encrypted server-side
+  credentials for OIDC sessions. Rotate them and delete them on revocation or
+  expiry (ADR-0058).
 - Never put tokens in query strings. Cookie-authenticated WebSocket upgrades
   must pass the `Origin` allow-list check.
 - `?all=1` changes only what the login page shows. It must not alter any check.
@@ -95,11 +101,10 @@ These are non-negotiable.
 
 ## Sessions and revocation
 
-Revocation is checked at refresh. API and WebSocket requests validate the
-engine token's signature, audience and expiry only. Revoking a session
-therefore takes effect within the access token TTL (5 minutes). This is the
-accepted staleness bound. Changing it requires updating `docs/auth.md` and this
-file together.
+Revocation is checked at refresh. API and WebSocket requests validate the engine
+token's signature, audience and expiry only. Revoking a session therefore takes
+effect within the access token TTL (5 minutes). This is the accepted staleness
+bound. Changing it requires updating `docs/auth.md` and this file together.
 
 ## Decisions and specs
 
@@ -110,16 +115,16 @@ file together.
   commit as the spec or code change.
 - Deferred items, things to verify and bridges to cross later are tracked in
   `docs/notes-to-future-self.md`. Add to it when you defer something.
-- User story IDs are stable (`US-<AREA>-<NN>`). Never renumber. Withdraw a
-  story rather than deleting it. See `docs/user-stories.md`.
-- Keep `docs/user-stories.md` in step with the behaviour. A story with no test is
-  not done.
+- User story IDs are stable (`US-<AREA>-<NN>`). Never renumber. Withdraw a story
+  rather than deleting it. See `docs/user-stories.md`.
+- Keep `docs/user-stories.md` in step with the behaviour. A story with no test
+  is not done.
 - ADR-0027 is a buy-first decision: we build on SpiffWorkflow until it becomes
   too costly to work with. If that happens, challenge the ADR. Record the cost,
   then evaluate the fallback director or alternatives before adding more
   workarounds.
-- Implementation spikes are time-boxed. Their result is recorded in the
-  relevant ADR before the code that depends on it is merged.
+- Implementation spikes are time-boxed. Their result is recorded in the relevant
+  ADR before the code that depends on it is merged.
 
 ## Testing
 
@@ -158,8 +163,8 @@ file together.
 
 ## Command-line interface
 
-- The CLI is a Typer application. Configuration comes from pydantic-settings:
-  a TOML file in the platformdirs config directory, overridden by environment
+- The CLI is a Typer application. Configuration comes from pydantic-settings: a
+  TOML file in the platformdirs config directory, overridden by environment
   variables and then flags.
 - The CLI calls the API over HTTP with `httpx2`. It has no direct database
   access, with two exceptions: `prozesswerk admin bootstrap` and migrations.
@@ -167,7 +172,8 @@ file together.
   routes and the CLI client. Do not duplicate them.
 - Every API route has a CLI command, or appears in the exemption list in the
   test suite with a stated reason. The test fails otherwise.
-- Admin-only routes and commands require membership of the `Administrators` group.
+- Admin-only routes and commands require membership of the `Administrators`
+  group.
 - Store only the engine refresh token locally, in a file readable only by its
   owner (mode 0600). Never store IdP tokens or passwords.
 

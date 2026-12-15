@@ -1,8 +1,8 @@
 # Authentication design
 
-This document describes how `prozesswerk` authenticates users, manages
-sessions, and syncs group membership. `AGENTS.md` holds the rules; this file
-holds the reasoning and the detailed flows.
+This document describes how `prozesswerk` authenticates users, manages sessions,
+and syncs group membership. `AGENTS.md` holds the rules; this file holds the
+reasoning and the detailed flows.
 
 ## Overview
 
@@ -25,16 +25,16 @@ Three tables, deliberately separate:
 
 OIDC users are created on first successful login, in the same transaction as
 group sync. Email and display name refresh from claims on every login and
-refresh. Local and OIDC identities are never linked automatically. Linking is
-an explicit admin action and is out of scope for now.
+refresh. Local and OIDC identities are never linked automatically. Linking is an
+explicit admin action and is out of scope for now.
 
 ## Local accounts
 
 Local auth is off by default and enabled with `AuthConfig.local_enabled`.
 
 - Accounts are created by `prozesswerk users create`. There is no
-  self-registration, and no self-service or email-based password reset. An
-  admin can set a new password through the CLI.
+  self-registration, and no self-service or email-based password reset. An admin
+  can set a new password through the CLI.
 - Passwords are hashed with argon2id.
 - Login checks a dummy hash when the username is unknown, so timing does not
   reveal which usernames exist. Unknown user and wrong password return the same
@@ -66,9 +66,13 @@ Every successful login creates a row in `session` and returns a token pair.
   5 minutes (`SessionConfig.access_token_ttl`). Claims: `sub` (user id), `sid`
   (session id), `aud`, `iat`, `exp`. Verification pins HS256 and rejects all
   other algorithms, including `none`.
-- **Refresh token:** opaque random value of at least 256 bits, returned once.
-  Stored only as a SHA-256 hash in `session`, with `user_id`, `provider`,
-  `expires_at`, `revoked_at`, and the hash of the current token.
+- **Engine refresh token:** opaque random value of at least 256 bits, returned
+  once. The server stores its SHA-256 hash in `session` with `user_id`,
+  `provider`, `expires_at` and `revoked_at`. Keep spent hashes linked to the
+  session until expiry.
+- **Provider refresh token:** for OIDC only, store a separate encrypted
+  credential on the server (ADR-0058). Bind it to the provider and session.
+  Delete it on revocation or expiry. Never log it or return it to a client.
 - **Rotation:** each refresh issues a new refresh token and invalidates the old
   one.
 - **Reuse:** presenting an already-rotated refresh token revokes the session.
@@ -79,8 +83,8 @@ Every successful login creates a row in `session` and returns a token pair.
 - **Deactivation:** a user with `is_active = false` cannot refresh, for any
   provider.
 - **Admin revocation:** administrators revoke a user's sessions through
-  `POST /users/{id}/sessions/revoke` or the CLI. Each revocation is recorded in the
-  system log with a reason (ADR-0046).
+  `POST /users/{id}/sessions/revoke` or the CLI. Each revocation is recorded in
+  the system log with a reason (ADR-0046).
 
 Only the engine verifies access tokens. If another service must verify them,
 move to asymmetric signing first and record that decision below.
@@ -120,17 +124,22 @@ login and on every OIDC refresh. Nothing else writes `oidc` rows.
 
 `POST /auth/refresh` with a refresh token:
 
-1. Look up the session by the token's hash. If the token was already rotated,
-   revoke the session and return 401.
+1. Look up the session by the engine token’s hash. Serialise refreshes for the
+   session and check the hash again. If the token was already rotated, commit
+   the revocation and credential deletion before returning 401.
 2. Reject if the session is revoked or expired, if the user is deactivated, or
    if the provider is `local` and local auth is disabled.
-3. For an OIDC session, exchange the refresh token at the IdP's token endpoint
-   with the `refresh_token` grant. Validate the returned ID token (`iss`, `aud`,
-   `exp`, signature via JWKS). If it has no ID token, fetch claims from userinfo
-   once, during refresh only. Run `sync_identity`. If the IdP rejects the token,
-   revoke the session and return 401. Do not retry.
+3. For an OIDC session, decrypt and exchange only the provider refresh token at
+   the IdP’s token endpoint with the `refresh_token` grant. Validate the
+   returned ID token (`iss`, `aud`, `exp`, signature via JWKS). If it has no ID
+   token, fetch claims from userinfo once, during refresh only. Run
+   `sync_identity`. If the IdP rejects the token, revoke the session and
+   return 401. Do not retry.
 4. For a local session, skip the IdP entirely.
-5. Issue a new access token, rotate the refresh token, and update the session.
+5. Rotate the engine refresh token. If the provider returns a replacement,
+   encrypt it and replace the old credential in the same database transaction.
+   Otherwise keep the current credential. Return the new engine token pair only
+   after commit.
 
 ## API and WebSocket authentication
 
@@ -171,29 +180,29 @@ The engine brokers the login, so the CLI never handles IdP tokens.
   and verification URI. The CLI polls `POST /auth/cli/token`. The engine polls
   Authentik on its behalf, and when the user approves, it runs `sync_identity`,
   creates a session and returns an engine refresh token.
-- **Loopback redirect (fallback).** The CLI starts a listener on
-  `127.0.0.1` and opens the browser login. The engine redirects back to the
-  loopback address with a one-time code, which the CLI exchanges for an engine
-  session. Authentik is configured with the regular expression
-  `http://127\.0\.0\.1:\d+/callback` as an allowed redirect URI, so any port
-  works. The pattern covers only that path on loopback.
+- **Loopback redirect (fallback).** The CLI starts a listener on `127.0.0.1` and
+  opens the browser login. The engine redirects back to the loopback address
+  with a one-time code, which the CLI exchanges for an engine session. Authentik
+  is configured with the regular expression `http://127\.0\.0\.1:\d+/callback`
+  as an allowed redirect URI, so any port works. The pattern covers only that
+  path on loopback.
 - **Local accounts.** `prozesswerk login --local` prompts for the password and
   posts it to the local login endpoint.
 
-After login the CLI stores the refresh token and renews its access token
-through `POST /auth/refresh`, like any other client. The file is written with
-mode 0600.
+After login the CLI stores the refresh token and renews its access token through
+`POST /auth/refresh`, like any other client. The file is written with mode 0600.
 
 ### Admin group
 
-Admin rights come from membership of the group named `Administrators`. Membership
-can arrive from either source:
+Admin rights come from membership of the group named `Administrators`.
+Membership can arrive from either source:
 
 - An Authentik group named `Administrators`, synced as an `oidc` membership.
 - A `local` membership, assigned by another admin.
 
 Because unknown group names are ignored, the `Administrators` group must exist
-before any sync. A migration seeds it. Its name is fixed in code, not configuration.
+before any sync. A migration seeds it. Its name is fixed in code, not
+configuration.
 
 ### Bootstrap
 
@@ -207,14 +216,14 @@ run if an admin already exists, and is the only command that bypasses the API.
 - Routes and CLI commands share schemas from `prozesswerk.api.schemas`.
 - A test lists every route. Each must map to a CLI command or to an exemption
   with a reason. A new route without either fails the build.
-- CLI tests run against the real application through the API test transport,
-  not a mock server.
+- CLI tests run against the real application through the API test transport, not
+  a mock server.
 
 ## Decisions
 
-The decisions behind this document are recorded in `docs/decisions/`:
-ADR-0001 to ADR-0012 cover identity, sessions, local accounts, groups, the CLI and
-its login. This document links to them rather than restating them.
+The decisions behind this document are recorded in `docs/decisions/`: ADR-0001
+to ADR-0012 cover identity, sessions, local accounts, groups, the CLI and its
+login. This document links to them rather than restating them.
 
 ## Test coverage
 
@@ -243,7 +252,14 @@ Login entry point:
 Sessions:
 
 - Refresh rotates the token, and the old one stops working.
-- Reuse of a rotated token revokes the session.
+- Reuse of any spent engine token revokes the session, even after several
+  rotations.
+- Two concurrent refreshes with the same token cause at most one provider
+  exchange.
+- Only the mock provider receives the provider token. Check both replacement and
+  retention, key rotation, ciphertext substitution, revocation and expiry.
+- Check that local sessions have no provider credential and logs contain no
+  tokens.
 - A deactivated user cannot refresh. A revoked session cannot refresh.
 - Access tokens signed with any algorithm other than HS256, including `none`,
   are rejected.

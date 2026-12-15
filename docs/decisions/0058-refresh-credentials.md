@@ -1,0 +1,34 @@
+# ADR-0058: Separate engine and provider refresh credentials
+
+- **Status:** Accepted
+- **Specs:** `docs/auth.md`, `docs/operations.md`
+- **Date:** 2026-12-15
+
+## Context
+
+The engine verifies a token that the client presents. For OIDC sessions it must
+also present a different token to the identity provider. A hash can verify the
+client token but cannot recover the provider token.
+
+## Decision
+
+Store only SHA-256 digests of engine refresh tokens on the server. Keep spent
+digests linked to their session until expiry to detect reuse.
+
+Keep the provider refresh token in a separate encrypted server-side credential
+bound to the OIDC session. Use authenticated encryption and bind the session ID
+and provider to the ciphertext. Use the key IDs and rotation process in
+ADR-0054. Replace the credential when the provider rotates it. Delete it on
+revocation or expiry. Never send provider tokens to clients or write tokens to
+logs.
+
+## Consequences
+
+Serialise refreshes for a session. Recheck the digest before contacting the
+provider. Commit the replacement credential and engine token rotation together.
+A provider exchange cannot share the database transaction. If a replacement is
+lost, the user must log in again. Do not retry with a spent credential.
+
+## History
+
+- 2026-12-15: Accepted separate storage and rotation for provider credentials.

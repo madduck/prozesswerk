@@ -77,3 +77,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0055](0055-availability-and-recovery-targets.md)               | Availability and recovery targets                 | Accepted                                                                      |
 | [0056](0056-cel-library.md)                                     | CEL library                                       | Dependency approved, technical evaluation in progress                         |
 | [0057](0057-golden-runs-as-python-tests.md)                     | Golden runs as Python tests with inline snapshots | Accepted                                                                      |
+| [0058](0058-refresh-credentials.md)                             | Separate engine and provider refresh credentials  | Accepted                                                                      |
