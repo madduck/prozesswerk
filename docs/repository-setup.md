@@ -140,9 +140,8 @@ consistent.
 - Initialise Alembic under `migrations/`, pointing at the SQLModel metadata.
   Create the baseline revision empty. The first real migration comes with the
   data model's first area, not now.
-- Add the `prozesswerk.testing.golden` module with `load_example` and
-  `run_script` signatures. Their bodies come with the engine. Until then, the
-  golden tests fail on import, and that is correct.
+- Implement the golden harness with the engine. Until then, keep the existing
+  team sign-off snapshot and the explicit skip (ADR-0059).
 
 ## 7. Story traceability check
 
@@ -150,7 +149,8 @@ Add a small script, `scripts/check_stories.py`, that:
 
 1. Reads story IDs from `docs/user-stories.md`, ignoring those marked withdrawn.
 2. Collects `story` markers from `tests/`.
-3. Fails if a story has no marker, or a marker names an unknown story.
+3. Rejects new gaps and unknown markers. Follow `docs/testing.md` for the
+   temporary baseline and release check.
 
 Run it from pre-commit and from the test command.
 
@@ -168,11 +168,9 @@ uv run pytest --cov-fail-under=100
 
 Expected at this point:
 
-- Ruff, mypy and the story check pass on the empty packages.
-- Pytest fails only in `tests/golden`, with an import error for
-  `prozesswerk.testing.golden`. Nothing else should fail.
-- Coverage cannot reach 100% yet, because there is no engine. That is expected,
-  and it is the reason the first implementation work is the golden run.
+- Ruff, mypy and the development story check pass.
+- Pytest reports the pending stories and the team sign-off skip. Keep 100%
+  statement and branch coverage for implemented code.
 
 Report each command's result to the human as it is. Do not claim the suite
 passes.

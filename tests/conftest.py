@@ -12,6 +12,11 @@ from testcontainers.community.postgres import PostgresContainer
 from scripts.check_stories import ROOT, story_errors
 
 
+def pytest_addoption(parser: pytest.Parser) -> None:
+    """Require every active story for release verification."""
+    parser.addoption("--release-stories", action="store_true")
+
+
 def pytest_sessionfinish(session: pytest.Session) -> None:
     """Check traceability when pytest collects the whole suite."""
     if {Path(arg).resolve() for arg in session.config.args} not in (
@@ -22,13 +27,28 @@ def pytest_sessionfinish(session: pytest.Session) -> None:
     marked = [
         mark.args[0] for item in session.items for mark in item.iter_markers("story")
     ]
+    pending = (ROOT / "tests/pending-stories.txt").read_text(encoding="utf-8").split()
+    release = session.config.getoption("--release-stories")
+    reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+    if pending and not release:
+        reporter.write_line(
+            f"{len(pending)} stories pending: tests/pending-stories.txt"
+        )
     errors = story_errors(
-        (ROOT / "docs/user-stories.md").read_text(encoding="utf-8"), marked
+        (ROOT / "docs/user-stories.md").read_text(encoding="utf-8"),
+        marked,
+        pending,
+        release=release,
     )
+    if release:
+        errors.extend(
+            f"Skipped story test: {item.nodeid}"
+            for item in session.items
+            if item.get_closest_marker("story") and item.get_closest_marker("skip")
+        )
     if errors:
         if session.exitstatus == pytest.ExitCode.OK:
             session.exitstatus = pytest.ExitCode.TESTS_FAILED
-        reporter = session.config.pluginmanager.get_plugin("terminalreporter")
         reporter.write_sep("=", f"Story traceability: {len(errors)} errors")
         for error in errors:
             reporter.write_line(error)

@@ -153,6 +153,9 @@ the outcome in the relevant ADR or spec.
 
 ## Next steps
 
+- **Story baseline.** Remove the US-RUN-13 skip with the engine fixture. Remove
+  the temporary baseline once every active story has a test (ADR-0059).
+
 - **Team sign-off deployment.** Before the first golden run, reconcile the
   example with `docs/processes.md`. Three tasks omit the required form. Finance
   offers a veto without `pw:veto`. Task flows omit outcomes. Decide how to

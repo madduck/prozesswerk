@@ -51,8 +51,11 @@ These apply to all code, in addition to the rules below.
   (ADR-0051). Engine codes (`count`, `note`, `veto`, `ok`, `expired`, `forced`,
   `exhausted`) and event type names are the exception: they are the API
   contract, and they stay in English.
-- Every story test carries a `story` marker with the story ID. A story with no
-  test fails the build unless it is marked withdrawn.
+- Every story test carries a `story` marker with the story ID. During
+  development, remove covered IDs from `tests/pending-stories.txt`. Never add
+  IDs (ADR-0059). Before release, run
+  `uv run python scripts/check_stories.py --release` and the full suite. Every
+  active story needs a passing test.
 - Golden runs in `tests/golden/` are the acceptance tests for behaviour. Write
   the golden run before the code that makes it pass. Change an expected trace
   only with a reviewed snapshot update (ADR-0057).
