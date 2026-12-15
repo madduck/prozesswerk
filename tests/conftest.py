@@ -39,12 +39,16 @@ def postgres() -> Iterator[Engine]:
     """Start a disposable PostgreSQL server for database tests."""
     with ExitStack() as stack:
         try:
-            server = stack.enter_context(
-                PostgresContainer("docker.io/library/postgres:17", driver="psycopg")
+            server = PostgresContainer(
+                "docker.io/library/postgres:17", driver="psycopg"
             )
+            # Use the Docker SDK binding because with_bind_ports accepts only a port.
+            server.ports["5432"] = ("127.0.0.1", 15432)
+            stack.enter_context(server)
         except DockerException as exc:
             pytest.fail(
-                f"Cannot start PostgreSQL. Check the Podman or Docker socket and DOCKER_HOST: {exc}",
+                f"Cannot start PostgreSQL. Check the container socket, DOCKER_HOST "
+                f"and whether 127.0.0.1:15432 is free: {exc}",
                 pytrace=False,
             )
         engine = create_engine(server.get_connection_url())

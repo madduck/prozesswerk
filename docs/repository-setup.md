@@ -130,10 +130,12 @@ consistent.
     uv run pytest tests/integration --no-cov
   ```
 
-  Use the local image `docker.io/library/postgres:17`. The fixture removes the
-  container on normal exit. With the Ryuk cleanup service disabled, an
-  interrupted test can leave a container behind. Keep the socket private to your
-  user.
+  Use the local image `docker.io/library/postgres:17`. The fixture publishes
+  PostgreSQL only on `127.0.0.1:15432`. Allow TCP connections to that address
+  from the test session. Leave the port free and run one database suite at a
+  time per host. The fixture removes the container on normal exit. With the Ryuk
+  cleanup service disabled, an interrupted test can leave a container behind.
+  Keep the socket private to your user.
 
 - Initialise Alembic under `migrations/`, pointing at the SQLModel metadata.
   Create the baseline revision empty. The first real migration comes with the
