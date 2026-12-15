@@ -6,24 +6,46 @@
 
 ## Context
 
-Anyone who could be chosen as an actor could also see a run, and a starter could route work to anyone at all. The set of people a process may involve should be part of the process, and fixed when it is deployed.
+Anyone who could be chosen as an actor could also see a run, and a starter could
+route work to anyone at all. The set of people a process may involve should be
+part of the process, and fixed when it is deployed.
 
 ## Decision
 
-A definition declares its actors: named slots, each a person or a group, in the bundle. Steps refer to slots by name. The set of slots is the set of people the process can ever involve.
+A definition declares its actors: named slots, each a person or a group, in the
+bundle. Steps refer to slots by name. The set of slots is the set of people the
+process can ever involve.
 
-- A step's actor is a slot, a `previous` actor, or the `starter`. A slot must be declared.
-- A kickoff's first actor is chosen from the declared slots, never typed in as a free value. Where a definition does not expose the choice, the first actor is fixed.
-- Admin reassignment may add only people who belong to declared slots. Adding anyone else needs a new deployment of the process.
-- A run is visible to its starter, to the people who have been actors on it, to auditors and to administrators. A person who is in no declared slot never becomes an actor, so never sees a run through the process.
+- A step's actor is a slot, a `previous` actor, or the `starter`. A slot must be
+  declared.
+- A kickoff's first actor is chosen from the declared slots, never typed in as a
+  free value. Where a definition does not expose the choice, the first actor is
+  fixed.
+- Admin reassignment may add only people who belong to declared slots. Adding
+  anyone else needs a new deployment of the process.
+- A run is visible to its starter, to the people who have been actors on it, to
+  auditors and to administrators. A person who is in no declared slot never
+  becomes an actor, so never sees a run through the process.
 
-Group slots resolve their membership at activation, as before (ADR-0017). The declared set itself does not change at run time.
+Group slots resolve their membership at activation, as before (ADR-0017). The
+declared set itself does not change at run time.
 
 ## Consequences
 
-The set of possible actors is readable from the definition, so a designer and a reviewer can see who a process can reach before it runs. It also closes the first-actor route that threat T-20 described. New people join through group membership, not reassignment: a person who joins a declared group can take part in that group's steps. Admin reassignment is for moving work between people already in the declared set.
+The set of possible actors is readable from the definition, so a designer and a
+reviewer can see who a process can reach before it runs. It also closes the
+first-actor route that threat T-20 described. New people join through group
+membership, not reassignment: a person who joins a declared group can take part
+in that group's steps. Admin reassignment is for moving work between people
+already in the declared set.
 
 ## History
 
-- 2026-12-13: Accepted. Supersedes the actor sources `person` and `group` in ADR-0017 and the free-value kickoff in ADR-0036.
-- 2026-12-13: Joining a declared group is the way new people take part. Reassignment does not add people from outside the declared set, and needs no change for new group members.
+- 2026-12-15: Require unique slot names and one assignment per task. The XML
+  checker rejects direct `person` and `group` sources on tasks.
+
+- 2026-12-13: Accepted. Supersedes the actor sources `person` and `group` in
+  ADR-0017 and the free-value kickoff in ADR-0036.
+- 2026-12-13: Joining a declared group is the way new people take part.
+  Reassignment does not add people from outside the declared set, and needs no
+  change for new group members.

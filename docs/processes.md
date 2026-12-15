@@ -203,7 +203,7 @@ All extensions live in the `pw:` namespace inside `extensionElements`.
 ```xml
 <userTask id="review" name="Review order">
   <extensionElements>
-    <pw:actor source="group" ref="Finance"/>
+    <pw:actor source="slot" ref="finance"/>
     <pw:quorum expr="majority"/>
     <pw:veto allowed="true"/>
     <pw:close actor="group:FinanceLeads"/>
@@ -257,6 +257,11 @@ set of people the process can involve.
   <pw:actor name="emily" person="emily"/>
 </pw:actors>
 ```
+
+Slot names must be unique. Each slot names exactly one `person` or `group`. A
+user task has one `pw:actor`. Set `source="slot"` and `ref` to the slot name,
+not the group name or username. For `source="starter"` or `source="previous"`,
+omit `ref`.
 
 A step's actor is one of:
 
