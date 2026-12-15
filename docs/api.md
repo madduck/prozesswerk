@@ -20,17 +20,23 @@ command (ADR-0012), or is listed under Exemptions with a reason.
 
 ## Authentication (`auth`)
 
-The local bearer client implements `local/login`, `refresh`, `me` and `logout`.
-The browser and OIDC flows below are planned. Use JSON and send
+Local accounts support `local/login`, `refresh`, `me` and `logout` with cookies
+or bearer tokens. The chooser and OIDC routes are planned. Use JSON and send
 `X-Prozesswerk-Request: 1` on every POST. Authentication bodies have a 64 KiB
 limit. Login, refresh and logout do not take an `Idempotency-Key`.
 
-Login takes `username` and `password`. Refresh takes `refresh_token`. Each
-returns `access_token` and `refresh_token` with `Cache-Control: no-store`.
-Replace the previous refresh token immediately. Do not retry a spent token. Use
-`Authorization: Bearer <access_token>` for `me` and `logout`. The `me` response
-contains `id`, `display_name`, `email`, `groups` and `is_admin`. Logout
-returns 204. Invalid credentials return 401 and limited attempts return 429.
+Browser clients send `X-Prozesswerk-Session: cookie` on login and refresh. Send
+`username` and `password` on login. Send no body on refresh. Both return 204 and
+set two secure cookies. Logout clears both. Never mix a bearer header with
+browser credentials. The header takes precedence, even if it is invalid.
+
+By default, login takes `username` and `password`. Refresh takes
+`refresh_token`. Each returns `access_token` and `refresh_token` with
+`Cache-Control: no-store`. Replace the previous refresh token immediately. Do
+not retry a spent token. Use `Authorization: Bearer <access_token>` for `me` and
+`logout`. The `me` response contains `id`, `display_name`, `email`, `groups` and
+`is_admin`. Logout returns 204. Invalid credentials return 401 and limited
+attempts return 429.
 
 | Method and path           | Purpose                                                              | CLI                  |
 | ------------------------- | -------------------------------------------------------------------- | -------------------- |

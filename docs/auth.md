@@ -159,8 +159,10 @@ login and on every OIDC refresh. Nothing else writes `oidc` rows.
 
 ## API and WebSocket authentication
 
-- Browsers carry the access token in a cookie set at login: `HttpOnly`,
-  `Secure`, `SameSite=Lax`.
+- Browsers carry the engine tokens in `__Host-pw-access` and
+  `__Host-pw-refresh`. Both are `HttpOnly`, `Secure`, `SameSite=Lax` session
+  cookies for the issuing host and path `/`. Login and refresh replace both. The
+  API reads the refresh cookie only for a cookie refresh request.
 - Other clients send `Authorization: Bearer <token>`.
 - Validation checks signature, `aud` and `exp`. It does not contact the IdP and
   does not query the session table.

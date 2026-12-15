@@ -30,6 +30,11 @@ fixed once.
 - Responses for state changes return the resulting resource, including its
   `head_seq`.
 
+Use `X-Prozesswerk-Session: cookie` to select browser login and refresh. Never
+return tokens in a browser response body or accept a cookie as the source for a
+bearer refresh. An explicit `Authorization` header takes precedence and must
+validate even if a valid cookie is present.
+
 ## Consequences
 
 Clients need one error model and one pagination model. The CLI maps one command
@@ -40,6 +45,7 @@ next pass.
 ## History
 
 - 2026-12-13: Accepted.
+- 2026-12-15: Separate browser cookie transport from bearer token responses.
 - 2026-12-15: Bound authentication bodies to 64 KiB before JSON decoding and
   require the request header on every authentication POST. Login, refresh and
   logout do not record process or system events and do not use response replay.

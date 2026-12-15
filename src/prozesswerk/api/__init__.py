@@ -1,10 +1,10 @@
-"""Local authentication API for bearer clients."""
+"""Authentication API for browser and bearer clients."""
 
 from collections.abc import Callable, Coroutine
 from datetime import datetime
 from http import HTTPStatus
 from ipaddress import ip_address
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
@@ -82,8 +82,32 @@ def _problem(status: int, **details: object) -> JSONResponse:
     )
 
 
-def _pair(tokens: Tokens, response: Response) -> TokenPair:
+ACCESS_COOKIE = "__Host-pw-access"
+REFRESH_COOKIE = "__Host-pw-refresh"
+SessionMode = Annotated[
+    Literal["cookie", "bearer"], Header(alias="X-Prozesswerk-Session")
+]
+
+
+def _pair(tokens: Tokens, response: Response, mode: str) -> TokenPair | Response:
     response.headers["Cache-Control"] = "no-store"
+    if mode == "cookie":
+        response.status_code = 204
+        response.set_cookie(
+            ACCESS_COOKIE,
+            tokens.access_token,
+            secure=True,
+            httponly=True,
+            samesite="lax",
+        )
+        response.set_cookie(
+            REFRESH_COOKIE,
+            tokens.refresh_token,
+            secure=True,
+            httponly=True,
+            samesite="lax",
+        )
+        return response
     return TokenPair(
         access_token=tokens.access_token, refresh_token=tokens.refresh_token
     )
@@ -115,18 +139,24 @@ def create_app(
         return _problem(422, fields=fields)
 
     def current_user(request: Request) -> Access:
-        scheme, _, value = request.headers.get("Authorization", "").partition(" ")
-        if scheme.lower() != "bearer":
-            raise HTTPException(401)
+        if "authorization" in request.headers:
+            scheme, _, value = request.headers["authorization"].partition(" ")
+            if scheme.lower() != "bearer":
+                raise HTTPException(401)
+        else:
+            value = request.cookies.get(ACCESS_COOKIE, "")
         access = verify_access(sessions, value, at=clock())
         if access is None:
             raise HTTPException(401)
         return access
 
-    @app.post("/api/v1/auth/local/login")
+    @app.post("/api/v1/auth/local/login", response_model=TokenPair, responses={204: {}})
     def local_login(
-        body: LocalCredentials, request: Request, response: Response
-    ) -> TokenPair:
+        body: LocalCredentials,
+        request: Request,
+        response: Response,
+        mode: SessionMode = "bearer",
+    ) -> TokenPair | Response:
         if request.client is None:
             raise HTTPException(400)
         with Session(engine) as db, db.begin():
@@ -139,20 +169,38 @@ def create_app(
             )
         if isinstance(result, Refusal):
             raise HTTPException(429 if result is Refusal.limited else 401)
-        return _pair(result, response)
+        return _pair(result, response, mode)
 
-    @app.post("/api/v1/auth/refresh")
-    def refresh(body: RefreshRequest, response: Response) -> TokenPair:
+    @app.post("/api/v1/auth/refresh", response_model=TokenPair, responses={204: {}})
+    def refresh(
+        request: Request,
+        response: Response,
+        body: RefreshRequest | None = None,
+        mode: SessionMode = "bearer",
+    ) -> TokenPair | Response:
+        if mode == "cookie":
+            if body is not None:
+                raise HTTPException(400)
+            token = request.cookies.get(REFRESH_COOKIE, "")
+            if not token:
+                raise HTTPException(401)
+        else:
+            if body is None:
+                raise HTTPException(422)
+            token = body.refresh_token
         with Session(engine) as db, db.begin():
             pair = refresh_local(
-                db, sessions, body.refresh_token, at=clock(), enabled=auth.local_enabled
+                db, sessions, token, at=clock(), enabled=auth.local_enabled
             )
         if pair is None:
             raise HTTPException(401)
-        return _pair(pair, response)
+        return _pair(pair, response, mode)
 
     @app.get("/api/v1/auth/me")
-    def me(access: Annotated[Access, Depends(current_user)]) -> CurrentUser:
+    def me(
+        access: Annotated[Access, Depends(current_user)], response: Response
+    ) -> CurrentUser:
+        response.headers["Cache-Control"] = "no-store"
         with Session(engine) as db:
             user = db.get(User, access.user_id)
             if user is None:
@@ -167,9 +215,16 @@ def create_app(
             )
 
     @app.post("/api/v1/auth/logout", status_code=204)
-    def end_session(access: Annotated[Access, Depends(current_user)]) -> None:
+    def end_session(
+        access: Annotated[Access, Depends(current_user)],
+        request: Request,
+        response: Response,
+    ) -> None:
         with Session(engine) as db, db.begin():
             logout(db, access, at=clock())
+        if "authorization" not in request.headers:
+            for name in (ACCESS_COOKIE, REFRESH_COOKIE):
+                response.delete_cookie(name, secure=True, httponly=True)
 
     @app.post("/api/v1/users/{user_id}/sessions/revoke")
     def revoke(

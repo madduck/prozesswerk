@@ -169,9 +169,9 @@ the outcome in the relevant ADR or spec.
 - **Revocation receipt retention.** Include expired `revocation_receipt` rows in
   the idempotency cleanup job. Expiry already permits key reuse.
 
-- **Browser and OIDC clients.** The current factory serves local bearer login
-  only. Add the disabled-local 404 case with OIDC startup, browser cookies, PKCE
-  and WebSocket origin checks. Test CLI device login against the mock IdP.
+- **Browser and OIDC clients.** The current factory serves local login with
+  bearer tokens or cookies. Add the disabled-local 404 case with OIDC startup,
+  PKCE and WebSocket origin checks. Test CLI device login against the mock IdP.
 - **CLI portability.** The credential lock uses POSIX `flock`. Review before
   supporting clients without that facility.
 
