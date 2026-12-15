@@ -636,6 +636,4 @@ version ever written.
   through SpiffWorkflow with the CEL script engine. The spike covers gateway
   behaviour, replay, and multi-run activities with a completion condition,
   including cancellation of outstanding runs (ADR-0015, ADR-0040).
-- **First milestone: PgQueuer check.** Enqueues inside an event transaction
-  commit and roll back with it (ADR-0030).
 - **Escalation strategy catalogue.** Pending (ADR-0022).

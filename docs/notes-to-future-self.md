@@ -6,11 +6,8 @@ the outcome in the relevant ADR or spec.
 
 ## Verify before relying on them
 
-- **Transactional enqueue with PgQueuer.** ADR-0030 removes the sweeper and the
-  run lease on the basis that enqueueing commits and rolls back with our event
-  transaction. This is not yet verified. Trigger: first implementation task.
-  Action: run the prototype. If it fails, reopen ADR-0030 and design a liveness
-  mechanism before continuing.
+- **Worker recovery.** Before relying on ADR-0030, stop a worker mid-job and
+  verify recovery. Atomic enqueue (ADR-0020) covers only the event transaction.
 - **Camunda and Flowable.** ADR-0027 assumes they are too heavy. This is
   untested. Trigger: a SpiffWorkflow workaround exceeds its stated cost. Action:
   evaluate both before adding more workarounds.
@@ -146,7 +143,7 @@ the outcome in the relevant ADR or spec.
 - Enum types for event types, states and outcomes.
 - Partial unique indexes on `activation` and `task`.
 - `SELECT ... FOR UPDATE` on the run row, for write serialisation.
-- The queue library's own tables and transaction behaviour.
+- `prozesswerk.queue.driver` uses psycopg’s raw cursor for PgQueuer SQL.
 
 ## Scale triggers
 
@@ -161,9 +158,6 @@ the outcome in the relevant ADR or spec.
   offers a veto without `pw:veto`. Task flows omit outcomes. Decide how to
   represent a task without input and a single outcome before writing the
   validator.
-- **PgQueuer check.** Confirm that an enqueue inside the event transaction
-  commits and rolls back with it. Record the result in ADR-0020. The sweeper
-  removal (ADR-0030) depends on it, so this comes before any queue code.
 - **Worker fairness.** If long chains of automatic transitions delay other runs,
   measure the delay and evaluate a replenishing per-run budget at committed
   transition boundaries (ADR-0056).

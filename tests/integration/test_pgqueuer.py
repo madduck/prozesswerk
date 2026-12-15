@@ -2,11 +2,27 @@
 
 import asyncio
 from collections.abc import Iterator
+from typing import ClassVar
 
 import psycopg
 import pytest
-from pgqueuer import DBSettings, PsycopgDriver, Queries, SyncPsycopgDriver, SyncQueries
+from pgqueuer import DBSettings, PsycopgDriver, Queries, SyncQueries
 from sqlalchemy import Connection, Engine
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlmodel import Session
+
+from prozesswerk.queue.driver import SessionDriver
+
+
+class ProbeBase(DeclarativeBase):
+    pass
+
+
+class Event(ProbeBase):
+    __tablename__ = "events"
+    __table_args__: ClassVar = {"schema": "queue_probe"}
+    id: Mapped[int] = mapped_column(primary_key=True)
 
 
 @pytest.fixture
@@ -45,13 +61,13 @@ def _counts(conn: Connection) -> tuple[int, int]:
 def test_event_and_job_are_atomic(
     postgres: Engine, queue_schema: DBSettings, commit: bool
 ) -> None:
-    with postgres.connect() as writer, postgres.connect() as observer:
+    with Session(postgres) as writer, postgres.connect() as observer:
         transaction = writer.begin()
-        writer.exec_driver_sql("INSERT INTO queue_probe.events VALUES (1)")
-        driver = SyncPsycopgDriver(writer.connection.driver_connection)
-        jobs = SyncQueries(driver, queue_schema).enqueue("probe", b"1")
+        writer.add(Event(id=1))
+        writer.flush()
+        jobs = SyncQueries(SessionDriver(writer), queue_schema).enqueue("probe", b"1")
         assert len(jobs) == 1
-        assert _counts(writer) == (1, 1)
+        assert _counts(writer.connection()) == (1, 1)
         assert _counts(observer) == (0, 0)
         observer.rollback()
         if commit:
@@ -59,3 +75,15 @@ def test_event_and_job_are_atomic(
         else:
             transaction.rollback()
         assert _counts(observer) == ((1, 1) if commit else (0, 0))
+
+
+def test_failed_flush_rolls_back_enqueue(
+    postgres: Engine, queue_schema: DBSettings
+) -> None:
+    with Session(postgres) as writer, postgres.connect() as observer:
+        with pytest.raises(IntegrityError), writer.begin():
+            queue = SyncQueries(SessionDriver(writer), queue_schema)
+            assert len(queue.enqueue("probe", b"1")) == 1
+            writer.add_all([Event(id=1), Event(id=1)])
+            writer.flush()
+        assert _counts(observer) == (0, 0)
