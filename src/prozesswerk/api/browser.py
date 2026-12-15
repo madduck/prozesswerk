@@ -2,7 +2,6 @@
 
 from collections.abc import Callable
 from datetime import datetime, timedelta
-from functools import lru_cache
 from gettext import gettext as _
 from hashlib import sha256
 from html import escape
@@ -17,8 +16,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import Engine, delete
 from sqlmodel import Session, col
 
-from ..auth.oidc import IDTokens
-from ..auth.provider import Federation, Provider
+from ..auth.provider import FederatedLogin, Federation
 from ..auth.sessions import Tokens, issue_oidc
 from ..config.session import SessionConfig
 from ..db.login import LoginAttempt
@@ -79,22 +77,10 @@ def register_browser(
     sessions: SessionConfig,
     clock: Callable[[], datetime],
     local: bool,
-    config: Federation | None,
-    transport: httpx2.BaseTransport | None,
+    login: FederatedLogin | None,
     set_cookies: Callable[[Tokens, Response], None],
 ) -> None:
     """Install the browser entry point without depending on provider availability at startup."""
-
-    @lru_cache(maxsize=1)
-    def discover() -> tuple[Provider, IDTokens]:
-        assert config is not None
-        settings = config.provider
-        provider = Provider.discover(settings, transport=transport)
-        return provider, IDTokens(
-            settings.issuer,
-            settings.client_id,
-            jwt.PyJWKClient(provider.metadata.jwks_uri, timeout=5),
-        )
 
     @app.get("/api/v1/auth/login")
     def begin(return_to: str = "/", all: str = "") -> Response:
@@ -106,12 +92,12 @@ def register_browser(
             or any(ord(c) < 32 for c in decoded)
         ):
             raise HTTPException(400)
-        if config is None or all == "1":
-            return _chooser(local, config is not None, return_to)
+        if login is None or all == "1":
+            return _chooser(local, login is not None, return_to)
+        config = login.config
         state, nonce, verifier = token_urlsafe(32), token_urlsafe(32), token_urlsafe(48)
         try:
-            provider, _ = discover()
-            url = provider.authorize(state=state, nonce=nonce, verifier=verifier)
+            url = login.provider.authorize(state=state, nonce=nonce, verifier=verifier)
         except (httpx2.HTTPError, ValueError, AuthlibBaseError):
             raise HTTPException(503) from None
         now = clock()
@@ -133,8 +119,9 @@ def register_browser(
 
     @app.get("/api/v1/auth/callback")
     def callback(request: Request, state: str, code: str) -> Response:
-        if config is None:
+        if login is None:
             raise HTTPException(404)
+        config = login.config
         verifier = request.cookies.get(_COOKIE, "")
         with Session(engine) as db, db.begin():
             attempt = db.execute(
@@ -149,9 +136,8 @@ def register_browser(
         if attempt is None or attempt.expires_at <= clock():
             raise HTTPException(400)
         try:
-            provider, ids = discover()
-            upstream = provider.exchange(code, verifier)
-            claims = ids.login(
+            upstream = login.provider.exchange(code, verifier)
+            claims = login.ids.login(
                 upstream.id_token.get_secret_value(), nonce=attempt.nonce, at=clock()
             )
             with Session(engine) as db, db.begin():

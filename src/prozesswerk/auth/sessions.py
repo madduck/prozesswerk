@@ -6,6 +6,10 @@ from hashlib import sha256
 from secrets import token_urlsafe
 from uuid import UUID
 
+import httpx2
+import jwt
+from authlib.common.errors import AuthlibBaseError  # type: ignore[import-untyped]
+from cryptography.exceptions import InvalidTag
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, func, update
 from sqlmodel import Session, col, select
@@ -20,8 +24,9 @@ from ..db.sessions import (
     RevocationReceipt,
     SpentRefresh,
 )
-from .credentials import CredentialKeys, seal_credential
+from .credentials import CredentialKeys, open_credential, seal_credential
 from .groups import effective_groups, sync_groups
+from .provider import FederatedLogin
 from .tokens import Access, issue_access
 
 
@@ -126,13 +131,34 @@ def issue_oidc(
 def refresh_local(
     db: Session, config: SessionConfig, token: str, *, at: datetime, enabled: bool
 ) -> Tokens | None:
+    """Rotate a local credential without enabling any external exchanges."""
+    return refresh_session(db, config, token, at=at, local_enabled=enabled, oidc=None)
+
+
+def refresh_session(
+    db: Session,
+    config: SessionConfig,
+    token: str,
+    *,
+    at: datetime,
+    local_enabled: bool,
+    oidc: FederatedLogin | None,
+) -> Tokens | None:
     """Rotate once. Commit even on refusal so reuse revokes the session."""
     digest = _digest(token)
+    # Match the user-before-session lock order of administrative revocation.
+    if oidc is not None:
+        db.exec(
+            select(User.id)
+            .join(LoginSession)
+            .where(LoginSession.refresh_hash == digest)
+            .with_for_update(of=User)
+        ).one_or_none()
     # Under PostgreSQL READ COMMITTED, a concurrent rotation can change the
     # matching row while we wait. A second statement sees the newly spent hash.
     row = db.exec(
         select(LoginSession)
-        .where(LoginSession.refresh_hash == digest, LoginSession.provider == "local")
+        .where(LoginSession.refresh_hash == digest)
         .with_for_update()
         .execution_options(populate_existing=True)
     ).one_or_none()
@@ -141,14 +167,64 @@ def refresh_local(
         if spent is not None:
             _revoke(db, spent.session_id, at=at)
         return None
-    if not enabled or row.revoked_at is not None or at >= row.expires_at:
+    if row.revoked_at is not None or at >= row.expires_at:
         return None
-    if not db.exec(select(User.is_active).where(User.id == row.user_id)).one():
+    user = db.exec(
+        select(User)
+        .where(User.id == row.user_id)
+        .execution_options(populate_existing=True)
+    ).one()
+    if not user.is_active:
         return None
+    if row.provider == "local":
+        if not local_enabled:
+            return None
+    else:
+        if oidc is None or row.provider != f"oidc:{oidc.config.provider.issuer}":
+            return None
+        try:
+            _renew(db, row, user, oidc, at)
+        except (
+            AuthlibBaseError,
+            httpx2.HTTPError,
+            jwt.PyJWTError,
+            InvalidTag,
+            KeyError,
+            ValueError,
+            TypeError,
+        ):
+            _revoke(db, row.id, at=at)
+            return None
     db.add(SpentRefresh(digest=digest, session_id=row.id))
     refresh = token_urlsafe(32)
     row.refresh_hash = _digest(refresh)
     return _issue(db, config, row, refresh, at)
+
+
+def _renew(
+    db: Session, row: LoginSession, user: User, oidc: FederatedLogin, at: datetime
+) -> None:
+    credential = db.get(ProviderCredential, row.id)
+    if credential is None:
+        raise ValueError("missing_provider_credential")
+    subjects = db.exec(
+        select(Identity.subject)
+        .where(Identity.provider == row.provider, Identity.user_id == row.user_id)
+        .limit(2)
+    ).all()
+    if len(subjects) != 1:
+        raise ValueError("invalid_session_identity")
+    subject = subjects[0]
+    keys = oidc.config.keys
+    token = open_credential(keys, row, credential)
+    claims, replacement = oidc.provider.renew(token, subject, oidc.ids, at=at)
+    profile = _Profile.model_validate(claims)
+    sealed = seal_credential(keys, row, replacement)
+    sync_groups(db, row.user_id, claims, oidc.config.groups, refresh=True)
+    user.display_name = profile.name or profile.sub
+    user.email = profile.email
+    credential.ciphertext = sealed.ciphertext
+    credential.key_id = sealed.key_id
 
 
 def logout(db: Session, access: Access, *, at: datetime) -> None:

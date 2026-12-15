@@ -171,6 +171,9 @@ the outcome in the relevant ADR or spec.
 - **Revocation receipt retention.** Include expired `revocation_receipt` rows in
   the idempotency cleanup job. Expiry already permits key reuse.
 
+- **Account linking.** Before allowing several subjects from one issuer on the
+  same account, bind each session to a specific identity. Refresh currently
+  rejects any ambiguous match.
 - **OIDC clients.** Test CLI device login against the mock IdP. Verify the
   chooser in a real browser, including its content security policy and local
   form submission. The HTTP tests check the response and API separately.

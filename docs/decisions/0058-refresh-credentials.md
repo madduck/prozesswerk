@@ -27,6 +27,13 @@ Use `cryptography` directly for AES-256-GCM. Prefix each ciphertext with a fresh
 provider as associated data. A key ID selects a 32-byte key from the deployment
 secret store. New writes always use the active key.
 
+Resolve exactly one identity for this session’s user and provider. Reject
+ambiguous identities until account linking specifies a session-to-identity key.
+Take the user lock before the session lock, as administrative revocation does.
+If the exchange fails or its result cannot be authenticated, end the session
+rather than risk repeating an exchange that spent the credential. Never fall
+back to userinfo when an ID token is present but invalid.
+
 ## Consequences
 
 Serialise refreshes for a session. Recheck the digest before contacting the
@@ -35,6 +42,8 @@ A provider exchange cannot share the database transaction. If a replacement is
 lost, the user must log in again. Do not retry with a spent credential.
 
 ## History
+
+- 2026-12-15: Specify lock order, subject binding and failed refresh handling.
 
 - 2026-12-15: Accepted separate storage and rotation for provider credentials.
 - 2026-12-15: Approved `cryptography` and specified the envelope for migration

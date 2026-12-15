@@ -153,7 +153,8 @@ login and on every OIDC refresh. Nothing else writes `oidc` rows.
 5. Sync and login writes share one transaction. A failed sync must not leave a
    partial membership set.
 
-`sync_identity` in the auth module is the only place this logic lives.
+`sync_groups` in `prozesswerk.auth.groups` handles membership replacement for
+both login and refresh.
 
 ## Refresh flow
 
@@ -167,14 +168,17 @@ login and on every OIDC refresh. Nothing else writes `oidc` rows.
 3. For an OIDC session, decrypt and exchange only the provider refresh token at
    the IdP’s token endpoint with the `refresh_token` grant. Validate the
    returned ID token (`iss`, `aud`, `exp`, signature via JWKS). If it has no ID
-   token, fetch claims from userinfo once, during refresh only. Run
-   `sync_identity`. If the IdP rejects the token, revoke the session and
-   return 401. Do not retry.
+   token, fetch claims from userinfo once, during refresh only. Both paths must
+   match the session’s provider subject. Update the profile and run
+   `sync_groups`. If the exchange fails, times out or returns invalid claims,
+   revoke the session, erase the encrypted credential and return 401. Do not
+   retry.
 4. For a local session, skip the IdP entirely.
 5. Rotate the engine refresh token. If the provider returns a replacement,
    encrypt it and replace the old credential in the same database transaction.
-   Otherwise keep the current credential. Return the new engine token pair only
-   after commit.
+   Otherwise keep the current credential. Encrypt it with the active key and a
+   fresh nonce in either case. Return the new engine token pair only after
+   commit.
 
 ## API and WebSocket authentication
 

@@ -19,12 +19,12 @@ from starlette.types import Message
 
 from ..auth.groups import effective_groups
 from ..auth.local import LocalLogin, Refusal
-from ..auth.provider import Federation
+from ..auth.provider import FederatedLogin, Federation
 from ..auth.sessions import (
     RequestConflict,
     Tokens,
     logout,
-    refresh_local,
+    refresh_session,
     revoke_user_sessions,
 )
 from ..auth.tokens import Access
@@ -139,14 +139,14 @@ def create_app(
     retention = (cleanup or CleanupConfig()).idempotency_retention
     app = FastAPI(title="prozesswerk", docs_url=None, redoc_url=None)
     app.router.route_class = AuthRoute
+    oidc = FederatedLogin(federation, provider_transport) if federation else None
     register_browser(
         app,
         engine,
         sessions,
         clock,
         auth.local_enabled,
-        federation,
-        provider_transport,
+        oidc,
         _set_cookies,
     )
 
@@ -204,8 +204,13 @@ def create_app(
                 raise HTTPException(422)
             token = body.refresh_token
         with Session(engine) as db, db.begin():
-            pair = refresh_local(
-                db, sessions, token, at=clock(), enabled=auth.local_enabled
+            pair = refresh_session(
+                db,
+                sessions,
+                token,
+                at=clock(),
+                local_enabled=auth.local_enabled,
+                oidc=oidc,
             )
         if pair is None:
             raise HTTPException(401)

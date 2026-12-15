@@ -1,13 +1,17 @@
 """Discover the configured provider and exchange browser authorisation codes."""
 
 from dataclasses import dataclass
+from datetime import datetime
+from functools import cached_property
 
 import httpx2
+import jwt
 from authlib.integrations.httpx_client import OAuth2Client  # type: ignore[import-untyped]  # Authlib ships no py.typed.
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from ..config.oidc import Endpoint, OIDCConfig, ProviderConfig
 from .credentials import CredentialKeys
+from .oidc import IDTokens
 
 
 class Federation(BaseModel):
@@ -91,3 +95,59 @@ class Provider:
                 code_verifier=verifier,
             )
         return LoginTokens.model_validate(tokens)
+
+    def renew(
+        self, token: str, subject: str, ids: IDTokens, *, at: datetime
+    ) -> tuple[dict[str, object], str]:
+        """Use a signed ID token when present, otherwise query userinfo once."""
+        with self._client() as client:
+            tokens = client.refresh_token(
+                self.metadata.token_endpoint, refresh_token=token
+            )
+        if "id_token" in tokens:
+            claims = ids.refresh(tokens["id_token"], subject=subject, at=at)
+        else:
+            if self.metadata.userinfo_endpoint is None:
+                raise ValueError("missing_userinfo_endpoint")
+            with httpx2.Client(transport=self.transport, trust_env=False) as http:
+                response = http.get(
+                    self.metadata.userinfo_endpoint,
+                    headers={"Authorization": "Bearer " + tokens["access_token"]},
+                )
+                response.raise_for_status()
+                claims = response.json()
+            if (
+                not isinstance(claims, dict)
+                or claims.get("sub") != subject
+                or claims.get("iss", self.config.issuer) != self.config.issuer
+            ):
+                raise ValueError("invalid_userinfo_identity")
+            claims["iss"] = self.config.issuer
+        # Authlib retains the submitted refresh token when the IdP omits it.
+        replacement = tokens["refresh_token"]
+        if not isinstance(replacement, str) or not replacement:
+            raise ValueError("invalid_provider_refresh_token")
+        return claims, replacement
+
+
+@dataclass(frozen=True)
+class FederatedLogin:
+    """Share discovery and verification keys between browser login and refresh."""
+
+    config: Federation
+    transport: httpx2.BaseTransport | None = None
+
+    @cached_property
+    def provider(self) -> Provider:
+        """Discover on demand so the local login works during an outage."""
+        return Provider.discover(self.config.provider, transport=self.transport)
+
+    @cached_property
+    def ids(self) -> IDTokens:
+        """Cache issuer keys independently of the engine token verifier."""
+        settings = self.config.provider
+        return IDTokens(
+            settings.issuer,
+            settings.client_id,
+            jwt.PyJWKClient(self.provider.metadata.jwks_uri, timeout=5),
+        )
