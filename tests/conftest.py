@@ -73,6 +73,18 @@ def postgres() -> Iterator[Engine]:
             )
         engine = create_engine(server.get_connection_url())
         stack.callback(engine.dispose)
+        with engine.begin() as conn:
+            conn.exec_driver_sql("CREATE ROLE prozesswerk_owner NOLOGIN")
+            conn.exec_driver_sql("CREATE ROLE prozesswerk_app NOLOGIN")
+            conn.exec_driver_sql(
+                "GRANT USAGE, CREATE ON SCHEMA public TO prozesswerk_owner"
+            )
+            conn.exec_driver_sql(
+                "CREATE ROLE migrator LOGIN PASSWORD 'test' NOINHERIT IN ROLE prozesswerk_owner"
+            )
+            conn.exec_driver_sql(
+                "CREATE ROLE runtime LOGIN PASSWORD 'test' IN ROLE prozesswerk_app"
+            )
         yield engine
 
 

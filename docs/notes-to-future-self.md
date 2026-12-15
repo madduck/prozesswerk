@@ -140,6 +140,10 @@ the outcome in the relevant ADR or spec.
 
 ## PostgreSQL-specific features to watch (ADR-0053)
 
+- `migrations/env.py` selects the owner role. Migration `0003` grants runtime
+  permissions (ADR-0060). Before storing sensitive form data, provision the
+  separate `prozesswerk_data` role and test it with a restricted login.
+
 - Enum types for event types, states and outcomes.
 - Partial unique indexes on `activation` and `task`.
 - `SELECT ... FOR UPDATE` on the run row, for write serialisation.

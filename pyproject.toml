@@ -30,6 +30,7 @@ line-length = 88
 include = ["*.py", "*.pyi", "pyproject.toml"]
 
 [tool.mypy]
+plugins = ["pydantic.mypy"]
 strict = true
 files = ["src"]
 

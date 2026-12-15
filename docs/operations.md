@@ -71,6 +71,34 @@ worker job that re-encrypts existing ciphertext under the new key. Once no
 ciphertext uses the old id, retire the old key. Retirement is recorded in the
 system log.
 
+## PostgreSQL roles
+
+Use a dedicated database and two separate login accounts. In the example,
+`migrator` and `runtime` are existing login accounts. Neither account needs
+superuser or role creation privileges. As the database operator, run this once
+in the target database before the first migration (ADR-0060):
+
+```sql
+CREATE ROLE prozesswerk_owner NOLOGIN;
+CREATE ROLE prozesswerk_app NOLOGIN;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE, CREATE ON SCHEMA public TO prozesswerk_owner;
+GRANT USAGE ON SCHEMA public TO prozesswerk_app;
+GRANT prozesswerk_owner TO migrator;
+GRANT prozesswerk_app TO runtime;
+```
+
+Roles apply to the PostgreSQL cluster. If the roles already exist, check their
+memberships instead of creating them again. Do not grant the runtime login
+ownership, schema creation rights or membership of the owner role. For databases
+already at `0001` or `0002`, transfer the existing application tables and
+`alembic_version` to `prozesswerk_owner` before the next migration.
+
+Supply `PROZESSWERK_DATABASE_URL` through the secret store. Use a SQLAlchemy URL
+with the `postgresql+psycopg` driver. Run `uv run alembic upgrade head` with the
+migration login. Use the runtime login for the application and bootstrap. Never
+pass the URL as a command argument or put it in `alembic.ini`.
+
 ## Migrations
 
 - Alembic, forward-only in production. Downgrades are restore-from-backup, not
@@ -78,7 +106,7 @@ system log.
 - Expand then contract. A change that breaks the previous API or worker is split
   across two releases.
 - A migration sets the application role's grants, including the absence of
-  update and delete on the event, data and system log tables (ADR-0031).
+  update and delete on the event, data and system log tables (ADR-0060).
 - Every migration is tested against a copy of the previous schema.
 
 ## Upgrade order

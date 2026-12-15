@@ -29,6 +29,8 @@ rewriting the model.
 
 - 2026-12-13: Accepted.
 - 2026-12-13: Confirmed. PostgreSQL stays, as PgQueuer requires it.
+- 2026-12-15: `migrations/env.py` selects the owner with `SET LOCAL ROLE`.
+  Migration `0003` sets grants (ADR-0060).
 - 2026-12-15: `prozesswerk.queue.driver` uses a psycopg raw cursor for
   PgQueuer’s PostgreSQL parameters (ADR-0020).
 - 2026-12-15: `prozesswerk.auth.groups` locks the user row during sync and uses

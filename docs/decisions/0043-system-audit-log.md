@@ -6,20 +6,35 @@
 
 ## Context
 
-The event log is per run. Several important actions belong to no run: deploying a definition, bootstrapping an administrator, changing group membership, revoking sessions, and pruning queue rows. Without a record, these changes leave no trace.
+The event log is per run. Several important actions belong to no run: deploying
+a definition, bootstrapping an administrator, changing group membership,
+revoking sessions, and pruning queue rows. Without a record, these changes leave
+no trace.
 
 ## Decision
 
-A separate append-only `system_event` table records these actions. Each row has a type, the actor's identity, the time, a payload with the subject and the reason where one is given, and a schema version. Its application role has no update or delete rights, as for the run event log. Recorded actions include: `DefinitionDeployed`, `AdminBootstrapped`, `MembershipChanged` (local source only), `SessionRevoked`, `QueuePruned`, `DataRedacted`, and `NotificationsPruned`.
+A separate append-only `system_event` table records these actions. Each row has
+a type, the actor's identity, the time, a payload with the subject and the
+reason where one is given, and a schema version. Its application role has no
+update or delete rights, as for the run event log. Recorded actions include:
+`DefinitionDeployed`, `AdminBootstrapped`, `MembershipChanged` (local source
+only), `SessionRevoked`, `QueuePruned`, `DataRedacted`, and
+`NotificationsPruned`.
 
-Reads of the system log need the `Administrators` group. Its payloads contain no form data.
+Reads of the system log need the `Administrators` group. Its payloads contain no
+form data.
 
 ## Consequences
 
-Every privileged action leaves a record, including the manual steps of ADR-0009 and ADR-0034. The system log is a second append-only table to migrate and back up.
+Every privileged action leaves a record, including the manual steps of ADR-0009
+and ADR-0034. The system log is a second append-only table to migrate and back
+up.
 
 ## History
 
 - 2026-12-13: Accepted.
 - 2026-12-13: `DataRedacted` added to the recorded actions.
 - 2026-12-13: `NotificationsPruned` added (ADR-0050).
+- 2026-12-15: Migration `0003` introduces the table and `AdminBootstrapped`. Add
+  each remaining event code with its feature (ADR-0031). The runtime login can
+  append but cannot alter records (ADR-0060).
