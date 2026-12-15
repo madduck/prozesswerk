@@ -25,11 +25,12 @@ from ..auth.sessions import (
     refresh_local,
     revoke_user_sessions,
 )
-from ..auth.tokens import Access, verify_access
+from ..auth.tokens import Access
 from ..config.auth import AuthConfig
 from ..config.cleanup import CleanupConfig
 from ..config.session import SessionConfig
 from ..db.identity import User
+from .authentication import ACCESS_COOKIE, Authentication
 from .schemas import (
     CurrentUser,
     LocalCredentials,
@@ -82,7 +83,6 @@ def _problem(status: int, **details: object) -> JSONResponse:
     )
 
 
-ACCESS_COOKIE = "__Host-pw-access"
 REFRESH_COOKIE = "__Host-pw-refresh"
 SessionMode = Annotated[
     Literal["cookie", "bearer"], Header(alias="X-Prozesswerk-Session")
@@ -138,17 +138,9 @@ def create_app(
         fields = {str(error["loc"][-1]): error["type"] for error in exc.errors()}
         return _problem(422, fields=fields)
 
-    def current_user(request: Request) -> Access:
-        if "authorization" in request.headers:
-            scheme, _, value = request.headers["authorization"].partition(" ")
-            if scheme.lower() != "bearer":
-                raise HTTPException(401)
-        else:
-            value = request.cookies.get(ACCESS_COOKIE, "")
-        access = verify_access(sessions, value, at=clock())
-        if access is None:
-            raise HTTPException(401)
-        return access
+    authentication = Authentication(sessions, clock, auth.websocket_origins)
+    app.state.authentication = authentication
+    current_user = authentication.current_user
 
     @app.post("/api/v1/auth/local/login", response_model=TokenPair, responses={204: {}})
     def local_login(

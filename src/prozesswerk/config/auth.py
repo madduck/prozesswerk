@@ -16,5 +16,6 @@ class LoginLimits(BaseModel):
 class AuthConfig(BaseModel):
     """Keep local login disabled until explicitly enabled with a policy."""
 
+    websocket_origins: frozenset[str] = frozenset()
     local_enabled: bool = False
     limits: LoginLimits | None = None

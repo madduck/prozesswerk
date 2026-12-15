@@ -171,8 +171,9 @@ login and on every OIDC refresh. Nothing else writes `oidc` rows.
   this check a malicious site can open an authenticated socket.
 - Tokens never go in query strings. They leak into logs and proxies.
 - Reject before accepting the socket if validation fails.
-- Close the socket with a defined close code when the token's `exp` passes. The
-  client refreshes and reconnects.
+- WebSocket upgrades do not accept query strings. The shared dependency closes
+  the socket with code `4401` at the token’s `exp`, even when the connection is
+  idle. The client refreshes and reconnects.
 - Permission checks inside a connection re-read group membership from the
   database, not from the token captured at connect time.
 

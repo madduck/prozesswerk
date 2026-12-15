@@ -171,7 +171,10 @@ the outcome in the relevant ADR or spec.
 
 - **Browser and OIDC clients.** The current factory serves local login with
   bearer tokens or cookies. Add the disabled-local 404 case with OIDC startup,
-  PKCE and WebSocket origin checks. Test CLI device login against the mock IdP.
+  and PKCE. Test CLI device login against the mock IdP.
+- **WebSocket updates.** Use `app.state.authentication.socket` as the FastAPI
+  dependency on update routes. Define subscriptions and message permissions with
+  the first live run view. Only the test route exercises upgrades so far.
 - **CLI portability.** The credential lock uses POSIX `flock`. Review before
   supporting clients without that facility.
 
