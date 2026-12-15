@@ -1,6 +1,6 @@
 # ADR-0015: BPMN execution with SpiffWorkflow
 
-- **Status:** Accepted, token tests passed, CEL integration pending
+- **Status:** Accepted, CEL and replay probes passed
 - **Specs:** `docs/processes.md`
 - **Date:** 2026-12-13
 
@@ -58,10 +58,20 @@ completions. SpiffWorkflow cancels only the outstanding instances. This test
 uses native multi-instance XML inside the probe. It does not extend the public
 BPMN subset or test how the engine maps actors to instances.
 
-The full milestone in `docs/processes.md` still requires a real CEL adapter.
-Repeat these cases after the dependency decision in ADR-0056.
+`tests/unit/test_cel_replay.py` repeats all four graphs with a typed CEL adapter
+and rebuilds each prefix from recorded results alone. Both exclusive branches
+and both parallel completion orders pass. The multi-instance graph uses CEL for
+cardinality and completion at one, two or three votes. Use `task_spec.bpmn_id`
+for the step identifier. SpiffWorkflow calls each child `vote [child]`, not
+`vote`. Children share the same BPMN ID, so actor and activation IDs must still
+come from the engine. The team example has no condition expressions. This probe
+does not validate uploaded CEL, assign actors or demonstrate durable event
+replay.
 
 ## History
+
+- 2026-12-15: All four CEL and prefix replay probes passed with SpiffWorkflow
+  3.2.0.
 
 - 2026-12-15: Specify graph validation and clarify defaults on exclusive merges.
 

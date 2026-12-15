@@ -217,8 +217,11 @@ the outcome in the relevant ADR or spec.
   measure the delay and evaluate a replenishing per-run budget at committed
   transition boundaries (ADR-0056).
 - **CEL safety.** Before accepting uploaded expressions, verify the depth check
-  separately from the native iteration limit (ADR-0056, T-16). Check the wheel
-  on the deployment image.
+  separately from the native iteration limit (ADR-0056, T-16). In 0.1.4,
+  `Expression.serialize()` returns a protobuf `Any` with a
+  `cel.expr.CheckedExpr`. Decide how to obtain the official descriptors and a
+  decoder before traversing that tree. Do not infer depth by counting
+  parentheses. Check the wheel on the deployment image.
 
 ## Later
 

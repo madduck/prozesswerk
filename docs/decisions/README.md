@@ -33,7 +33,7 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0012](0012-cli-and-api-stay-in-sync.md)                        | CLI and API stay in sync                          | Accepted                                                                      |
 | [0013](0013-event-log-as-the-source-of-truth.md)                | Event log as the source of truth                  | Accepted                                                                      |
 | [0014](0014-immutable-versioned-definitions.md)                 | Immutable, versioned definitions                  | Accepted                                                                      |
-| [0015](0015-bpmn-execution-with-spiffworkflow.md)               | BPMN execution with SpiffWorkflow                 | Accepted, first task is a spike                                               |
+| [0015](0015-bpmn-execution-with-spiffworkflow.md)               | BPMN execution with SpiffWorkflow                 | Accepted, CEL and replay probes passed                                        |
 | [0016](0016-cel-for-conditions-expressions-and-quorum.md)       | CEL for conditions, expressions and quorum        | Accepted                                                                      |
 | [0017](0017-actor-resolution-and-quorum.md)                     | Actor resolution and quorum                       | Accepted                                                                      |
 | [0018](0018-approval-rounds-data-policy-and-rejection.md)       | Approval rounds, data policy and rejection        | Partly superseded by ADR-0040 and ADR-0041                                    |

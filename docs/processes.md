@@ -131,10 +131,8 @@ is deployment configuration.
 Decided: we build on SpiffWorkflow for BPMN parsing, the process graph and token
 semantics. It is pure Python and depends only on lxml.
 
-If the spike described under Open questions shows that SpiffWorkflow cannot meet
-these requirements, we replace it with a small director that interprets the same
-subset. The director sits behind the same internal interface and records the
-same events, so nothing else in this document changes.
+The CEL and replay probes passed (ADR-0015). See ADR-0027 before considering a
+replacement.
 
 Three things are ours regardless of the library:
 
@@ -660,8 +658,4 @@ version ever written.
 
 ## Open questions
 
-- **First milestone: SpiffWorkflow spike.** Three example definitions run
-  through SpiffWorkflow with the CEL script engine. The spike covers gateway
-  behaviour, replay, and multi-run activities with a completion condition,
-  including cancellation of outstanding runs (ADR-0015, ADR-0040).
 - **Escalation strategy catalogue.** Pending (ADR-0022).
