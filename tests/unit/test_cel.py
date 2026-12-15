@@ -37,6 +37,15 @@ def test_quorum_names_and_list_macro() -> None:
         env.compile("count(true)")
 
 
+def test_iteration_limit_is_per_evaluation() -> None:
+    env = cel.NewEnv(variables={"items": cel.Type.List(cel.Type.INT)})
+    expression = env.compile("items.all(x, x >= 0)")
+    for _ in range(2):
+        with pytest.raises(RuntimeError, match="Iteration budget exceeded"):
+            expression.eval(data={"items": [1] * 10_000})
+    assert expression.eval(data={"items": [1, 2]}).value() is True
+
+
 class CelDecision:
     """Evaluate a gateway condition against typed inputs on the initial run."""
 

@@ -51,11 +51,20 @@ container image before release.
 names, the `all` list macro, compile-time rejection of unknown names and invalid
 argument types, and routing through two SpiffWorkflow graphs.
 
-Cost control remains open. `cel.Options` exposes `enable_pratt_parser`.
-`cel.Expression` exposes evaluation, serialisation and the result type. We still
-need a verified depth check and a bound on work over collections before
-accepting untrusted expressions. Depth alone does not bound the number of items
-visited.
+In 0.1.4, `items.all(x, x >= 0)` succeeds on 9,999 positive integers but raises
+`Iteration budget exceeded` on 10,000. Repeating the evaluation fails again. The
+same compiled expression still works on a smaller list. This limit counts
+iterations. It does not bound all CPU or memory use.
+
+## Version 1 limits
+
+Keep the native iteration limit. Report exhaustion as an evaluation error. Do
+not retry unchanged inputs or try to resume inside an expression. The binding
+serialises expressions, not suspended evaluations. Retain the separate
+deployment depth check in T-16.
+
+Allow the engine to yield between committed automatic transitions. Defer a
+replenishing allowance per run until measurements show a fairness problem.
 
 ## Consequences
 
@@ -67,3 +76,5 @@ cover.
 
 - 2026-12-15: Proposed. Options compared. Spike to confirm before acceptance.
 - 2026-12-15: Martin approved `cel-expr-python` as a runtime dependency.
+- 2026-12-15: Accepted the native iteration limit for v1. Deferred per-run
+  budgets.
