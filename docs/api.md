@@ -167,7 +167,13 @@ every notification and its status. The owner's view is
 | `POST /users/{id}/sessions/revoke`        | Revokes all open sessions of a user. Body requires `reason` (ADR-0046). | `Administrators` | `sessions revoke`    |
 | `GET /system-events`                      | Lists the system log (ADR-0043).                                        | `Administrators` | `system-events list` |
 
-`POST /users/{id}/sessions/revoke` requires bearer authentication,
+`GET /system-events` returns `items` and `next_cursor`. Each entry includes
+`id`, `type`, `actor`, `occurred_at` (UTC), `payload` and `schema_version`. The
+newest events come first. Use the cursor unchanged for the next page. A null
+cursor means the end of the list. An invalid cursor returns 422. Only
+administrators may read the log, including subsequent pages.
+
+`POST /users/{id}/sessions/revoke` requires engine authentication,
 `X-Prozesswerk-Request: 1`, an `Idempotency-Key` of 1–255 characters and a JSON
 `reason` of 1–1024 characters. Neither key nor reason can be blank. The response
 is `{"revoked": 2}` for two sessions. The same administrator can repeat the

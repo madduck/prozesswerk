@@ -20,6 +20,8 @@ admin = typer.Typer(no_args_is_help=True)
 app.add_typer(admin, name="admin")
 sessions = typer.Typer(no_args_is_help=True)
 app.add_typer(sessions, name="sessions")
+system_events = typer.Typer(no_args_is_help=True)
+app.add_typer(system_events, name="system-events")
 
 
 Server = Annotated[str | None, typer.Option("--server", help=_("HTTPS server origin"))]
@@ -46,6 +48,16 @@ def whoami(server: Server = None) -> None:
 def logout(server: Server = None) -> None:
     """Revoke the current session over HTTP."""
     client.run("logout", server)
+
+
+@system_events.command("list", help=_("List privileged actions, newest first."))
+def list_events(
+    limit: Annotated[int, typer.Option(min=1, max=200)] = 50,
+    cursor: UUID | None = None,
+    server: Server = None,
+) -> None:
+    """Show one page of the administrator audit log."""
+    client.run(client.ListEvents(limit, cursor), server)
 
 
 @sessions.command("revoke", help=_("Revoke all open sessions for a user."))

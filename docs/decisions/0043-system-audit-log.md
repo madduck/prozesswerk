@@ -24,6 +24,11 @@ only), `SessionRevoked`, `QueuePruned`, `DataRedacted`, and
 Reads of the system log need the `Administrators` group. Its payloads contain no
 form data.
 
+Page by descending UTC event time, breaking ties by descending UUID. Use the
+last immutable event ID as the opaque cursor. Look up its position after
+checking current administrator membership. A newer event does not shift the next
+page. This is a live list, not a transaction snapshot.
+
 ## Consequences
 
 Every privileged action leaves a record, including the manual steps of ADR-0009
@@ -31,6 +36,9 @@ and ADR-0034. The system log is a second append-only table to migrate and back
 up.
 
 ## History
+
+- 2026-12-15: Add administrator reads and the pagination index in migration
+  `0010`.
 
 - 2026-12-13: Accepted.
 - 2026-12-13: `DataRedacted` added to the recorded actions.

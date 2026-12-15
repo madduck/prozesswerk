@@ -1,10 +1,36 @@
 """Wire models shared by the API and command-line client."""
 
+from datetime import UTC, datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
 from ..config.oidc import Endpoint
+
+
+class AuditEntry(BaseModel):
+    """One privileged action outside a process run."""
+
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    type: str
+    actor: str
+    occurred_at: AwareDatetime
+    payload: dict[str, object]
+    schema_version: int
+
+    @field_validator("occurred_at")
+    @classmethod
+    def as_utc(cls, value: datetime) -> datetime:
+        """Keep the wire time independent of the database session time zone."""
+        return value.astimezone(UTC)
+
+
+class SystemEvents(BaseModel):
+    """A page of privileged actions and the cursor for the next page."""
+
+    items: list[AuditEntry]
+    next_cursor: UUID | None
 
 
 class DevicePoll(BaseModel):

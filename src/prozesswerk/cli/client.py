@@ -33,6 +33,7 @@ from ..api.schemas import (
     RefreshRequest,
     RevokeRequest,
     RevokeResult,
+    SystemEvents,
     TokenPair,
 )
 
@@ -46,7 +47,15 @@ class Revoke:
     key: str
 
 
-Action = Literal["login", "whoami", "logout"] | Revoke
+@dataclass(frozen=True)
+class ListEvents:
+    """Page through the administrator audit log."""
+
+    limit: int
+    cursor: UUID | None
+
+
+Action = Literal["login", "whoami", "logout"] | Revoke | ListEvents
 
 
 class ClientSettings(BaseSettings):
@@ -160,6 +169,15 @@ async def _request(
             response = await http.post("auth/logout", headers=headers)
             response.raise_for_status()
             path.unlink()
+        elif isinstance(action, ListEvents):
+            params = {"limit": str(action.limit)}
+            if action.cursor is not None:
+                params["cursor"] = str(action.cursor)
+            response = await http.get("system-events", headers=headers, params=params)
+            response.raise_for_status()
+            typer.echo(
+                SystemEvents.model_validate_json(response.content).model_dump_json()
+            )
         elif isinstance(action, Revoke):
             headers["Idempotency-Key"] = action.key
             request = RevokeRequest(reason=action.reason)

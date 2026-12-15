@@ -1,5 +1,6 @@
 """Exercise the installed command tree against FastAPI over HTTP."""
 
+import json
 from pathlib import Path
 from stat import S_IMODE
 from unittest.mock import patch
@@ -45,7 +46,10 @@ def test_t14_cli_covers_api_and_rotates(
             )
         )
         assert request.url.host == "example.org"
-        assert not request.url.query
+        if request.url.path == "/api/v1/system-events":
+            assert set(request.url.params) <= {"limit", "cursor"}
+        else:
+            assert not request.url.query
 
     monkeypatch.setattr(
         client,
@@ -99,6 +103,24 @@ def test_t14_cli_covers_api_and_rotates(
     )
     assert revoked.exit_code == 0, revoked.output
     assert revoked.stdout.strip() == "1"
+    first_page = runner.invoke(
+        app, ["system-events", "list", "--limit", "1"], catch_exceptions=False
+    )
+    assert first_page.exit_code == 0, first_page.output
+    page = json.loads(first_page.stdout)
+    assert len(page["items"]) == 1
+    second_page = runner.invoke(
+        app,
+        ["system-events", "list", "--cursor", page["next_cursor"]],
+        catch_exceptions=False,
+    )
+    assert second_page.exit_code == 0, second_page.output
+    second = json.loads(second_page.stdout)
+    assert second["next_cursor"] is None
+    assert {e["type"] for e in page["items"] + second["items"]} == {
+        "AdminBootstrapped",
+        "SessionRevoked",
+    }
     assert runner.invoke(app, ["logout"], catch_exceptions=False).exit_code == 0
     assert not token_file.exists()
     with Session(app_database) as db:

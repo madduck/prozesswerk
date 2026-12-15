@@ -281,6 +281,11 @@ uv run prozesswerk whoami
 uv run prozesswerk logout
 ```
 
+To inspect privileged actions, sign in as an administrator and run
+`uv run prozesswerk system-events list --limit 50`. For another page, pass
+`--cursor` with the previous response’s `next_cursor` value. Stop when that
+value is null. Start again without a cursor to see newer entries.
+
 To revoke another user’s open sessions, sign in as an administrator and run
 `uv run prozesswerk sessions revoke USER_ID --reason 'Lost device'`. Replace
 `USER_ID` with the target UUID. The command prints the number revoked. For a

@@ -8,7 +8,7 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 
 import httpx2
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
@@ -32,10 +32,12 @@ from ..auth.tokens import Access
 from ..config.auth import AuthConfig
 from ..config.cleanup import CleanupConfig
 from ..config.session import SessionConfig
+from ..db.audit import system_events
 from ..db.identity import User
 from .authentication import ACCESS_COOKIE, Authentication
 from .browser import register_browser
 from .schemas import (
+    AuditEntry,
     CurrentUser,
     DevicePoll,
     DeviceStart,
@@ -44,6 +46,7 @@ from .schemas import (
     RefreshRequest,
     RevokeRequest,
     RevokeResult,
+    SystemEvents,
     TokenPair,
 )
 
@@ -297,6 +300,26 @@ def create_app(
         if "authorization" not in request.headers:
             for name in (ACCESS_COOKIE, REFRESH_COOKIE):
                 response.delete_cookie(name, secure=True, httponly=True)
+
+    @app.get("/api/v1/system-events")
+    def events(
+        access: Annotated[Access, Depends(current_user)],
+        response: Response,
+        limit: Annotated[int, Query(ge=1, le=200)] = 50,
+        cursor: UUID | None = None,
+    ) -> SystemEvents:
+        with Session(engine) as db:
+            if "Administrators" not in effective_groups(db, access.user_id):
+                raise HTTPException(403)
+            try:
+                rows, next_cursor = system_events(db, limit, cursor)
+            except ValueError:
+                raise HTTPException(422) from None
+            response.headers["Cache-Control"] = "no-store"
+            return SystemEvents(
+                items=[AuditEntry.model_validate(row) for row in rows],
+                next_cursor=next_cursor,
+            )
 
     @app.post("/api/v1/users/{user_id}/sessions/revoke")
     def revoke(
