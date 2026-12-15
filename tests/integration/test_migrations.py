@@ -1,8 +1,10 @@
+import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from sqlalchemy import Connection, inspect
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import SQLModel
 
 
@@ -66,6 +68,62 @@ def test_revocation_receipts_preserve_login_counters(connection: Connection) -> 
     assert (
         connection.exec_driver_sql("SELECT failures FROM login_failures").scalar_one()
         == 2
+    )
+
+
+def test_downgrade_cannot_erase_revocation_history(connection: Connection) -> None:
+    config = Config("alembic.ini")
+    config.attributes["connection"] = connection
+    command.upgrade(config, "0004")
+    connection.exec_driver_sql("""INSERT INTO system_event (id,type,actor,occurred_at,payload,schema_version)
+        VALUES ('00000000-0000-0000-0000-000000000001','SessionRevoked','runtime','2026-01-01T00:00:00Z','{}',1)""")
+    with pytest.raises(IntegrityError) as error, connection.begin_nested():
+        command.downgrade(config, "0003")
+    assert error.value.orig.diag.constraint_name == "system_event_type"
+    assert MigrationContext.configure(connection).get_current_revision() == "0004"
+    assert (
+        connection.exec_driver_sql("SELECT type FROM system_event").scalar_one()
+        == "SessionRevoked"
+    )
+
+
+def test_federation_round_trip_preserves_local_state(connection: Connection) -> None:
+    config = Config("alembic.ini")
+    config.attributes["connection"] = connection
+    command.upgrade(config, "0006")
+    connection.exec_driver_sql("""INSERT INTO "user" (id,display_name,is_active) VALUES
+      ('00000000-0000-0000-0000-000000000001','Jane',true)""")
+    connection.exec_driver_sql("""INSERT INTO session (id,user_id,provider,refresh_hash,expires_at) VALUES
+      ('00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000001','local','digest','2027-01-01T00:00:00Z')""")
+    connection.exec_driver_sql("""INSERT INTO system_event (id,type,actor,occurred_at,payload,schema_version)
+        VALUES ('00000000-0000-0000-0000-000000000003','AdminBootstrapped','runtime','2026-01-01T00:00:00Z','{}',1)""")
+    for previous, current, table in [
+        ("0006", "0007", "provider_credential"),
+        ("0007", "0008", "login_attempt"),
+        ("0008", "0009", "device_grant"),
+    ]:
+        command.upgrade(config, current)
+        assert inspect(connection).has_table(table)
+        command.downgrade(config, previous)
+        assert not inspect(connection).has_table(table)
+        command.upgrade(config, current)
+    command.upgrade(config, "0010")
+    assert "ix_system_event_page" in {
+        i["name"] for i in inspect(connection).get_indexes("system_event")
+    }
+    command.downgrade(config, "0009")
+    assert "ix_system_event_page" not in {
+        i["name"] for i in inspect(connection).get_indexes("system_event")
+    }
+    command.upgrade(config, "head")
+    command.downgrade(config, "0006")
+    assert (
+        connection.exec_driver_sql("SELECT refresh_hash FROM session").scalar_one()
+        == b"digest"
+    )
+    assert (
+        connection.exec_driver_sql("SELECT type FROM system_event").scalar_one()
+        == "AdminBootstrapped"
     )
 
 
