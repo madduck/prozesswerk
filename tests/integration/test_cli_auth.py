@@ -1,0 +1,106 @@
+"""Exercise the installed command tree against FastAPI over HTTP."""
+
+from pathlib import Path
+from stat import S_IMODE
+
+import httpx2
+import pytest
+from sqlalchemy import Engine
+from sqlmodel import Session, select
+from typer.testing import CliRunner
+
+from prozesswerk.auth.bootstrap import bootstrap
+from prozesswerk.cli import app, client
+from prozesswerk.db.sessions import LoginSession
+
+from .test_api import CREDS, NOW, _transport
+
+
+@pytest.mark.story("US-OPS-01")
+def test_t14_cli_covers_api_and_rotates(
+    app_database: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with Session(app_database) as db, db.begin():
+        uid = bootstrap(db, "jane", CREDS["password"], at=NOW)
+    transport = _transport(app_database)
+    factory = httpx2.AsyncClient
+    calls = set()
+
+    async def record(request: httpx2.Request) -> None:
+        calls.add((request.method.lower(), request.url.path))
+        assert request.url.host == "example.org"
+        assert not request.url.query
+
+    monkeypatch.setattr(
+        client,
+        "AsyncClient",
+        lambda **kwargs: factory(
+            transport=transport, event_hooks={"request": [record]}, **kwargs
+        ),
+    )
+    monkeypatch.setattr(client, "user_state_path", lambda _: tmp_path / "state")
+    monkeypatch.setattr(client, "user_config_path", lambda _: tmp_path)
+    (tmp_path / "config.toml").write_text('server = "https://example.org"')
+    monkeypatch.delenv("PROZESSWERK_SERVER", raising=False)
+    runner = CliRunner()
+    failed = runner.invoke(
+        app, ["login", "--local", "jane"], input="wrong\n", catch_exceptions=False
+    )
+    assert failed.exit_code == 1
+    assert "wrong" not in failed.output
+    logged = runner.invoke(
+        app,
+        ["login", "--local", "jane"],
+        input=CREDS["password"] + "\n",
+        catch_exceptions=False,
+    )
+    assert logged.exit_code == 0, logged.output
+    assert CREDS["password"] not in logged.output
+    (token_file,) = (tmp_path / "state").glob("*.token")
+    assert S_IMODE(token_file.stat().st_mode) == 0o600
+    first = token_file.read_text()
+    assert len(first) == 43
+    assert first not in logged.output
+    token_file.chmod(0o644)
+    assert runner.invoke(app, ["whoami"], catch_exceptions=False).exit_code == 1
+    assert token_file.read_text() == first
+    token_file.chmod(0o600)
+    monkeypatch.setenv("PROZESSWERK_SERVER", "https://other.example.org")
+    assert runner.invoke(app, ["whoami"], catch_exceptions=False).exit_code == 1
+    result = runner.invoke(
+        app, ["whoami", "--server", "https://example.org"], catch_exceptions=False
+    )
+    assert result.exit_code == 0, result.output
+    assert str(uid) in result.stdout
+    assert "Administrators" in result.stdout
+    assert token_file.read_text() != first
+    assert S_IMODE(token_file.stat().st_mode) == 0o600
+    monkeypatch.setenv("PROZESSWERK_SERVER", "https://example.org")
+    assert runner.invoke(app, ["logout"], catch_exceptions=False).exit_code == 0
+    assert not token_file.exists()
+    with Session(app_database) as db:
+        assert db.exec(select(LoginSession)).one().revoked_at == NOW
+    assert calls == {
+        (method, path)
+        for path, methods in transport.app.openapi()["paths"].items()
+        for method in methods
+    }
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://example.org",
+        "https://example.org/?token=data",
+        "https://test:secret@example.org",
+    ],
+)
+def test_invalid_origin_fails_closed(
+    url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(client, "user_config_path", lambda _: tmp_path)
+    result = CliRunner().invoke(
+        app, ["whoami", "--server", url], catch_exceptions=False
+    )
+    assert result.exit_code == 1
+    assert "secret" not in result.output

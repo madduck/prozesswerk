@@ -1,74 +1,89 @@
 # API reference
 
-Status: draft, built one area at a time, in the same order as the data model. The
-rules that apply to every endpoint are in ADR-0045 and are not repeated here.
+Status: draft, built one area at a time, in the same order as the data model.
+The rules that apply to every endpoint are in ADR-0045 and are not repeated
+here.
 
 Every route below is served under `/api/v1`. Every route either maps to a CLI
 command (ADR-0012), or is listed under Exemptions with a reason.
 
 ## Conventions in brief
 
-- Authentication: a bearer token, or the `HttpOnly` cookie for browsers (ADR-0019).
+- Authentication: a bearer token, or the `HttpOnly` cookie for browsers
+  (ADR-0019).
 - State-changing POSTs require `Idempotency-Key`, except where noted.
 - Browser state changes also require `X-Prozesswerk-Request: 1`.
 - Errors are problem details. Validation errors carry `fields`, a map from field
   name to message.
-- Lists take `limit` (default 50, maximum 200) and `cursor`, and return `next_cursor`.
+- Lists take `limit` (default 50, maximum 200) and `cursor`, and return
+  `next_cursor`.
 
 ## Authentication (`auth`)
 
-| Method and path | Purpose | CLI |
-| --- | --- | --- |
-| `GET /auth/login` | Seamless login redirect. `?all=1` shows the chooser (ADR-0005). | Exempt: browser |
-| `GET /auth/callback` | OIDC callback. Checks `state` and `nonce`. | Exempt: browser |
-| `POST /auth/local/login` | Local password login. 404 when local auth is disabled. | `login --local` |
-| `POST /auth/refresh` | Rotates the refresh token and returns a new access token (ADR-0006). | Used by every client |
-| `POST /auth/logout` | Revokes the current session. | `logout` |
-| `GET /auth/me` | The current user, groups and rights. | `whoami` |
-| `POST /auth/cli/device` | Starts the device flow (ADR-0011). | `login` |
-| `POST /auth/cli/token` | Polls the device flow until approved. | `login` |
-| `POST /auth/cli/loopback` | Exchanges a one-time loopback code. | `login --loopback` |
+The local bearer client implements `local/login`, `refresh`, `me` and `logout`.
+The browser and OIDC flows below are planned. Use JSON and send
+`X-Prozesswerk-Request: 1` on every POST. Authentication bodies have a 64 KiB
+limit. Login, refresh and logout do not take an `Idempotency-Key`.
+
+Login takes `username` and `password`. Refresh takes `refresh_token`. Each
+returns `access_token` and `refresh_token` with `Cache-Control: no-store`.
+Replace the previous refresh token immediately. Do not retry a spent token. Use
+`Authorization: Bearer <access_token>` for `me` and `logout`. The `me` response
+contains `id`, `display_name`, `email`, `groups` and `is_admin`. Logout
+returns 204. Invalid credentials return 401 and limited attempts return 429.
+
+| Method and path           | Purpose                                                              | CLI                  |
+| ------------------------- | -------------------------------------------------------------------- | -------------------- |
+| `GET /auth/login`         | Seamless login redirect. `?all=1` shows the chooser (ADR-0005).      | Exempt: browser      |
+| `GET /auth/callback`      | OIDC callback. Checks `state` and `nonce`.                           | Exempt: browser      |
+| `POST /auth/local/login`  | Local password login. 404 when local auth is disabled.               | `login --local`      |
+| `POST /auth/refresh`      | Rotates the refresh token and returns a new access token (ADR-0006). | Used by every client |
+| `POST /auth/logout`       | Revokes the current session.                                         | `logout`             |
+| `GET /auth/me`            | The current user, groups and rights.                                 | `whoami`             |
+| `POST /auth/cli/device`   | Starts the device flow (ADR-0011).                                   | `login`              |
+| `POST /auth/cli/token`    | Polls the device flow until approved.                                | `login`              |
+| `POST /auth/cli/loopback` | Exchanges a one-time loopback code.                                  | `login --loopback`   |
 
 ## Definitions (`processes`)
 
-| Method and path | Purpose | Who | CLI |
-| --- | --- | --- | --- |
-| `POST /definitions` | Deploys a bundle (zip): BPMN, templates and assets (ADR-0048). Includes the start rule (ADR-0035). | `Designers` | `definitions deploy` |
-| `GET /definitions` | Lists definitions, newest version first. | Any authenticated user | `definitions list` |
-| `GET /definitions/{id}` | One definition, with its start rule and declared actors. | Any authenticated user | `definitions show` |
-| `GET /definitions/{id}/summary` | Each step with its actor source, form, retry and escalation summary, and any unsupported element (US-DIS-02). | Any authenticated user | `definitions summary` |
-| `GET /definitions/{id}/xml` | The deployed BPMN. | Any authenticated user | `definitions show --xml` |
-| `POST /definitions/validate` | Validates a bundle without deploying: BPMN subset, templates, variables. Used by the modeler (ADR-0033). | `Designers` | `definitions validate` |
+| Method and path                 | Purpose                                                                                                       | Who                    | CLI                      |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------- | ------------------------ |
+| `POST /definitions`             | Deploys a bundle (zip): BPMN, templates and assets (ADR-0048). Includes the start rule (ADR-0035).            | `Designers`            | `definitions deploy`     |
+| `GET /definitions`              | Lists definitions, newest version first.                                                                      | Any authenticated user | `definitions list`       |
+| `GET /definitions/{id}`         | One definition, with its start rule and declared actors.                                                      | Any authenticated user | `definitions show`       |
+| `GET /definitions/{id}/summary` | Each step with its actor source, form, retry and escalation summary, and any unsupported element (US-DIS-02). | Any authenticated user | `definitions summary`    |
+| `GET /definitions/{id}/xml`     | The deployed BPMN.                                                                                            | Any authenticated user | `definitions show --xml` |
+| `POST /definitions/validate`    | Validates a bundle without deploying: BPMN subset, templates, variables. Used by the modeler (ADR-0033).      | `Designers`            | `definitions validate`   |
 
 ## Runs (`processes`)
 
-| Method and path | Purpose | Who | CLI |
-| --- | --- | --- | --- |
-| `POST /runs` | Starts a run, with optional kickoff data (ADR-0036). | Start rule of the definition | `runs start` |
-| `GET /runs` | Lists runs, filtered by definition, status, starter and current actor (US-DIS-01). | Actors see their own; auditors and administrators see all | `runs list` |
-| `GET /runs/{id}` | One run, with its projections. | As above | `runs show` |
-| `GET /runs/{id}/events` | Events in sequence order, from `after_seq`. | Auditors, starter, administrators | `runs events` |
-| `GET /runs/{id}/diagram` | Definition with the run's state on each step (US-DIS-02). | As above | `runs diagram` |
-| `GET /runs/{id}/activations` | Activations of the run, with status, close reason, outcome and deadline. Drives the diagram and the run page. | As above | `runs activations` |
-| `GET /runs/{id}/replay` | Rebuilds the run from its events and reports any mismatch with the recorded state (US-AUD-02). Read-only. | Auditors and administrators | `runs replay` |
-| `POST /runs/{id}/revert` | Reverts to an earlier step, or reopens a completed run (ADR-0038). | Rules in ADR-0038 | `runs revert` |
+| Method and path              | Purpose                                                                                                       | Who                                                       | CLI                |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------ |
+| `POST /runs`                 | Starts a run, with optional kickoff data (ADR-0036).                                                          | Start rule of the definition                              | `runs start`       |
+| `GET /runs`                  | Lists runs, filtered by definition, status, starter and current actor (US-DIS-01).                            | Actors see their own; auditors and administrators see all | `runs list`        |
+| `GET /runs/{id}`             | One run, with its projections.                                                                                | As above                                                  | `runs show`        |
+| `GET /runs/{id}/events`      | Events in sequence order, from `after_seq`.                                                                   | Auditors, starter, administrators                         | `runs events`      |
+| `GET /runs/{id}/diagram`     | Definition with the run's state on each step (US-DIS-02).                                                     | As above                                                  | `runs diagram`     |
+| `GET /runs/{id}/activations` | Activations of the run, with status, close reason, outcome and deadline. Drives the diagram and the run page. | As above                                                  | `runs activations` |
+| `GET /runs/{id}/replay`      | Rebuilds the run from its events and reports any mismatch with the recorded state (US-AUD-02). Read-only.     | Auditors and administrators                               | `runs replay`      |
+| `POST /runs/{id}/revert`     | Reverts to an earlier step, or reopens a completed run (ADR-0038).                                            | Rules in ADR-0038                                         | `runs revert`      |
 
 Revert body: `{ "target_step": "review", "reason": "..." }`. The response is the
-new activation. A refusal past an irreversible service task is a `409` naming the
-task (ADR-0039).
+new activation. A refusal past an irreversible service task is a `409` naming
+the task (ADR-0039).
 
 ## Tasks and votes (`processes`)
 
-| Method and path | Purpose | Who | CLI |
-| --- | --- | --- | --- |
-| `GET /tasks?run=&definition=&step=&status=&due_before=&due_after=` | My tasks (US-DIS-04). Defaults to `status=waiting`, sorted by deadline. | The caller | `tasks list` |
-| `GET /tasks/{id}` | The task: form schema, prefill, deadline, the run `head_seq`. | The actor, or the process owner where proxy is allowed | `tasks show` |
-| `POST /tasks/{id}/votes` | Casts a vote: `count`, `note` or `veto`, with data if asked. | The actor; the process owner for a proxy vote where allowed | `tasks vote` |
-| `POST /activations/{id}/close` | Closes a round: `{ "mode": "manual" }` or `{ "mode": "forced" }`. | `pw:close` actors, or the owner for forced (ADR-0040, ADR-0041) | `activations close` |
-| `POST /activations/{id}/reassignments` | Adds and removes actors on an open activation (ADR-0043). | `Administrators` | `activations reassign` |
+| Method and path                                                    | Purpose                                                                 | Who                                                             | CLI                    |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------- | --------------------------------------------------------------- | ---------------------- |
+| `GET /tasks?run=&definition=&step=&status=&due_before=&due_after=` | My tasks (US-DIS-04). Defaults to `status=waiting`, sorted by deadline. | The caller                                                      | `tasks list`           |
+| `GET /tasks/{id}`                                                  | The task: form schema, prefill, deadline, the run `head_seq`.           | The actor, or the process owner where proxy is allowed          | `tasks show`           |
+| `POST /tasks/{id}/votes`                                           | Casts a vote: `count`, `note` or `veto`, with data if asked.            | The actor; the process owner for a proxy vote where allowed     | `tasks vote`           |
+| `POST /activations/{id}/close`                                     | Closes a round: `{ "mode": "manual" }` or `{ "mode": "forced" }`.       | `pw:close` actors, or the owner for forced (ADR-0040, ADR-0041) | `activations close`    |
+| `POST /activations/{id}/reassignments`                             | Adds and removes actors on an open activation (ADR-0043).               | `Administrators`                                                | `activations reassign` |
 
-Vote body: `{ "vote": "approve", "data": {...}, "reason": "..." }`. `reason`
-is required for a proxy vote. The response is the task row, with `status` and the
+Vote body: `{ "vote": "approve", "data": {...}, "reason": "..." }`. `reason` is
+required for a proxy vote. The response is the task row, with `status` and the
 activation's `count_total` and `vetoed` flag.
 
 Errors specific to votes: `already_voted` (`409`), `activation_closed` (`409`),
@@ -77,8 +92,8 @@ Errors specific to votes: `already_voted` (`409`), `activation_closed` (`409`),
 
 ## Service attempts (`processes`)
 
-| Method and path | Purpose | Who | CLI |
-| --- | --- | --- | --- |
+| Method and path                                  | Purpose                                                                           | Who                      | CLI                |
+| ------------------------------------------------ | --------------------------------------------------------------------------------- | ------------------------ | ------------------ |
 | `POST /activations/{id}/attempts/{n}/resolution` | Resolves an unknown outcome: supplies the result, or confirms failure (ADR-0042). | The reconciliation actor | `attempts resolve` |
 
 Body: `{ "resolution": "supplied_result", "result": {...} }` or
@@ -86,60 +101,61 @@ Body: `{ "resolution": "supplied_result", "result": {...} }` or
 
 ## Data records (`processes`)
 
-| Method and path | Purpose | Who | CLI |
-| --- | --- | --- | --- |
+| Method and path                  | Purpose                                                  | Who              | CLI           |
+| -------------------------------- | -------------------------------------------------------- | ---------------- | ------------- |
 | `POST /data-records/{id}/redact` | Redacts a record (ADR-0024). Recorded as `DataRedacted`. | `Administrators` | `data redact` |
 
 ## Notifications and webhooks (`notifications`)
 
-| Method and path | Purpose | Who | CLI |
-| --- | --- | --- | --- |
-| `POST /webhooks` | Creates a system webhook. Body includes `auth_mode`. The secret or token is returned once. | `Administrators` | `webhooks create` |
-| `GET /webhooks` | Lists the caller's subscriptions. | The owner; `Administrators` see all | `webhooks list` |
-| `GET /webhooks/{id}` | One subscription. Never returns the secret. | As above | `webhooks show` |
-| `PATCH /webhooks/{id}` | Changes event types, or disables the subscription. | Owner | `webhooks update` |
-| `GET /webhooks/{id}/deliveries` | Recent notification rows for the subscription. | Owner | `webhooks deliveries` |
-| `POST /webhooks/{id}/rotate-secret` | Issues a new secret. The old one stays valid for 24 hours, then expires. Returned once. | Owner | `webhooks rotate-secret` |
-| `POST /notifications/prune` | Deletes notification rows older than an age that are no longer pending. Dry run unless `"confirm": true` (ADR-0050). | `Administrators` | `notifications prune` |
-| `GET /notifications` | Every notification and its status, for administrators. Filters: channel, status, run. | `Administrators` | `notifications list` |
+| Method and path                     | Purpose                                                                                                              | Who                                 | CLI                      |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | ------------------------ |
+| `POST /webhooks`                    | Creates a system webhook. Body includes `auth_mode`. The secret or token is returned once.                           | `Administrators`                    | `webhooks create`        |
+| `GET /webhooks`                     | Lists the caller's subscriptions.                                                                                    | The owner; `Administrators` see all | `webhooks list`          |
+| `GET /webhooks/{id}`                | One subscription. Never returns the secret.                                                                          | As above                            | `webhooks show`          |
+| `PATCH /webhooks/{id}`              | Changes event types, or disables the subscription.                                                                   | Owner                               | `webhooks update`        |
+| `GET /webhooks/{id}/deliveries`     | Recent notification rows for the subscription.                                                                       | Owner                               | `webhooks deliveries`    |
+| `POST /webhooks/{id}/rotate-secret` | Issues a new secret. The old one stays valid for 24 hours, then expires. Returned once.                              | Owner                               | `webhooks rotate-secret` |
+| `POST /notifications/prune`         | Deletes notification rows older than an age that are no longer pending. Dry run unless `"confirm": true` (ADR-0050). | `Administrators`                    | `notifications prune`    |
+| `GET /notifications`                | Every notification and its status, for administrators. Filters: channel, status, run.                                | `Administrators`                    | `notifications list`     |
 
 ## Webhook bindings (`notifications`)
 
-Declared webhooks come from the definition. Bindings connect them to endpoints in
-each deployment (ADR-0049).
+Declared webhooks come from the definition. Bindings connect them to endpoints
+in each deployment (ADR-0049).
 
-| Method and path | Purpose | Who | CLI |
-| --- | --- | --- | --- |
-| `GET /webhook-bindings` | Lists declared webhook names with their binding status. Secrets are never returned. | `Administrators` | `webhook-bindings list` |
-| `PUT /webhook-bindings/{process}/{name}` | Creates or changes a binding: URL, auth mode and secret or token. The secret is returned once when generated. | `Administrators` | `webhook-bindings set` |
-| `DELETE /webhook-bindings/{process}/{name}` | Removes a binding. Matching events then record `unbound`. | `Administrators` | `webhook-bindings remove` |
+| Method and path                             | Purpose                                                                                                       | Who              | CLI                       |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ---------------- | ------------------------- |
+| `GET /webhook-bindings`                     | Lists declared webhook names with their binding status. Secrets are never returned.                           | `Administrators` | `webhook-bindings list`   |
+| `PUT /webhook-bindings/{process}/{name}`    | Creates or changes a binding: URL, auth mode and secret or token. The secret is returned once when generated. | `Administrators` | `webhook-bindings set`    |
+| `DELETE /webhook-bindings/{process}/{name}` | Removes a binding. Matching events then record `unbound`.                                                     | `Administrators` | `webhook-bindings remove` |
 
 ## Notifications (`notifications`)
 
 Listed above with webhooks. `GET /notifications` is the administrator's view of
-every notification and its status. The owner's view is `GET /webhooks/{id}/deliveries`.
+every notification and its status. The owner's view is
+`GET /webhooks/{id}/deliveries`.
 
 ## Administration (`admin`)
 
-| Method and path | Purpose | Who | CLI |
-| --- | --- | --- | --- |
-| `POST /users` | Creates a local account (ADR-0004). | `Administrators` | `users create` |
-| `POST /users/{id}/password` | Sets a local password. No email reset exists. | `Administrators` | `users set-password` |
-| `POST /users/{id}/deactivate` | Sets `is_active` false. Refresh then fails (ADR-0006). | `Administrators` | `users deactivate` |
-| `PUT /users/{id}/local-groups/{group}` | Adds a `local` membership (ADR-0003). | `Administrators` | `groups add` |
-| `DELETE /users/{id}/local-groups/{group}` | Removes a `local` membership. | `Administrators` | `groups remove` |
-| `POST /users/{id}/sessions/revoke` | Revokes all open sessions of a user. Body requires `reason` (ADR-0046). | `Administrators` | `sessions revoke` |
-| `GET /system-events` | Lists the system log (ADR-0043). | `Administrators` | `system-events list` |
+| Method and path                           | Purpose                                                                 | Who              | CLI                  |
+| ----------------------------------------- | ----------------------------------------------------------------------- | ---------------- | -------------------- |
+| `POST /users`                             | Creates a local account (ADR-0004).                                     | `Administrators` | `users create`       |
+| `POST /users/{id}/password`               | Sets a local password. No email reset exists.                           | `Administrators` | `users set-password` |
+| `POST /users/{id}/deactivate`             | Sets `is_active` false. Refresh then fails (ADR-0006).                  | `Administrators` | `users deactivate`   |
+| `PUT /users/{id}/local-groups/{group}`    | Adds a `local` membership (ADR-0003).                                   | `Administrators` | `groups add`         |
+| `DELETE /users/{id}/local-groups/{group}` | Removes a `local` membership.                                           | `Administrators` | `groups remove`      |
+| `POST /users/{id}/sessions/revoke`        | Revokes all open sessions of a user. Body requires `reason` (ADR-0046). | `Administrators` | `sessions revoke`    |
+| `GET /system-events`                      | Lists the system log (ADR-0043).                                        | `Administrators` | `system-events list` |
 
 ## Queue (`operations`)
 
-| Method and path | Purpose | Who | CLI |
-| --- | --- | --- | --- |
-| `GET /queue/jobs?state=&older_than=` | Lists jobs with age, run, step, attempt count, next attempt and last error class (US-SVC-05). `state` and `older_than` (ISO 8601 duration) filter. | `Administrators` | `queue list` |
-| `GET /queue/jobs/{id}` | One job, with its event references. | `Administrators` | `queue show` |
-| `POST /queue/jobs/{id}/run` | Makes a waiting job run now. | `Administrators` | `queue retry` |
-| `POST /queue/prune` | Deletes finished jobs older than the given age. Dry run unless `"confirm": true`. | `Administrators` | `queue prune` |
-| `GET /queue/check` | Lists active runs with no pending job. Changes nothing. | `Administrators` | `queue check` |
+| Method and path                      | Purpose                                                                                                                                            | Who              | CLI           |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | ------------- |
+| `GET /queue/jobs?state=&older_than=` | Lists jobs with age, run, step, attempt count, next attempt and last error class (US-SVC-05). `state` and `older_than` (ISO 8601 duration) filter. | `Administrators` | `queue list`  |
+| `GET /queue/jobs/{id}`               | One job, with its event references.                                                                                                                | `Administrators` | `queue show`  |
+| `POST /queue/jobs/{id}/run`          | Makes a waiting job run now.                                                                                                                       | `Administrators` | `queue retry` |
+| `POST /queue/prune`                  | Deletes finished jobs older than the given age. Dry run unless `"confirm": true`.                                                                  | `Administrators` | `queue prune` |
+| `GET /queue/check`                   | Lists active runs with no pending job. Changes nothing.                                                                                            | `Administrators` | `queue check` |
 
 ## Exemptions from the CLI rule
 
@@ -186,16 +202,19 @@ resolved, it is `422` and no run is created (ADR-0036).
 
 ## Decisions made in this draft
 
-- **Revert and reopen share one endpoint.** The run's status decides which it is.
-- **Proxy votes use the task route.** The caller decides whether it is a proxy by who
-  they are, and a reason is then required.
-- **Resolution sits under the activation.** The attempt has no id of its own; its key
-  is the activation and attempt number.
-- **Secrets are never returned** after creation, except once, at creation or rotation.
+- **Revert and reopen share one endpoint.** The run's status decides which it
+  is.
+- **Proxy votes use the task route.** The caller decides whether it is a proxy
+  by who they are, and a reason is then required.
+- **Resolution sits under the activation.** The attempt has no id of its own;
+  its key is the activation and attempt number.
+- **Secrets are never returned** after creation, except once, at creation or
+  rotation.
 - **Administrators can see every notification** through `GET /notifications`.
-- **Webhook secrets rotate with a 24-hour overlap.** Both secrets are valid during it.
-- **Idempotency keys are not listed.** They are stored with a retention period and
-  removed by a queue job.
+- **Webhook secrets rotate with a 24-hour overlap.** Both secrets are valid
+  during it.
+- **Idempotency keys are not listed.** They are stored with a retention period
+  and removed by a queue job.
 
 ## Open questions for this draft
 
@@ -205,5 +224,6 @@ resolved, it is `422` and no run is created (ADR-0036).
 
 None at present.
 
-- **Event payload.** `GET /runs/{id}/events` must include each event's definition id
-  and version, as US-AUD-01 requires. Stated here so the response shape is fixed.
+- **Event payload.** `GET /runs/{id}/events` must include each event's
+  definition id and version, as US-AUD-01 requires. Stated here so the response
+  shape is fixed.

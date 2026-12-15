@@ -9,12 +9,38 @@ from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session
 
+from ..api.schemas import LocalCredentials
 from ..auth.bootstrap import AdministratorExists, UsernameTaken, bootstrap
 from ..db.engine import database_engine
+from . import client
 
 app = typer.Typer(no_args_is_help=True)
 admin = typer.Typer(no_args_is_help=True)
 app.add_typer(admin, name="admin")
+
+
+Server = Annotated[str | None, typer.Option("--server", help=_("HTTPS server origin"))]
+
+
+@app.command(help=_("Log in with a local username and password."))
+def login(
+    local: Annotated[str, typer.Option("--local", help=_("Local username"))],
+    server: Server = None,
+) -> None:
+    """Store only the rotating engine refresh token."""
+    client.run("login", server, username=local)
+
+
+@app.command(help=_("Show the current user and groups."))
+def whoami(server: Server = None) -> None:
+    """Fetch current grants from the server."""
+    client.run("whoami", server)
+
+
+@app.command(help=_("End this session and remove its local token."))
+def logout(server: Server = None) -> None:
+    """Revoke the current session over HTTP."""
+    client.run("logout", server)
 
 
 @admin.command(
@@ -34,6 +60,12 @@ def bootstrap_admin(
         confirmation_prompt=_("Repeat password"),
         err=True,
     )
+    try:
+        LocalCredentials(username=username, password=password)
+    except ValidationError:
+        raise typer.BadParameter(
+            _("Username or password exceeds the login limits.")
+        ) from None
     try:
         engine = database_engine()
         try:

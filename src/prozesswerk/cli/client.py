@@ -1,0 +1,149 @@
+"""HTTP client and per-server CLI credential storage."""
+
+import asyncio
+import fcntl
+import os
+from gettext import gettext as _
+from hashlib import sha256
+from pathlib import Path
+from stat import S_IMODE
+from tempfile import TemporaryDirectory
+from typing import Literal
+
+import typer
+from httpx2 import AsyncClient, HTTPError
+from platformdirs import user_config_path, user_state_path
+from pydantic import HttpUrl, field_validator
+from pydantic_settings import (
+    BaseSettings,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+    TomlConfigSettingsSource,
+)
+
+from ..api.schemas import CurrentUser, LocalCredentials, RefreshRequest, TokenPair
+
+
+class ClientSettings(BaseSettings):
+    """Resolve a trusted server origin from flags, environment, then TOML."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="PROZESSWERK_", hide_input_in_errors=True
+    )
+    server: HttpUrl
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """Keep secrets out of the config file and ignore dotenv files."""
+        return (
+            init_settings,
+            env_settings,
+            TomlConfigSettingsSource(
+                settings_cls, user_config_path("prozesswerk") / "config.toml"
+            ),
+        )
+
+    @field_validator("server")
+    @classmethod
+    def check_origin(cls, url: HttpUrl) -> HttpUrl:
+        """Require an HTTPS origin without credentials or URL parameters."""
+        if (
+            url.scheme != "https"
+            or url.username
+            or url.password
+            or url.query
+            or url.fragment
+            or url.path != "/"
+        ):
+            raise ValueError("invalid_server_origin")
+        return url
+
+
+def _save(path: Path, token: str) -> None:
+    with TemporaryDirectory(dir=path.parent) as tmp:
+        pending = Path(tmp) / "token"
+        pending.touch(mode=0o600)
+        pending.write_text(token, encoding="utf-8")
+        pending.replace(path)
+
+
+async def _request(
+    server: str,
+    path: Path,
+    action: Literal["login", "whoami", "logout"],
+    credentials: LocalCredentials | None,
+) -> None:
+    async with AsyncClient(
+        base_url=server + "api/v1/",
+        headers={"X-Prozesswerk-Request": "1"},
+        trust_env=False,
+    ) as http:
+        if credentials is not None:
+            response = await http.post(
+                "auth/local/login", json=credentials.model_dump()
+            )
+        else:
+            with os.fdopen(
+                os.open(path, os.O_RDONLY | os.O_NOFOLLOW), encoding="utf-8"
+            ) as stream:
+                info = os.fstat(stream.fileno())
+                if S_IMODE(info.st_mode) != 0o600 or info.st_uid != os.getuid():
+                    raise PermissionError
+                body = RefreshRequest(refresh_token=stream.read())
+            response = await http.post("auth/refresh", json=body.model_dump())
+        response.raise_for_status()
+        tokens = TokenPair.model_validate_json(response.content)
+        _save(path, tokens.refresh_token)
+        headers = {"Authorization": f"Bearer {tokens.access_token}"}
+        if action == "whoami":
+            response = await http.get("auth/me", headers=headers)
+            response.raise_for_status()
+            typer.echo(
+                CurrentUser.model_validate_json(response.content).model_dump_json()
+            )
+        elif action == "logout":
+            response = await http.post("auth/logout", headers=headers)
+            response.raise_for_status()
+            path.unlink()
+
+
+def run(
+    action: Literal["login", "whoami", "logout"],
+    server: str | None,
+    *,
+    username: str | None = None,
+) -> None:
+    """Serialise credential rotation across CLI processes on this host."""
+    try:
+        settings = (
+            ClientSettings(server=HttpUrl(server))
+            if server is not None
+            else ClientSettings()
+        )
+        origin = str(settings.server)
+        credentials = None
+        if username is not None:
+            credentials = LocalCredentials(
+                username=username,
+                password=typer.prompt(_("Password"), hide_input=True, err=True),
+            )
+        state = user_state_path("prozesswerk")
+        state.mkdir(mode=0o700, parents=True, exist_ok=True)
+        path = state / (sha256(origin.encode()).hexdigest() + ".token")
+        # Lock the directory, not the file that an atomic replacement supersedes.
+        directory = os.open(state, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            fcntl.flock(directory, fcntl.LOCK_EX)
+            asyncio.run(_request(origin, path, action, credentials))
+        finally:
+            os.close(directory)
+    except (ValueError, OSError, HTTPError):
+        typer.echo(_("Request failed. Check the server settings and login."), err=True)
+        raise typer.Exit(1) from None

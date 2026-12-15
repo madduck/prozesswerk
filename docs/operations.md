@@ -222,8 +222,42 @@ the new user ID. It refuses to overwrite a local account or create another
 administrator. If it reports a database error, check the selected login, the
 migration version and the grants on `system_event` before retrying.
 
-Bootstrap does not enable local login. The login endpoint is separate from this
-command and still needs implementation.
+Bootstrap does not enable local login.
+
+## Local bearer API and CLI
+
+The current ASGI factory is `prozesswerk.api.server:create_server`. Run it in
+factory mode with an ASGI server behind TLS. Supply the runtime database URL and
+`PROZESSWERK_SESSION__SIGNING_KEY` through the secret store. Use a random
+signing key of at least 32 bytes. Keep it separate from the encryption key. The
+current factory requires explicit local login and rate limits. These are example
+environment settings, not defaults:
+
+```sh
+export PROZESSWERK_AUTH__LOCAL_ENABLED=true
+export PROZESSWERK_AUTH__LIMITS__PER_USERNAME=5
+export PROZESSWERK_AUTH__LIMITS__PER_IP=30
+export PROZESSWERK_AUTH__LIMITS__WINDOW=PT5M
+export PROZESSWERK_SESSION__SESSION_TTL=P1D
+```
+
+Configure the ASGI server to accept forwarded client addresses only from your
+trusted proxy. The API uses the client address from the ASGI connection.
+
+On the client, set the HTTPS origin in `config.toml` under the platform’s
+`prozesswerk` configuration directory (`server = "https://example.org"`), set
+`PROZESSWERK_SERVER`, or use `--server`. The flag overrides the environment,
+which overrides the file. On a POSIX client:
+
+```sh
+export PROZESSWERK_SERVER=https://example.org
+uv run prozesswerk login --local jane
+uv run prozesswerk whoami
+uv run prozesswerk logout
+```
+
+The client prompts for the password and stores only the refresh token. If a
+refresh response is lost, log in again instead of retrying the previous token.
 
 ## Decisions
 

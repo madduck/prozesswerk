@@ -29,6 +29,17 @@ def test_requires_matching_nonempty_password(
     assert "database" not in result.output
 
 
+def test_bootstrap_refuses_credentials_that_cannot_log_in() -> None:
+    result = CliRunner().invoke(
+        app,
+        ["admin", "bootstrap", "jane"],
+        input=("x" * 4097 + "\n") * 2,
+        catch_exceptions=False,
+    )
+    assert result.exit_code == 2
+    assert "x" * 100 not in result.output
+
+
 def test_connection_settings_are_not_printed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(
         "PROZESSWERK_DATABASE_URL",

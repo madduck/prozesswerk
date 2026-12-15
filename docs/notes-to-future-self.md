@@ -166,6 +166,12 @@ the outcome in the relevant ADR or spec.
 
 ## Next steps
 
+- **Browser and OIDC clients.** The current factory serves local bearer login
+  only. Add the disabled-local 404 case with OIDC startup, browser cookies, PKCE
+  and WebSocket origin checks. Test CLI device login against the mock IdP.
+- **CLI portability.** The credential lock uses POSIX `flock`. Review before
+  supporting clients without that facility.
+
 - **Login counter retention.** Before production, prune expired `login_failures`
   rows in the cleanup job. Reuse already resets an expired window.
 

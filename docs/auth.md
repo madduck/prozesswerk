@@ -35,7 +35,8 @@ Local auth is off by default and enabled with `AuthConfig.local_enabled`.
 - Accounts are created by `prozesswerk users create`. There is no
   self-registration, and no self-service or email-based password reset. An admin
   can set a new password through the CLI.
-- Passwords are hashed with argon2id.
+- Passwords are hashed with argon2id. Local login and bootstrap accept usernames
+  of 1–255 characters and passwords of 1–4096 characters.
 - Login checks a dummy hash when the username is unknown, so timing does not
   reveal which usernames exist. Unknown user and wrong password return the same
   response.
@@ -202,7 +203,10 @@ The engine brokers the login, so the CLI never handles IdP tokens.
   posts it to the local login endpoint.
 
 After login the CLI stores the refresh token and renews its access token through
-`POST /auth/refresh`, like any other client. The file is written with mode 0600.
+`POST /auth/refresh`, like any other client. On POSIX the CLI locks its state
+directory during rotation and replaces a mode 0600 file for each HTTPS origin.
+It refuses a token file owned by another user or with a different mode. Logout
+removes the file after the server confirms revocation.
 
 ### Admin group
 

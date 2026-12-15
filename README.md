@@ -8,8 +8,10 @@ same time. Then Emily submits the final version. prozesswerk makes sure each
 person gets their task when it's their turn, and it keeps a record of what
 happened.
 
-**Status:** the design is written down, but the engine is not built yet. The
-documents in `docs/` describe what it will do.
+**Status:** the local bearer API and CLI support administrator bootstrap,
+password login, `whoami` and logout. See `docs/operations.md` for setup. The
+process engine and browser login are still under development. The rest of this
+page describes the intended product.
 
 ## What it does
 
