@@ -151,7 +151,8 @@ the outcome in the relevant ADR or spec.
 - Partial unique indexes on `activation` and `task`.
 - `SELECT ... FOR UPDATE` on the run row, for write serialisation.
 - `prozesswerk.auth.sessions` relies on PostgreSQL `READ COMMITTED` and row
-  locks for refresh rotation.
+  locks for refresh rotation. It uses `pg_advisory_xact_lock` to serialise
+  provisioning for a provider and subject.
 - `prozesswerk.auth.bootstrap` locks membership writes with
   `SHARE ROW EXCLUSIVE` and reads `session_user` for the audit log.
 - `prozesswerk.queue.driver` uses psycopg’s raw cursor for PgQueuer SQL.

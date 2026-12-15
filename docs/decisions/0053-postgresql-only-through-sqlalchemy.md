@@ -27,6 +27,11 @@ rewriting the model.
 
 ## History
 
+- 2026-12-15: `prozesswerk.auth.sessions` uses `pg_advisory_xact_lock` on a
+  64-bit digest of provider and subject. First login cannot lock an absent row.
+  A hash collision only serialises unrelated logins. The identity lookup still
+  uses both full values.
+
 - 2026-12-13: Accepted.
 - 2026-12-15: `prozesswerk.auth.local` uses `ON CONFLICT DO NOTHING` and locks
   login counters in IP then username order.

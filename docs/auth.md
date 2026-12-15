@@ -24,7 +24,9 @@ Three tables, deliberately separate:
   `user` so the OIDC path never touches passwords.
 
 OIDC users are created on first successful login, in the same transaction as
-group sync. Email and display name refresh from claims on every login and
+group sync, session creation and provider credential storage. Concurrent first
+logins create one account. Missing names default to the subject. Inactive users
+cannot sign in. Email and display name refresh from claims on every login and
 refresh. Local and OIDC identities are never linked automatically. Linking is an
 explicit admin action and is out of scope for now.
 

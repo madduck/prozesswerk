@@ -6,19 +6,22 @@ from hashlib import sha256
 from secrets import token_urlsafe
 from uuid import UUID
 
-from sqlalchemy import delete, update
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import delete, func, update
 from sqlmodel import Session, col, select
 
+from ..config.oidc import OIDCConfig
 from ..config.session import SessionConfig
 from ..db.audit import SystemEvent, SystemEventType
-from ..db.identity import User
+from ..db.identity import Identity, User
 from ..db.sessions import (
     LoginSession,
     ProviderCredential,
     RevocationReceipt,
     SpentRefresh,
 )
-from .groups import effective_groups
+from .credentials import CredentialKeys, seal_credential
+from .groups import effective_groups, sync_groups
 from .tokens import Access, issue_access
 
 
@@ -46,14 +49,78 @@ def issue_local(
     db: Session, config: SessionConfig, user_id: UUID, *, at: datetime
 ) -> Tokens:
     """Start a session after successful local authentication."""
+    return _start(db, config, user_id, "local", at)
+
+
+def _start(
+    db: Session,
+    config: SessionConfig,
+    user_id: UUID,
+    provider: str,
+    at: datetime,
+    credential: tuple[CredentialKeys, str] | None = None,
+) -> Tokens:
     refresh = token_urlsafe(32)
     row = LoginSession(
         user_id=user_id,
-        provider="local",
+        provider=provider,
         expires_at=at + config.session_ttl,
         refresh_hash=_digest(refresh),
     )
-    return _issue(db, config, row, refresh, at)
+    pair = _issue(db, config, row, refresh, at)
+    if credential is not None:
+        keys, token = credential
+        db.add(seal_credential(keys, row, token))
+        db.flush()
+    return pair
+
+
+class _Profile(BaseModel):
+    model_config = ConfigDict(hide_input_in_errors=True)
+    iss: str
+    sub: str = Field(min_length=1, max_length=255)
+    name: str | None = None
+    email: str | None = None
+
+
+def issue_oidc(
+    db: Session,
+    config: SessionConfig,
+    oidc: OIDCConfig,
+    keys: CredentialKeys,
+    claims: dict[str, object],
+    provider_token: str,
+    *,
+    at: datetime,
+) -> Tokens:
+    """Provision a verified identity and store its grants and session atomically."""
+    profile = _Profile.model_validate(claims)
+    provider = f"oidc:{profile.iss}"
+    # The first login has no identity row to lock. Serialise only this pair.
+    lock_id = int.from_bytes(
+        _digest(f"{provider}\0{profile.sub}")[:8], signed=True, byteorder="big"
+    )
+    db.exec(select(func.pg_advisory_xact_lock(lock_id)))
+    identity = db.get(Identity, (provider, profile.sub))
+    name = profile.name or profile.sub
+    if identity is None:
+        user = User(display_name=name, email=profile.email)
+        db.add(user)
+        db.flush()
+        db.add(Identity(provider=provider, subject=profile.sub, user_id=user.id))
+    else:
+        user = db.exec(
+            select(User)
+            .where(User.id == identity.user_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).one()
+        if not user.is_active:
+            raise PermissionError("inactive_user")
+        user.display_name = name
+        user.email = profile.email
+    sync_groups(db, user.id, claims, oidc, refresh=False)
+    return _start(db, config, user.id, provider, at, (keys, provider_token))
 
 
 def refresh_local(
