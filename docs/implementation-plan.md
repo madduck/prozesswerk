@@ -30,12 +30,12 @@ for the tests. This plan proposes an order of work. The decisions in
 
 ## Build order and exit tests
 
-1. **Finish the dependency checks.** Run the PostgreSQL tests with Docker and
-   local test images. Require both the commit and rollback cases in ADR-0020. If
-   either fails, revisit ADR-0030 before writing queue code. Finish the CEL
-   safety and deployment checks in ADR-0056. Repeat the four SpiffWorkflow
-   probes with real conditions. Reject unsupported expressions without falling
-   back to Python. Keep the recorded decisions for replay.
+1. **Finish the dependency checks.** Run the PostgreSQL tests with Podman or
+   Docker and local test images. Require both the commit and rollback cases in
+   ADR-0020. If either fails, revisit ADR-0030 before writing queue code. Finish
+   the CEL safety and deployment checks in ADR-0056. Repeat the four
+   SpiffWorkflow probes with real conditions. Reject unsupported expressions
+   without falling back to Python. Keep the recorded decisions for replay.
 2. **Establish identity and access.** Build migrations, local administrator
    bootstrap, sessions, provider login, group sync and device login. Cover
    US-AUTH-01–05 and US-OPS-02 with a mock provider. Test token reuse,

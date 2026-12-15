@@ -117,8 +117,24 @@ consistent.
   (`docs/testing.md`, Principles). No SQLite.
 - Add a `tests/conftest.py` that starts one PostgreSQL container per test
   session, and gives each test its own database or a rolled-back transaction.
-- If Docker is unavailable, the tests must fail with a clear message. They must
-  not skip.
+- Testcontainers needs a Docker-compatible API. If it cannot start PostgreSQL,
+  fail with a clear message. Do not skip the tests.
+- To use rootless Podman on Linux with a systemd user session, run these
+  commands in the worktree. The first command starts the socket for this
+  session. The other settings apply only to the test command.
+
+  ```sh
+  systemctl --user start podman.socket
+  DOCKER_HOST="unix://${XDG_RUNTIME_DIR}/podman/podman.sock" \
+    TESTCONTAINERS_RYUK_DISABLED=true \
+    uv run pytest tests/integration --no-cov
+  ```
+
+  Use the local image `docker.io/library/postgres:17`. The fixture removes the
+  container on normal exit. With the Ryuk cleanup service disabled, an
+  interrupted test can leave a container behind. Keep the socket private to your
+  user.
+
 - Initialise Alembic under `migrations/`, pointing at the SQLModel metadata.
   Create the baseline revision empty. The first real migration comes with the
   data model's first area, not now.

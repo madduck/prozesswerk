@@ -28,6 +28,7 @@ Blocked before database startup. Docker could not connect to its daemon. This
 result says nothing about whether PgQueuer 2.3.1 shares the transaction. Keep
 production queue work on hold. ADR-0030 still depends on this check.
 
+For rootless Podman, use the commands in `docs/repository-setup.md`, section 6.
 With Docker running and the test images available, run
 `uv run pytest tests/integration/test_pgqueuer.py --no-cov`. The test passes
 SQLAlchemy’s psycopg connection to `SyncPsycopgDriver`. Before commit, the
@@ -39,3 +40,5 @@ neither.
 
 - 2026-12-13: Accepted.
 - 2026-12-14: Added the commit and rollback tests. Both stopped at Docker setup.
+- 2026-12-15: The rootless Podman socket was unreachable. Verification remains
+  open.

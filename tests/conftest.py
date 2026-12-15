@@ -40,11 +40,11 @@ def postgres() -> Iterator[Engine]:
     with ExitStack() as stack:
         try:
             server = stack.enter_context(
-                PostgresContainer("postgres:17", driver="psycopg")
+                PostgresContainer("docker.io/library/postgres:17", driver="psycopg")
             )
         except DockerException as exc:
             pytest.fail(
-                f"Cannot start PostgreSQL. Check that Docker is running: {exc}",
+                f"Cannot start PostgreSQL. Check the Podman or Docker socket and DOCKER_HOST: {exc}",
                 pytrace=False,
             )
         engine = create_engine(server.get_connection_url())
