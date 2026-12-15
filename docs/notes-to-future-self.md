@@ -154,6 +154,7 @@ the outcome in the relevant ADR or spec.
   locks for refresh rotation. It uses `pg_advisory_xact_lock` to serialise
   provisioning for a provider and subject.
 - `prozesswerk.api.browser` uses `DELETE ... RETURNING` for login attempts.
+- `prozesswerk.auth.device` uses `SELECT ... FOR UPDATE` to serialise polls.
 - `prozesswerk.auth.bootstrap` locks membership writes with
   `SHARE ROW EXCLUSIVE` and reads `session_user` for the audit log.
 - `prozesswerk.queue.driver` uses psycopg’s raw cursor for PgQueuer SQL.
@@ -174,9 +175,16 @@ the outcome in the relevant ADR or spec.
 - **Account linking.** Before allowing several subjects from one issuer on the
   same account, bind each session to a specific identity. Refresh currently
   rejects any ambiguous match.
-- **OIDC clients.** Test CLI device login against the mock IdP. Verify the
-  chooser in a real browser, including its content security policy and local
-  form submission. The HTTP tests check the response and API separately.
+- **Loopback fallback (US-AUTH-05).** Decide who owns the redirect. ADR-0011
+  registers loopback with Authentik, but the spec has the engine issue a
+  one-time code to the CLI. Prefer the fixed provider callback and an engine
+  grant bound to a CLI verifier and loopback port. Never send provider tokens or
+  an engine session token to the listener.
+- **Device cleanup.** Include expired `device_grant` and `login_attempt` rows in
+  scheduled cleanup. New starts already remove expired rows of their own kind.
+- **OIDC clients.** Verify the chooser in a real browser, including its content
+  security policy and local form submission. The HTTP tests check the response
+  and API separately.
 - **WebSocket updates.** Use `app.state.authentication.socket` as the FastAPI
   dependency on update routes. Define subscriptions and message permissions with
   the first live run view. Only the test route exercises upgrades so far.

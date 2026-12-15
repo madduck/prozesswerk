@@ -2,8 +2,10 @@
 
 from pathlib import Path
 from stat import S_IMODE
+from unittest.mock import patch
 
 import httpx2
+import jwt
 import pytest
 from sqlalchemy import Engine
 from sqlmodel import Session, select
@@ -15,7 +17,8 @@ from prozesswerk.cli import app, client
 from prozesswerk.db.identity import User
 from prozesswerk.db.sessions import LoginSession
 
-from .test_api import CREDS, NOW, SESSIONS, _transport
+from .test_api import CREDS, NOW, SESSIONS
+from .test_device import DeviceIssuer
 
 
 @pytest.mark.story("US-OPS-01")
@@ -29,7 +32,8 @@ def test_t14_cli_covers_api_and_rotates(
         db.flush()
         target_id = target.id
         issue_local(db, SESSIONS, target_id, at=NOW)
-    transport = _transport(app_database)
+    issuer = DeviceIssuer()
+    transport = issuer.app_transport(app_database)
     factory = httpx2.AsyncClient
     calls = set()
 
@@ -110,6 +114,21 @@ def test_t14_cli_covers_api_and_rotates(
             .revoked_at
             == NOW
         )
+
+    async def wait(seconds: int) -> None:
+        await issuer.wait(seconds)
+        issuer.outcome = "authorization_pending" if not issuer.polls else "success"
+
+    monkeypatch.setattr(client, "sleep", wait)
+    with patch.object(jwt.PyJWKClient, "fetch_data", return_value=issuer.jwks):
+        device = runner.invoke(app, ["login"], catch_exceptions=False)
+    assert device.exit_code == 0, device.output
+    assert len(issuer.polls) == 2
+    assert (
+        "ABCD-EFGH" in device.stderr and "https://example.org/confirm" in device.stderr
+    )
+    assert "upstream" not in device.output + token_file.read_text()
+    assert S_IMODE(token_file.stat().st_mode) == 0o600
     assert calls == {
         (method, path)
         for path, methods in transport.app.openapi()["paths"].items()

@@ -30,6 +30,15 @@ enabled methods. With only local login, both show the local form. `return_to`
 accepts a path on the same origin and defaults to `/`. The callback sets engine
 cookies and redirects to that path. Start again if the login attempt expires.
 
+`POST /auth/cli/device` takes no body. It returns `verification_uri`,
+`user_code`, `expires_in`, `interval` and a private `ticket`. Times are in
+seconds. Show the URI and user code. Keep the ticket in memory. Wait for
+`interval` before sending `{"ticket": "…"}` to `POST /auth/cli/token`. On 202,
+wait for the new `interval` before polling again. On 200, use the engine token
+pair. Stop on expiry or an error. Neither request uses an idempotency key. A
+disabled provider returns 404. A provider without a device endpoint returns 501.
+The loopback fallback is not implemented yet.
+
 Browser clients send `X-Prozesswerk-Session: cookie` on login and refresh. Send
 `username` and `password` on login. Send no body on refresh. Both return 204 and
 set two secure cookies. Logout clears both. Never mix a bearer header with

@@ -17,12 +17,21 @@ with Authentik configured to accept `http://127\.0\.0\.1:\d+/callback`. Local
 accounts log in with a password prompt. The CLI stores only the engine refresh
 token, in a file readable only by its owner.
 
+An engine ticket is a random 256-bit value. Keep only its digest. Encrypt the
+provider device code with the deployment key, binding it to that digest, issuer
+and client. Enforce the polling interval on the server under a row lock. On
+`slow_down`, add five seconds to the current interval. Consume the grant on
+success, expiry or terminal error. Never persist the ticket in the CLI.
+
 ## Consequences
 
 The engine must implement the device flow and the loopback exchange. The CLI
 never sees identity provider tokens.
 
 ## History
+
+- 2026-12-15: Migration `0009` stores encrypted grants for the brokered device
+  flow.
 
 - 2026-12-13: Accepted.
 - 2026-12-15: For the local flow, require an HTTPS origin. On POSIX, lock the

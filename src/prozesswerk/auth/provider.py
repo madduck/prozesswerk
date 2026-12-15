@@ -30,6 +30,18 @@ class Metadata(BaseModel):
     token_endpoint: Endpoint
     jwks_uri: Endpoint
     userinfo_endpoint: Endpoint | None = None
+    device_authorization_endpoint: Endpoint | None = None
+
+
+class DeviceAuthorization(BaseModel):
+    """Private provider reply, never serialised to the command line."""
+
+    model_config = ConfigDict(hide_input_in_errors=True)
+    device_code: SecretStr = Field(min_length=1)
+    user_code: str = Field(pattern=r"^[ -~]+$", max_length=128)
+    verification_uri: Endpoint
+    interval: int = Field(default=5, gt=0, le=86400)
+    expires_in: int = Field(gt=0, le=86400)
 
 
 class LoginTokens(BaseModel):
@@ -84,6 +96,39 @@ class Provider:
                 code_verifier=verifier,
             )
         return str(url)
+
+    def start_device(self) -> DeviceAuthorization | None:
+        """Request a device code from a provider advertising device support."""
+        endpoint = self.metadata.device_authorization_endpoint
+        if endpoint is None:
+            return None
+        with httpx2.Client(transport=self.transport, trust_env=False) as client:
+            response = client.post(
+                endpoint,
+                auth=(
+                    self.config.client_id,
+                    self.config.client_secret.get_secret_value(),
+                ),
+                data={"scope": self.config.scope},
+            )
+            response.raise_for_status()
+            return DeviceAuthorization.model_validate_json(response.content)
+
+    def poll_device(self, code: str) -> LoginTokens:
+        """Redeem the private device code without a redirect URI."""
+        with OAuth2Client(
+            self.config.client_id,
+            self.config.client_secret.get_secret_value(),
+            transport=self.transport,
+            trust_env=False,
+            follow_redirects=False,
+        ) as client:
+            tokens = client.fetch_token(
+                self.metadata.token_endpoint,
+                grant_type="urn:ietf:params:oauth:grant-type:device_code",
+                device_code=code,
+            )
+        return LoginTokens.model_validate(tokens)
 
     def exchange(self, code: str, verifier: str) -> LoginTokens:
         """Redeem a code with its original verifier over the back channel."""

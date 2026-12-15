@@ -3,6 +3,7 @@
 import asyncio
 import fcntl
 import os
+from asyncio import sleep
 from dataclasses import dataclass
 from gettext import gettext as _
 from hashlib import sha256
@@ -13,7 +14,7 @@ from typing import Literal
 from uuid import UUID
 
 import typer
-from httpx2 import AsyncClient, HTTPError
+from httpx2 import AsyncClient, HTTPError, Response
 from platformdirs import user_config_path, user_state_path
 from pydantic import HttpUrl, field_validator
 from pydantic_settings import (
@@ -25,7 +26,10 @@ from pydantic_settings import (
 
 from ..api.schemas import (
     CurrentUser,
+    DevicePoll,
+    DeviceStart,
     LocalCredentials,
+    Pending,
     RefreshRequest,
     RevokeRequest,
     RevokeResult,
@@ -95,6 +99,27 @@ def _save(path: Path, token: str) -> None:
         pending.replace(path)
 
 
+async def _device(http: AsyncClient) -> Response:
+    response = await http.post("auth/cli/device")
+    response.raise_for_status()
+    grant = DeviceStart.model_validate_json(response.content)
+    typer.echo(
+        _("Open {url} and enter {code}.").format(
+            url=grant.verification_uri, code=grant.user_code
+        ),
+        err=True,
+    )
+    body = DevicePoll(ticket=grant.ticket)
+    delay = grant.interval
+    async with asyncio.timeout(grant.expires_in):
+        while True:
+            await sleep(delay)
+            response = await http.post("auth/cli/token", json=body.model_dump())
+            if response.status_code != 202:
+                return response
+            delay = Pending.model_validate_json(response.content).interval
+
+
 async def _request(
     server: str,
     path: Path,
@@ -106,7 +131,9 @@ async def _request(
         headers={"X-Prozesswerk-Request": "1"},
         trust_env=False,
     ) as http:
-        if credentials is not None:
+        if action == "login" and credentials is None:
+            response = await _device(http)
+        elif credentials is not None:
             response = await http.post(
                 "auth/local/login", json=credentials.model_dump()
             )

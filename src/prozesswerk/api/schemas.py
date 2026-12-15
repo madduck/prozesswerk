@@ -4,6 +4,28 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..config.oidc import Endpoint
+
+
+class DevicePoll(BaseModel):
+    """An engine-only handle, not the upstream device code."""
+
+    ticket: str = Field(min_length=43, max_length=43, repr=False)
+
+
+class Pending(BaseModel):
+    """Seconds to wait before the next request."""
+
+    interval: int = Field(gt=0)
+
+
+class DeviceStart(DevicePoll, Pending):
+    """Instructions to display and the private polling ticket."""
+
+    verification_uri: Endpoint
+    user_code: str = Field(pattern=r"^[ -~]+$", max_length=128)
+    expires_in: int = Field(gt=0)
+
 
 class LocalCredentials(BaseModel):
     """Local login request, excluded from diagnostic representations."""

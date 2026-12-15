@@ -17,6 +17,7 @@ from sqlmodel import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import Message
 
+from ..auth import device
 from ..auth.groups import effective_groups
 from ..auth.local import LocalLogin, Refusal
 from ..auth.provider import FederatedLogin, Federation
@@ -36,7 +37,10 @@ from .authentication import ACCESS_COOKIE, Authentication
 from .browser import register_browser
 from .schemas import (
     CurrentUser,
+    DevicePoll,
+    DeviceStart,
     LocalCredentials,
+    Pending,
     RefreshRequest,
     RevokeRequest,
     RevokeResult,
@@ -215,6 +219,54 @@ def create_app(
         if pair is None:
             raise HTTPException(401)
         return _pair(pair, response, mode)
+
+    def require_oidc() -> FederatedLogin:
+        if oidc is None:
+            raise HTTPException(404)
+        return oidc
+
+    @app.post("/api/v1/auth/cli/device")
+    def device_start(
+        response: Response, provider: Annotated[FederatedLogin, Depends(require_oidc)]
+    ) -> DeviceStart:
+        try:
+            grant = provider.provider.start_device()
+        except (httpx2.HTTPError, ValueError):
+            raise HTTPException(503) from None
+        if grant is None:
+            raise HTTPException(501)
+        with Session(engine) as db, db.begin():
+            ticket = device.start(db, provider, grant, at=clock())
+        response.headers["Cache-Control"] = "no-store"
+        return DeviceStart(
+            ticket=ticket,
+            verification_uri=grant.verification_uri,
+            user_code=grant.user_code,
+            interval=grant.interval,
+            expires_in=grant.expires_in,
+        )
+
+    @app.post(
+        "/api/v1/auth/cli/token",
+        response_model=TokenPair,
+        responses={202: {"model": Pending}},
+    )
+    def device_token(
+        body: DevicePoll,
+        response: Response,
+        provider: Annotated[FederatedLogin, Depends(require_oidc)],
+    ) -> TokenPair | Response:
+        with Session(engine) as db, db.begin():
+            result = device.poll(db, provider, sessions, body.ticket, at=clock())
+        if result is None:
+            raise HTTPException(401)
+        if isinstance(result, int):
+            return JSONResponse(
+                Pending(interval=result).model_dump(),
+                status_code=202,
+                headers={"Cache-Control": "no-store"},
+            )
+        return _pair(result, response, "bearer")
 
     @app.get("/api/v1/auth/me")
     def me(

@@ -6,6 +6,18 @@ import sqlalchemy as sa
 from sqlmodel import Field, SQLModel
 
 
+class DeviceGrant(SQLModel, table=True):
+    """Encrypted provider device code and server-enforced polling limits."""
+
+    __tablename__ = "device_grant"
+    digest: bytes = Field(primary_key=True)
+    ciphertext: bytes = Field(repr=False, exclude=True)
+    key_id: str
+    interval: int
+    next_poll: datetime = Field(sa_type=sa.DateTime(timezone=True))
+    expires_at: datetime = Field(sa_type=sa.DateTime(timezone=True), index=True)
+
+
 class LoginAttempt(SQLModel, table=True):
     """One short-lived authorisation request bound to the initiating browser."""
 

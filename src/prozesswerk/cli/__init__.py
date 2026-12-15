@@ -25,9 +25,11 @@ app.add_typer(sessions, name="sessions")
 Server = Annotated[str | None, typer.Option("--server", help=_("HTTPS server origin"))]
 
 
-@app.command(help=_("Log in with a local username and password."))
+@app.command(help=_("Sign in with a device code or a local account."))
 def login(
-    local: Annotated[str, typer.Option("--local", help=_("Local username"))],
+    local: Annotated[
+        str | None, typer.Option("--local", help=_("Local username"))
+    ] = None,
     server: Server = None,
 ) -> None:
     """Store only the rotating engine refresh token."""

@@ -21,6 +21,10 @@ class IDTokens:
             raise jwt.InvalidTokenError("oidc_nonce_mismatch")
         return claims
 
+    def device(self, token: str, *, at: datetime) -> dict[str, object]:
+        """Verify a token received directly in the back-channel device grant."""
+        return self._verify(token, at)
+
     def refresh(self, token: str, *, subject: str, at: datetime) -> dict[str, object]:
         """Reject attempts to switch identities within a session."""
         claims = self._verify(token, at)

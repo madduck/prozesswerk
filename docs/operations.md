@@ -289,8 +289,14 @@ call and reuse it only for retries. Without the flag, each invocation gets a new
 key. `PROZESSWERK_CLEANUP__IDEMPOTENCY_RETENTION` sets the retention period
 (default `PT24H`).
 
-The client prompts for the password and stores only the refresh token. If a
-refresh response is lost, log in again instead of retrying the previous token.
+For device login, run `uv run prozesswerk login`. Open the displayed
+verification URL and enter the code. Your provider must advertise a device
+authorisation endpoint and allow the confidential client to use that grant. If
+it does not, use local login where enabled. The loopback fallback is pending.
+
+For local login, the client prompts for the password. Both flows store only the
+engine refresh token. If a refresh response is lost, log in again instead of
+retrying the previous token.
 
 ## Decisions
 
