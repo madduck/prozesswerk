@@ -12,9 +12,11 @@ def _https(value: str) -> str:
         parts.scheme != "https"
         or not parts.hostname
         or parts.username is not None
+        or parts.netloc.endswith(":")
+        or parts.port == 0
         or "#" in value
         or "\\" in value
-        or any(ord(c) <= 32 for c in value)
+        or any(c.isspace() or not c.isprintable() for c in value)
     ):
         raise ValueError("invalid_oidc_url")
     return value

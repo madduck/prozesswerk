@@ -69,6 +69,10 @@ Local auth is off by default and enabled with `AuthConfig.local_enabled`.
   browser replaces the previous verifier. Starting login removes expired
   attempts. The callback consumes the attempt before code exchange.
 
+Use HTTPS URLs without embedded credentials, whitespace, control characters or
+fragments. If you specify a port, use a number from 1 to 65535. This applies to
+configured URLs and discovered endpoints.
+
 `ProviderConfig` defines the HTTPS issuer, client ID, client secret, callback
 URL and scope. The default scope is `openid profile email offline_access`. The
 provider must support discovery, S256 PKCE and `client_secret_basic`. The

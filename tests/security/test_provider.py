@@ -27,6 +27,15 @@ METADATA = {
 }
 
 
+@pytest.mark.parametrize("port", [1, 443, 65535])
+def test_explicit_ports_preserve_issuer(port: int) -> None:
+    issuer = f"https://example.org:{port}/tenant"
+    assert (
+        ProviderConfig.model_validate({**CONFIG.model_dump(), "issuer": issuer}).issuer
+        == issuer
+    )
+
+
 def test_discover_and_exchange() -> None:
     def respond(request: httpx2.Request) -> httpx2.Response:
         if request.method == "GET":
@@ -76,6 +85,12 @@ def test_discover_and_exchange() -> None:
     [
         "http://example.org",
         "https://user@example.org",
+        "https://example.org:bad",
+        "https://example.org:",
+        "https://example.org/path\x7f",
+        "https://example.org:0",
+        "https://example.org:65536",
+        "https://example.org:\x7f",
         "https://example.org#fragment",
         "https://example.org?x=y",
         "https://",
@@ -91,6 +106,8 @@ def test_reject_invalid_issuer(bad: str) -> None:
     "changes",
     [
         {"issuer": ISSUER + "/"},
+        {"token_endpoint": "https://example.org:invalid/token"},
+        {"device_authorization_endpoint": "https://example.org:65536/device"},
         {"token_endpoint": "http://example.org/token"},
         {"jwks_uri": "file:///keys"},
         {"authorization_endpoint": None},

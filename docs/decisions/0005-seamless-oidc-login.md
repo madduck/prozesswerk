@@ -35,6 +35,9 @@ ADR.
 
 ## History
 
+- 2026-12-15: Validate explicit ports on all provider URLs without normalising
+  the issuer used for exact comparison.
+
 - 2026-12-15: Migration `0008` adds one-use browser login attempts.
 
 - 2026-12-13: Accepted.
