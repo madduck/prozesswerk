@@ -101,7 +101,12 @@ Template rules:
 
 - A placeholder may name only a variable the step declares. Form values are
   never declared, so an email cannot carry redacted data.
-- Values are inserted as plain text.
+- Use UTF-8. Write `{run_id}`, `{step_name}`, `{deadline}` or `{task_id}`.
+  Braces are reserved for these names. The checker rejects HTML tags and literal
+  HTTP and HTTPS links.
+- Values are inserted as plain text, once. A value that contains another
+  placeholder stays unchanged. Line breaks in a subject become continuations of
+  the same header. The body keeps its line breaks.
 - There are no conditionals, loops or expressions, and no HTML.
 - Every template is checked at deploy: placeholders declared, size within the
   configured limit.

@@ -28,7 +28,10 @@ Rules:
 - Values are inserted as plain text. Nothing in a value is interpreted.
 - Every template is checked at deploy: its placeholders are declared, and it is
   within the configured size.
-- The body is plain text. HTML is not supported in this version.
+- The body is UTF-8 plain text. Reserve braces for placeholders. Refuse HTML
+  tags and literal HTTP and HTTPS URLs. The engine cannot distinguish interface
+  URLs from other destinations. Fold CR, LF and CRLF in the rendered subject
+  into CRLF followed by a space. Never fold the body as a header.
 
 Limits are engine configuration (`BundleConfig`), not part of any definition:
 `max_bundle_bytes` (default 5 MiB), `max_asset_bytes` (default 1 MiB),
@@ -52,6 +55,8 @@ declares a webhook and sends from its own renderer. Markdown with HTML parts,
 which would add a parser and a sanitiser, is not in scope.
 
 ## History
+
+- 2026-12-15: Specify single-pass substitution, link checks and subject folding.
 
 - 2026-12-15: Specify archive validation and expansion limits.
 
