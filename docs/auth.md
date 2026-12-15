@@ -60,7 +60,10 @@ Local auth is off by default and enabled with `AuthConfig.local_enabled`.
 
 ## Sessions and tokens
 
-Every successful login creates a row in `session` and returns a token pair.
+Every successful login creates a row in `session` and returns a token pair. Set
+a positive `SessionConfig.session_ttl` for the deployment. This lifetime starts
+at login. Rotation never moves the expiry. Migration `0004` stores the current
+digest on `session` and previous digests in `spent_refresh`.
 
 - **Access token:** JWT signed with HS256 using a secret from settings. Lifetime
   5 minutes (`SessionConfig.access_token_ttl`). Claims: `sub` (user id), `sid`

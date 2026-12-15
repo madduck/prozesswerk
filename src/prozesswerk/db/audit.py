@@ -12,6 +12,7 @@ class SystemEventType(StrEnum):
     """Event codes enforced by the database."""
 
     AdminBootstrapped = "AdminBootstrapped"
+    SessionRevoked = "SessionRevoked"
 
 
 class SystemEvent(SQLModel, table=True):

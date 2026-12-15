@@ -28,6 +28,9 @@ rewriting the model.
 ## History
 
 - 2026-12-13: Accepted.
+- 2026-12-15: `prozesswerk.auth.sessions` locks matching sessions with
+  `FOR UPDATE` and uses a fresh `READ COMMITTED` statement to detect concurrent
+  rotation.
 - 2026-12-13: Confirmed. PostgreSQL stays, as PgQueuer requires it.
 - 2026-12-15: `migrations/env.py` selects the owner with `SET LOCAL ROLE`.
   Migration `0003` sets grants (ADR-0060).

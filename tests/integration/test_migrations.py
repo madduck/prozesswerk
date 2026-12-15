@@ -25,6 +25,21 @@ def test_identity_upgrade_and_downgrade(connection: Connection) -> None:
     assert inspect(connection).get_table_names() == ["alembic_version"]
 
 
+def test_sessions_preserve_existing_audit_events(connection: Connection) -> None:
+    config = Config("alembic.ini")
+    config.attributes["connection"] = connection
+    command.upgrade(config, "0003")
+    connection.exec_driver_sql("""INSERT INTO system_event (id, type, actor, occurred_at, payload, schema_version)
+        VALUES ('00000000-0000-0000-0000-000000000001', 'AdminBootstrapped', 'runtime', '2026-01-01T00:00:00Z', '{}', 1)""")
+    command.upgrade(config, "0004")
+    assert "spent_refresh" in inspect(connection).get_table_names()
+    command.downgrade(config, "0003")
+    assert (
+        connection.exec_driver_sql("SELECT type FROM system_event").scalar_one()
+        == "AdminBootstrapped"
+    )
+
+
 def test_head_matches_models(connection: Connection) -> None:
     config = Config("alembic.ini")
     config.attributes["connection"] = connection

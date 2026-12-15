@@ -32,3 +32,6 @@ lost, the user must log in again. Do not retry with a spent credential.
 ## History
 
 - 2026-12-15: Accepted separate storage and rotation for provider credentials.
+- 2026-12-15: Migration `0004` stores engine digests and their session links. A
+  deployment supplies a fixed session lifetime. A concurrent repeat revokes the
+  winner’s session.

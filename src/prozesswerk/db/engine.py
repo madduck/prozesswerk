@@ -20,4 +20,4 @@ def database_engine() -> Engine:
     url = make_url(DatabaseSettings().database_url.get_secret_value())
     if url.drivername != "postgresql+psycopg":
         raise ArgumentError("invalid_database_driver")
-    return create_engine(url, hide_parameters=True)
+    return create_engine(url, hide_parameters=True, isolation_level="READ COMMITTED")

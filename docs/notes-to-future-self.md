@@ -147,6 +147,8 @@ the outcome in the relevant ADR or spec.
 - Enum types for event types, states and outcomes.
 - Partial unique indexes on `activation` and `task`.
 - `SELECT ... FOR UPDATE` on the run row, for write serialisation.
+- `prozesswerk.auth.sessions` relies on PostgreSQL `READ COMMITTED` and row
+  locks for refresh rotation.
 - `prozesswerk.auth.bootstrap` locks membership writes with
   `SHARE ROW EXCLUSIVE` and reads `session_user` for the audit log.
 - `prozesswerk.queue.driver` uses psycopg’s raw cursor for PgQueuer SQL.
@@ -160,6 +162,10 @@ the outcome in the relevant ADR or spec.
   decide where it runs.
 
 ## Next steps
+
+- **Session expiry.** Before production, schedule deletion of expired sessions
+  and their spent digests with a restricted cleanup role. Delete encrypted
+  provider credentials on expiry and every revocation path when OIDC lands.
 
 - **Story baseline.** Remove the US-RUN-13 skip with the engine fixture. Remove
   the temporary baseline once every active story has a test (ADR-0059).
