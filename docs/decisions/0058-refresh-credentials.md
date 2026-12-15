@@ -43,6 +43,9 @@ lost, the user must log in again. Do not retry with a spent credential.
 
 ## History
 
+- 2026-12-15: Erase the provider credential when refresh encounters an expired
+  session, even before the next cleanup pass. Expiry is not revocation.
+
 - 2026-12-15: Specify lock order, subject binding and failed refresh handling.
 
 - 2026-12-15: Accepted separate storage and rotation for provider credentials.

@@ -168,7 +168,10 @@ def refresh_session(
         if spent is not None:
             _revoke(db, spent.session_id, at=at)
         return None
-    if row.revoked_at is not None or at >= row.expires_at:
+    if row.revoked_at is not None:
+        return None
+    if at >= row.expires_at:
+        _erase_credential(db, row.id)
         return None
     user = db.exec(
         select(User)
@@ -245,11 +248,15 @@ def _revoke(
         statement.values(revoked_at=at).returning(col(LoginSession.id))
     ).scalar_one_or_none()
     if revoked is not None:
-        db.execute(
-            delete(ProviderCredential).where(
-                col(ProviderCredential.session_id) == revoked
-            )
+        _erase_credential(db, revoked)
+
+
+def _erase_credential(db: Session, session_id: UUID) -> None:
+    db.execute(
+        delete(ProviderCredential).where(
+            col(ProviderCredential.session_id) == session_id
         )
+    )
 
 
 class RequestConflict(Exception):

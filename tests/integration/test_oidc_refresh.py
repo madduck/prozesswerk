@@ -138,6 +138,42 @@ def test_rotation_and_userinfo(
     )
 
 
+def test_expired_refresh_erases_credential_without_provider_call(
+    app_database: Engine,
+) -> None:
+    token = _issue(app_database)
+    with Session(app_database) as db, db.begin():
+        expired = db.exec(select(LoginSession)).one()
+        original_expiry = expired.expires_at
+        session_id = expired.id
+
+    def no_exchange(request: httpx2.Request) -> httpx2.Response:
+        pytest.fail("Expired session contacted the identity provider")
+
+    app = create_app(
+        app_database,
+        AuthConfig(),
+        SESSIONS,
+        clock=lambda: original_expiry,
+        federation=Federation(provider=CONFIG, keys=KEYS),
+        provider_transport=httpx2.MockTransport(no_exchange),
+    )
+
+    async def exercise() -> None:
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url=URL, headers=HEADERS
+        ) as client:
+            response = await client.post("refresh", json={"refresh_token": token})
+            assert response.status_code == 401
+
+    asyncio.run(exercise())
+    with Session(app_database) as db:
+        row = db.get(LoginSession, session_id)
+        assert row.expires_at == original_expiry
+        assert row.revoked_at is None
+        assert db.get(ProviderCredential, session_id) is None
+
+
 def test_local_only_refresh_rejects_provider_token(app_database: Engine) -> None:
     token = _issue(app_database)
     with Session(app_database) as db, db.begin():

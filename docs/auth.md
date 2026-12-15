@@ -171,7 +171,9 @@ both login and refresh.
    session and check the hash again. If the token was already rotated, commit
    the revocation and credential deletion before returning 401.
 2. Reject if the session is revoked or expired, if the user is deactivated, or
-   if the provider is `local` and local auth is disabled.
+   if the provider is `local` and local auth is disabled. On expiry, erase any
+   remaining provider credential before returning 401. Do not contact the
+   provider or change the expiry time.
 3. For an OIDC session, decrypt and exchange only the provider refresh token at
    the IdP’s token endpoint with the `refresh_token` grant. Validate the
    returned ID token (`iss`, `aud`, `exp`, signature via JWKS). If it has no ID
