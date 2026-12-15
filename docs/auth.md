@@ -50,9 +50,10 @@ Local auth is off by default and enabled with `AuthConfig.local_enabled`.
   When either limit is reached, refuse attempts until that window expires.
   Successful logins do not reset the counters. Migration `0005` stores the
   shared counters under hashes of the username and IP.
-- With `local_enabled` false, the local login endpoint returns 404 and refresh
-  rejects existing local sessions. Local users and their data are kept.
-  Disabling is not deletion.
+- With `local_enabled` false, the API omits local login from OpenAPI and returns
+  404 for that route before validating credentials or headers. Refresh rejects
+  existing local sessions. Local users and their data are kept. Disabling is not
+  deletion.
 - Startup fails if neither OIDC nor local auth is enabled.
 
 ## Login entry point

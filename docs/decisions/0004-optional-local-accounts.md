@@ -24,6 +24,9 @@ local sessions. Local users are kept, not deleted.
 
 ## History
 
+- 2026-12-15: Register the local login route only when enabled. Disabled
+  deployments return 404 before header and body validation.
+
 - 2026-12-13: Accepted.
 - 2026-12-15: Share fixed-window failure counters across workers in PostgreSQL.
   Deployments set both thresholds and the interval. Check IP before username to

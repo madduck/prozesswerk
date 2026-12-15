@@ -45,6 +45,11 @@ def test_chooser(app_database: Engine) -> None:
                 assert "frame-ancestors" in chooser.headers["content-security-policy"]
                 assert "no-store" in chooser.headers["cache-control"]
                 if not local:
+                    assert (await client.post("local/login")).status_code == 404
+                    assert (
+                        await client.post("local/login", headers=HEADERS, json={})
+                    ).status_code == 404
+                    assert "/api/v1/auth/local/login" not in app.openapi()["paths"]
                     assert (
                         await client.post(
                             "local/login?all=1", headers=HEADERS, json=CREDS

@@ -182,28 +182,30 @@ def create_app(
     app.state.authentication = authentication
     current_user = authentication.current_user
 
-    @app.post("/api/v1/auth/local/login", response_model=TokenPair, responses={204: {}})
-    def local_login(
-        body: LocalCredentials,
-        request: Request,
-        response: Response,
-        mode: SessionMode = "bearer",
-    ) -> TokenPair | Response:
-        if login is None:
-            raise HTTPException(404)
-        if request.client is None:
-            raise HTTPException(400)
-        with Session(engine) as db, db.begin():
-            result = login.authenticate(
-                db,
-                body.username,
-                body.password,
-                ip_address(request.client.host),
-                at=clock(),
-            )
-        if isinstance(result, Refusal):
-            raise HTTPException(429 if result is Refusal.limited else 401)
-        return _pair(result, response, mode)
+    if login is not None:
+
+        @app.post(
+            "/api/v1/auth/local/login", response_model=TokenPair, responses={204: {}}
+        )
+        def local_login(
+            body: LocalCredentials,
+            request: Request,
+            response: Response,
+            mode: SessionMode = "bearer",
+        ) -> TokenPair | Response:
+            if request.client is None:
+                raise HTTPException(400)
+            with Session(engine) as db, db.begin():
+                result = login.authenticate(
+                    db,
+                    body.username,
+                    body.password,
+                    ip_address(request.client.host),
+                    at=clock(),
+                )
+            if isinstance(result, Refusal):
+                raise HTTPException(429 if result is Refusal.limited else 401)
+            return _pair(result, response, mode)
 
     @app.post("/api/v1/auth/refresh", response_model=TokenPair, responses={204: {}})
     def refresh(
