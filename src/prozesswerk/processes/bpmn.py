@@ -1,0 +1,110 @@
+"""Read the BPMN envelope and supported graph vocabulary before semantic checks."""
+
+from dataclasses import dataclass
+from xml.etree.ElementTree import Element, TreeBuilder
+from xml.parsers import expat
+
+BPMN = "http://www.omg.org/spec/BPMN/20100524/MODEL"
+PW = "https://prozesswerk.example/ns"
+_NODES = {
+    "startEvent",
+    "endEvent",
+    "userTask",
+    "serviceTask",
+    "parallelGateway",
+    "exclusiveGateway",
+    "boundaryEvent",
+}
+_CHILDREN = {
+    "": {"definitions"},
+    "definitions": {"process"},
+    "process": _NODES | {"sequenceFlow", "extensionElements"},
+    **{node: {"incoming", "outgoing", "extensionElements"} for node in _NODES},
+    "sequenceFlow": {"conditionExpression", "extensionElements"},
+    "timerEventDefinition": {"timeDate", "timeDuration"},
+}
+_CHILDREN["boundaryEvent"].add("timerEventDefinition")
+
+
+class DefinitionError(ValueError):
+    """A stable validation code with a one-based source location."""
+
+    def __init__(self, code: str, element: str, line: int, column: int) -> None:
+        super().__init__(code)
+        self.code = code
+        self.element = element
+        self.line = line
+        self.column = column
+
+
+@dataclass(frozen=True)
+class Document:
+    """A parsed process with locations for subsequent deployment checks."""
+
+    process: Element
+    lines: dict[Element, int]
+
+
+def _expanded(name: str) -> str:
+    return "{" + name if "}" in name else name
+
+
+def parse_bpmn(data: bytes) -> Document:
+    """Read one process without DTDs or entity resolution.
+
+    This checks XML structure only. It does not authorise execution or validate
+    extension semantics, references, forms, expressions or graph connectivity.
+    """
+    parser = expat.ParserCreate(namespace_separator="}")
+    builder = TreeBuilder()
+    parents: list[str] = []
+    lines: dict[Element, int] = {}
+
+    def reject_doctype(*args: object) -> None:
+        raise DefinitionError(
+            "doctype_forbidden",
+            "DOCTYPE",
+            parser.CurrentLineNumber,
+            parser.CurrentColumnNumber + 1,
+        )
+
+    def start(name: str, attrs: dict[str, str]) -> None:
+        namespace, _, local = name.rpartition("}")
+        parent = parents[-1] if parents else ""
+        if parent in ("extensionElements", "pw"):
+            allowed = namespace == PW
+        else:
+            allowed = namespace == BPMN and local in _CHILDREN.get(parent, set())
+        if not allowed:
+            raise DefinitionError(
+                "unsupported_element",
+                local,
+                parser.CurrentLineNumber,
+                parser.CurrentColumnNumber + 1,
+            )
+        parents.append("pw" if namespace == PW else local)
+        node = builder.start(
+            _expanded(name), {_expanded(k): v for k, v in attrs.items()}
+        )
+        lines[node] = parser.CurrentLineNumber
+
+    def end(name: str) -> None:
+        builder.end(_expanded(name))
+        parents.pop()
+
+    parser.StartDoctypeDeclHandler = reject_doctype
+    parser.StartElementHandler = start
+    parser.EndElementHandler = end
+    parser.CharacterDataHandler = builder.data
+    try:
+        parser.Parse(data, True)
+    except DefinitionError:
+        raise
+    except (expat.ExpatError, LookupError, ValueError) as error:
+        raise DefinitionError(
+            "invalid_xml", "", parser.CurrentLineNumber, parser.CurrentColumnNumber + 1
+        ) from error
+    root = builder.close()
+    if len(root) != 1:
+        raise DefinitionError("process_count", "definitions", lines[root], 1)
+    return Document(root[0], lines)

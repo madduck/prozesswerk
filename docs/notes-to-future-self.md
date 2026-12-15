@@ -101,6 +101,11 @@ the outcome in the relevant ADR or spec.
 
 ## Open with the bundle and template design
 
+- **Deployment pipeline.** `read_bundle` and `parse_bpmn` check the container
+  and XML envelope only. Do not feed uploads to SpiffWorkflow or execute them
+  based on those checks. Validate extensions, graph references, actors, forms,
+  routes, templates and CEL first. Use the checked tree to build the graph.
+
 - **Size caps.** The proposed defaults are in ADR-0048. Confirm them before the
   first deployment.
 - **HTML email.** Deferred. If wanted, it is a new ADR covering a Markdown or

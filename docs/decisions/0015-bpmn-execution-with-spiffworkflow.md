@@ -21,6 +21,12 @@ definitions and checks gateway behaviour and replay. If the spike fails, a small
 director replaces SpiffWorkflow behind the same internal interface, and this ADR
 is superseded.
 
+Inspect the XML with Python’s Expat parser before workflow parsing. Reject
+DOCTYPE declarations before reading any entity definitions. Check namespaces and
+parents as well as local names. Keep source locations for diagnostics.
+SpiffWorkflow must receive a graph built from checked content, never the
+original upload. This structural check does not validate `pw:` semantics.
+
 ## Consequences
 
 Our own code is limited to the script engine, the event recording and the subset
@@ -51,6 +57,8 @@ The full milestone in `docs/processes.md` still requires a real CEL adapter.
 Repeat these cases after the dependency decision in ADR-0056.
 
 ## History
+
+- 2026-12-15: Add a non-executing XML boundary before semantic validation.
 
 - 2026-12-13: Accepted.
 - 2026-12-14: Kept SpiffWorkflow after the gateway and replay spike.
