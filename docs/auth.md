@@ -64,8 +64,10 @@ Every successful login creates a row in `session` and returns a token pair.
 
 - **Access token:** JWT signed with HS256 using a secret from settings. Lifetime
   5 minutes (`SessionConfig.access_token_ttl`). Claims: `sub` (user id), `sid`
-  (session id), `aud`, `iat`, `exp`. Verification pins HS256 and rejects all
-  other algorithms, including `none`.
+  (session id), `aud` (`prozesswerk`), `iat`, `exp`. Use a random signing secret
+  of at least 32 bytes. Verification requires exactly these five claims, pins
+  HS256 and rejects all other algorithms, including `none`. The token is valid
+  from its issue time up to, but not including, its expiry.
 - **Engine refresh token:** opaque random value of at least 256 bits, returned
   once. The server stores its SHA-256 hash in `session` with `user_id`,
   `provider`, `expires_at` and `revoked_at`. Keep spent hashes linked to the
