@@ -109,11 +109,12 @@ login and on every OIDC refresh. Nothing else writes `oidc` rows.
 
 1. Read the groups claim from the validated ID token. The name comes from
    `OIDCConfig.groups_claim` (default `groups`). Azure AD may send a different
-   claim or group IDs; the config controls this.
+   claim or group IDs; the config controls this. If present, the claim must be a
+   list of strings. Reject any other value before changing memberships.
 2. A missing claim means an empty set, so the user loses all `oidc` groups. Log
    a warning on refresh, since this usually means a misconfigured IdP scope.
-3. Replace the user's `oidc` rows with the claimed set. Do not merge. Never
-   touch `local` rows.
+3. Serialise replacements for the same user. Replace the user's `oidc` rows with
+   the distinct known groups in the claim. Never touch `local` rows.
 4. Ignore unknown group names. `OIDCConfig.autocreate_groups` can create them,
    but it is off by default in every environment, including development. Anyone
    who can create a group in the IdP could otherwise create groups here.

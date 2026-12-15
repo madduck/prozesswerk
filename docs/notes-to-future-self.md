@@ -144,6 +144,8 @@ the outcome in the relevant ADR or spec.
 - Partial unique indexes on `activation` and `task`.
 - `SELECT ... FOR UPDATE` on the run row, for write serialisation.
 - `prozesswerk.queue.driver` uses psycopg’s raw cursor for PgQueuer SQL.
+- `prozesswerk.auth.groups` uses `SELECT ... FOR UPDATE` and
+  `ON CONFLICT DO NOTHING` during provider sync.
 
 ## Scale triggers
 

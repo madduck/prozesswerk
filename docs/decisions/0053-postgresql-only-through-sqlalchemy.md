@@ -31,3 +31,5 @@ rewriting the model.
 - 2026-12-13: Confirmed. PostgreSQL stays, as PgQueuer requires it.
 - 2026-12-15: `prozesswerk.queue.driver` uses a psycopg raw cursor for
   PgQueuer’s PostgreSQL parameters (ADR-0020).
+- 2026-12-15: `prozesswerk.auth.groups` locks the user row during sync and uses
+  `ON CONFLICT DO NOTHING` when creating groups concurrently.
