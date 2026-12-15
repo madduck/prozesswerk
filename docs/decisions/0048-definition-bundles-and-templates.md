@@ -6,30 +6,60 @@
 
 ## Context
 
-A process sends emails to people, and the wording should travel with the process. Designers need to write subjects and bodies. They do not need conditionals, loops or filters, and a full template language adds a dependency, a sandbox that must be trusted, and a render timeout to manage.
+A process sends emails to people, and the wording should travel with the
+process. Designers need to write subjects and bodies. They do not need
+conditionals, loops or filters, and a full template language adds a dependency,
+a sandbox that must be trusted, and a render timeout to manage.
 
 ## Decision
 
-A definition is a bundle: a folder, uploaded as a zip, containing `process.bpmn`, a `templates/` folder and an `assets/` folder. The bundle is hashed as a whole, stored as files, and immutable like any definition (ADR-0014).
+A definition is a bundle: a folder, uploaded as a zip, containing
+`process.bpmn`, a `templates/` folder and an `assets/` folder. The bundle is
+hashed as a whole, stored as files, and immutable like any definition
+(ADR-0014).
 
-An email template is plain text with named placeholders, such as `{step_name}`. Rules:
+An email template is plain text with named placeholders, such as `{step_name}`.
+Rules:
 
-- A placeholder may name only a variable the step declares: run id, step name, deadline, or task id. Anything else, including form values, is rejected at deploy.
+- A placeholder may name only a variable the step declares: run id, step name,
+  deadline, or task id. Anything else, including form values, is rejected at
+  deploy.
 - There are no conditionals, loops, filters or expressions.
 - Values are inserted as plain text. Nothing in a value is interpreted.
-- Every template is checked at deploy: its placeholders are declared, and it is within the configured size.
+- Every template is checked at deploy: its placeholders are declared, and it is
+  within the configured size.
 - The body is plain text. HTML is not supported in this version.
 
-Limits are engine configuration (`BundleConfig`), not part of any definition: `max_bundle_bytes` (default 5 MiB), `max_asset_bytes` (default 1 MiB), `max_template_bytes` (default 64 KiB). Defaults are proposals until the first deployment.
+Limits are engine configuration (`BundleConfig`), not part of any definition:
+`max_bundle_bytes` (default 5 MiB), `max_asset_bytes` (default 1 MiB),
+`max_template_bytes` (default 64 KiB). Defaults are proposals until the first
+deployment.
 
-Rich rendering, such as HTML or layout, is done by the receiver of a declared webhook (ADR-0049), not by the engine.
+Rich rendering, such as HTML or layout, is done by the receiver of a declared
+webhook (ADR-0049), not by the engine.
+
+Check both the uploaded ZIP size and the sum of its uncompressed file sizes.
+Accept stored or deflated regular files. Read them in memory, never by
+extracting archive paths. Refuse encrypted entries, links, duplicate paths and
+paths with empty, `.` or `..` components. Directory records are optional and do
+not contribute to the hash. Empty template and asset folders may be absent.
 
 ## Consequences
 
-No template engine, no sandbox to maintain, and no render timeout. The engine's job is substitution and checking. A deployment that wants formatted email declares a webhook and sends from its own renderer. Markdown with HTML parts, which would add a parser and a sanitiser, is not in scope.
+No template engine, no sandbox to maintain, and no render timeout. The engine's
+job is substitution and checking. A deployment that wants formatted email
+declares a webhook and sends from its own renderer. Markdown with HTML parts,
+which would add a parser and a sanitiser, is not in scope.
 
 ## History
 
+- 2026-12-15: Specify archive validation and expansion limits.
+
 - 2026-12-13: Accepted.
-- 2026-12-13: Limits are engine configuration: `TemplateConfig.max_template_bytes` (default 65536), `max_output_bytes` (default 262144), `render_timeout` (default 2 seconds), and `BundleConfig.max_bundle_bytes` (default 5 MiB) and `max_asset_bytes` (default 1 MiB). Defaults are proposals until the first deployment.
-- 2026-12-13: Rewritten. Jinja2 replaced by plain placeholder templates; render-time limit removed; HTML email deferred to declared webhooks.
+- 2026-12-13: Limits are engine configuration:
+  `TemplateConfig.max_template_bytes` (default 65536), `max_output_bytes`
+  (default 262144), `render_timeout` (default 2 seconds), and
+  `BundleConfig.max_bundle_bytes` (default 5 MiB) and `max_asset_bytes` (default
+  1 MiB). Defaults are proposals until the first deployment.
+- 2026-12-13: Rewritten. Jinja2 replaced by plain placeholder templates;
+  render-time limit removed; HTML email deferred to declared webhooks.

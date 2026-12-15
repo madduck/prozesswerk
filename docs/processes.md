@@ -77,7 +77,12 @@ engine. Translation is a later concern and is recorded in the notes file.
 
 A definition is a bundle: a folder, uploaded as a zip, with `process.bpmn`, a
 `templates/` folder and an `assets/` folder (ADR-0048). The bundle is hashed as
-a whole and immutable, like any definition.
+a whole and immutable, like any definition. Place `process.bpmn` at the root of
+the ZIP. Use stored or deflated files, with `/` between path components. Omit
+empty folders if you want. Do not include links, encrypted entries or other
+top-level files. `BundleConfig` limits both the upload and its expanded
+contents. File paths and bytes determine the digest (ADR-0014). File order,
+compression and timestamps do not affect it.
 
 - Identical content returns the existing version. Changed content creates a new
   version.
