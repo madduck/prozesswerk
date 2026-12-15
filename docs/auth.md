@@ -63,6 +63,12 @@ Local auth is off by default and enabled with `AuthConfig.local_enabled`.
 - The OIDC redirect uses PKCE, plus `state` and `nonce`, all verified on the
   callback.
 
+`ProviderConfig` defines the HTTPS issuer, client ID, client secret, callback
+URL and scope. The default scope is `openid profile email offline_access`. The
+provider must support discovery, S256 PKCE and `client_secret_basic`. The
+callback URL comes from configuration, not the incoming request. The exchange
+must return an ID token and a refresh token.
+
 The provider ID token verifier accepts RS256 and requires a `kid` from the
 configured JSON Web Key Set (JWKS). `iss` must match the issuer and `aud` must
 be the client ID as a single string. If present, `azp` must match that client.
