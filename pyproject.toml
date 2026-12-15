@@ -11,6 +11,7 @@ dependencies = [
     "alembic>=1.20.1",
     "argon2-cffi>=25.1.0",
     "authlib>=1.9.11",
+    "cel-expr-python>=0.1.4",
     "fastapi>=0.168.1",
     "httpx2>=2.18.1",
     "pgqueuer>=2.3.1",

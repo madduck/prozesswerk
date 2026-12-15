@@ -164,8 +164,9 @@ the outcome in the relevant ADR or spec.
 - **PgQueuer check.** Confirm that an enqueue inside the event transaction
   commits and rolls back with it. Record the result in ADR-0020. The sweeper
   removal (ADR-0030) depends on it, so this comes before any queue code.
-- **CEL library.** Proposed in ADR-0056: `cel-expr-python`, pending approval and
-  a spike.
+- **CEL safety.** Before accepting uploaded expressions, verify the depth and
+  evaluation limits for `cel-expr-python` (ADR-0056, T-16). Check the wheel on
+  the deployment image.
 
 ## Later
 
