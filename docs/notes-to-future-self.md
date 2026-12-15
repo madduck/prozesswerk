@@ -153,6 +153,7 @@ the outcome in the relevant ADR or spec.
 - `prozesswerk.auth.sessions` relies on PostgreSQL `READ COMMITTED` and row
   locks for refresh rotation. It uses `pg_advisory_xact_lock` to serialise
   provisioning for a provider and subject.
+- `prozesswerk.api.browser` uses `DELETE ... RETURNING` for login attempts.
 - `prozesswerk.auth.bootstrap` locks membership writes with
   `SHARE ROW EXCLUSIVE` and reads `session_user` for the audit log.
 - `prozesswerk.queue.driver` uses psycopg’s raw cursor for PgQueuer SQL.
@@ -170,9 +171,9 @@ the outcome in the relevant ADR or spec.
 - **Revocation receipt retention.** Include expired `revocation_receipt` rows in
   the idempotency cleanup job. Expiry already permits key reuse.
 
-- **Browser and OIDC clients.** The current factory serves local login with
-  bearer tokens or cookies. Add the disabled-local 404 case with OIDC startup,
-  and PKCE. Test CLI device login against the mock IdP.
+- **OIDC clients.** Test CLI device login against the mock IdP. Verify the
+  chooser in a real browser, including its content security policy and local
+  form submission. The HTTP tests check the response and API separately.
 - **WebSocket updates.** Use `app.state.authentication.socket` as the FastAPI
   dependency on update routes. Define subscriptions and message permissions with
   the first live run view. Only the test route exercises upgrades so far.

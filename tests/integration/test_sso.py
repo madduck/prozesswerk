@@ -1,0 +1,207 @@
+"""Browser redirects, one-use state, provider exchange and engine cookies."""
+
+import asyncio
+from base64 import urlsafe_b64encode
+from datetime import timedelta
+from hashlib import sha256
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
+
+import httpx2
+import jwt
+import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
+from sqlalchemy import Engine
+from sqlmodel import Session, select
+
+from prozesswerk.api import create_app
+from prozesswerk.auth.provider import Federation
+from prozesswerk.config.auth import AuthConfig
+from prozesswerk.db.identity import User
+from tests.security.test_provider import CONFIG, METADATA
+
+from .test_api import AUTH, CREDS, HEADERS, NOW, SESSIONS, URL
+from .test_provider_credentials import KEYS
+
+
+@pytest.mark.story("US-AUTH-02")
+def test_chooser(app_database: Engine) -> None:
+    async def exercise() -> None:
+        for local, oidc in [(True, True), (True, False), (False, True)]:
+            app = create_app(
+                app_database,
+                AUTH if local else AuthConfig(),
+                SESSIONS,
+                clock=lambda: NOW,
+                federation=Federation(provider=CONFIG, keys=KEYS) if oidc else None,
+            )
+            async with httpx2.AsyncClient(
+                transport=httpx2.ASGITransport(app=app), base_url=URL
+            ) as client:
+                chooser = await client.get("login?all=1")
+                assert chooser.status_code == 200
+                assert ("<form" in chooser.text) == local
+                assert ("href=" in chooser.text) == oidc
+                assert "frame-ancestors" in chooser.headers["content-security-policy"]
+                assert "no-store" in chooser.headers["cache-control"]
+                if not local:
+                    assert (
+                        await client.post(
+                            "local/login?all=1", headers=HEADERS, json=CREDS
+                        )
+                    ).status_code == 404
+                if not oidc:
+                    assert (await client.get("login")).status_code == 200
+                    assert (
+                        await client.get("callback?code=x&state=y")
+                    ).status_code == 404
+                for target in [
+                    "//example.org",
+                    "/\\example.org",
+                    "https://example.org",
+                    "/\n/other",
+                    "/%2fexample.org",
+                ]:
+                    assert (
+                        await client.get(
+                            "login", params={"return_to": target, "all": 1}
+                        )
+                    ).status_code == 400
+
+    asyncio.run(exercise())
+
+
+def test_discovery_outage_keeps_local_chooser_available(app_database: Engine) -> None:
+    transport = httpx2.MockTransport(lambda request: httpx2.Response(503))
+    app = create_app(
+        app_database,
+        AUTH,
+        SESSIONS,
+        clock=lambda: NOW,
+        federation=Federation(provider=CONFIG, keys=KEYS),
+        provider_transport=transport,
+    )
+
+    async def exercise() -> None:
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url=URL
+        ) as client:
+            assert (await client.get("login")).status_code == 503
+            assert "<form" in (await client.get("login?all=1")).text
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.story("US-AUTH-01")
+def test_oidc_browser(app_database: Engine) -> None:
+    private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    public = jwt.algorithms.RSAAlgorithm.to_jwk(private.public_key(), as_dict=True)
+    now = NOW
+    exchanges = []
+    query = {}
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        if request.method == "GET":
+            return httpx2.Response(200, json=METADATA)
+        body = parse_qs(request.content.decode())
+        code = body["code"][0]
+        exchanges.append(code)
+        verifier = body["code_verifier"][0]
+        assert query["code_challenge"] == [
+            urlsafe_b64encode(sha256(verifier.encode()).digest()).decode().rstrip("=")
+        ]
+        if code == "offline":
+            raise httpx2.ConnectTimeout("test")
+        if code == "rejected":
+            return httpx2.Response(400, json={"error": "invalid_grant"})
+        claims = {
+            "iss": CONFIG.issuer,
+            "sub": "42",
+            "aud": CONFIG.client_id,
+            "name": "Jane",
+            "iat": int(now.timestamp()),
+            "exp": int(now.timestamp()) + 100,
+            "nonce": query["nonce"][0] if code != "bad" else "wrong",
+        }
+        signed = jwt.encode(claims, private, algorithm="RS256", headers={"kid": "test"})
+        return httpx2.Response(
+            200,
+            json={
+                "access_token": "upstream",
+                "id_token": signed,
+                "refresh_token": "provider-secret",
+                "token_type": "Bearer",
+            },
+        )
+
+    app = create_app(
+        app_database,
+        AuthConfig(),
+        SESSIONS,
+        clock=lambda: now,
+        federation=Federation(provider=CONFIG, keys=KEYS),
+        provider_transport=httpx2.MockTransport(respond),
+    )
+
+    async def exercise() -> None:
+        nonlocal query, now
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url=URL
+        ) as client:
+
+            async def begin() -> str:
+                nonlocal query
+                response = await client.get(
+                    "login", params={"return_to": "/tasks/1?view=full"}
+                )
+                assert response.status_code == 303
+                assert response.headers["location"].startswith(
+                    METADATA["authorization_endpoint"] + "?"
+                )
+                query = parse_qs(urlsplit(response.headers["location"]).query)
+                assert "httponly" in response.headers["set-cookie"].lower()
+                return query["state"][0]
+
+            state = await begin()
+            assert (await client.get("callback?code=x&state=wrong")).status_code == 400
+            client.cookies.clear()
+            assert (
+                await client.get("callback", params={"state": state, "code": "x"})
+            ).status_code == 400
+            state = await begin()
+            now += timedelta(minutes=11)
+            assert (
+                await client.get("callback", params={"state": state, "code": "expired"})
+            ).status_code == 400
+            assert not exchanges
+            state = await begin()
+            assert (
+                await client.get("callback", params={"state": state, "code": "offline"})
+            ).status_code == 503
+            for code in ["bad", "rejected"]:
+                state = await begin()
+                assert (
+                    await client.get("callback", params={"state": state, "code": code})
+                ).status_code == 401
+            with Session(app_database) as db:
+                assert db.exec(select(User)).first() is None
+            state = await begin()
+            old = dict(client.cookies)
+            params = {"state": state, "code": "success"}
+            response = await client.get("callback", params=params)
+            assert response.status_code == 303
+            assert response.headers["location"] == "/tasks/1?view=full"
+            assert "provider-secret" not in str(response.headers)
+            assert set(client.cookies) == {"__Host-pw-access", "__Host-pw-refresh"}
+            assert (await client.get("me")).json()["display_name"] == "Jane"
+            client.cookies.clear()
+            client.cookies.update(old)
+            assert (await client.get("callback", params=params)).status_code == 400
+            assert exchanges == ["offline", "bad", "rejected", "success"]
+
+    with patch.object(
+        jwt.PyJWKClient,
+        "fetch_data",
+        return_value={"keys": [{**public, "kid": "test", "alg": "RS256"}]},
+    ):
+        asyncio.run(exercise())

@@ -27,6 +27,9 @@ rewriting the model.
 
 ## History
 
+- 2026-12-15: `prozesswerk.api.browser` consumes a login attempt atomically with
+  `DELETE ... RETURNING`.
+
 - 2026-12-15: `prozesswerk.auth.sessions` uses `pg_advisory_xact_lock` on a
   64-bit digest of provider and subject. First login cannot lock an absent row.
   A hash collision only serialises unrelated logins. The identity lookup still

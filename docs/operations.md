@@ -224,13 +224,13 @@ migration version and the grants on `system_event` before retrying.
 
 Bootstrap does not enable local login.
 
-## Local bearer API and CLI
+## Browser login, bearer API and CLI
 
 Run Uvicorn behind a TLS reverse proxy (ADR-0061). Supply the runtime database
 URL and `PROZESSWERK_SESSION__SIGNING_KEY` through the secret store. Use a
 random signing key of at least 32 bytes. Keep it separate from the encryption
-key. The current factory requires explicit local login and rate limits. These
-are example environment settings, not defaults:
+key. Enable at least one login method. Set the session lifetime for both. Local
+login requires rate limits. These are example settings, not defaults:
 
 ```sh
 export PROZESSWERK_AUTH__LOCAL_ENABLED=true
@@ -239,6 +239,17 @@ export PROZESSWERK_AUTH__LIMITS__PER_IP=30
 export PROZESSWERK_AUTH__LIMITS__WINDOW=PT5M
 export PROZESSWERK_SESSION__SESSION_TTL=P1D
 ```
+
+To enable OIDC, set `PROZESSWERK_FEDERATION__PROVIDER__ISSUER`,
+`PROZESSWERK_FEDERATION__PROVIDER__CLIENT_ID` and
+`PROZESSWERK_FEDERATION__PROVIDER__CALLBACK`. Register the exact public URL
+`https://example.org/api/v1/auth/callback` with the provider, replacing the
+host. Supply `PROZESSWERK_FEDERATION__PROVIDER__CLIENT_SECRET` through the
+secret store. Set `PROZESSWERK_FEDERATION__KEYS__ACTIVE` to the current key ID.
+Supply `PROZESSWERK_FEDERATION__KEYS__KEYS` as a secret JSON object that maps
+key IDs to base64-encoded random 32-byte keys. Retain old keys until rotation
+finishes. The server discovers endpoints on first use. Restart it after endpoint
+changes.
 
 For a trusted proxy on the same host, start the listener with:
 

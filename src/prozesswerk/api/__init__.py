@@ -7,6 +7,7 @@ from ipaddress import ip_address
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
+import httpx2
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -18,6 +19,7 @@ from starlette.types import Message
 
 from ..auth.groups import effective_groups
 from ..auth.local import LocalLogin, Refusal
+from ..auth.provider import Federation
 from ..auth.sessions import (
     RequestConflict,
     Tokens,
@@ -31,6 +33,7 @@ from ..config.cleanup import CleanupConfig
 from ..config.session import SessionConfig
 from ..db.identity import User
 from .authentication import ACCESS_COOKIE, Authentication
+from .browser import register_browser
 from .schemas import (
     CurrentUser,
     LocalCredentials,
@@ -89,24 +92,28 @@ SessionMode = Annotated[
 ]
 
 
+def _set_cookies(tokens: Tokens, response: Response) -> None:
+    response.set_cookie(
+        ACCESS_COOKIE,
+        tokens.access_token,
+        secure=True,
+        httponly=True,
+        samesite="lax",
+    )
+    response.set_cookie(
+        REFRESH_COOKIE,
+        tokens.refresh_token,
+        secure=True,
+        httponly=True,
+        samesite="lax",
+    )
+
+
 def _pair(tokens: Tokens, response: Response, mode: str) -> TokenPair | Response:
     response.headers["Cache-Control"] = "no-store"
     if mode == "cookie":
         response.status_code = 204
-        response.set_cookie(
-            ACCESS_COOKIE,
-            tokens.access_token,
-            secure=True,
-            httponly=True,
-            samesite="lax",
-        )
-        response.set_cookie(
-            REFRESH_COOKIE,
-            tokens.refresh_token,
-            secure=True,
-            httponly=True,
-            samesite="lax",
-        )
+        _set_cookies(tokens, response)
         return response
     return TokenPair(
         access_token=tokens.access_token, refresh_token=tokens.refresh_token
@@ -120,14 +127,28 @@ def create_app(
     *,
     clock: Callable[[], datetime],
     cleanup: CleanupConfig | None = None,
+    federation: Federation | None = None,
+    provider_transport: httpx2.BaseTransport | None = None,
 ) -> FastAPI:
-    """Construct the local-only application with a caller-owned engine and clock."""
-    if not auth.local_enabled or auth.limits is None:
+    """Construct the application with a caller-owned engine and clock."""
+    login = None
+    if auth.local_enabled and auth.limits is not None:
+        login = LocalLogin(auth.limits, sessions)
+    elif auth.local_enabled or federation is None:
         raise ValueError("local_login_and_limits_required")
     retention = (cleanup or CleanupConfig()).idempotency_retention
-    login = LocalLogin(auth.limits, sessions)
     app = FastAPI(title="prozesswerk", docs_url=None, redoc_url=None)
     app.router.route_class = AuthRoute
+    register_browser(
+        app,
+        engine,
+        sessions,
+        clock,
+        auth.local_enabled,
+        federation,
+        provider_transport,
+        _set_cookies,
+    )
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
@@ -149,6 +170,8 @@ def create_app(
         response: Response,
         mode: SessionMode = "bearer",
     ) -> TokenPair | Response:
+        if login is None:
+            raise HTTPException(404)
         if request.client is None:
             raise HTTPException(400)
         with Session(engine) as db, db.begin():

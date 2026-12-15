@@ -114,6 +114,10 @@ def test_t14_cli_covers_api_and_rotates(
         (method, path)
         for path, methods in transport.app.openapi()["paths"].items()
         for method in methods
+    } - {
+        # Browser authorisation redirects are not CLI operations (ADR-0012).
+        ("get", "/api/v1/auth/login"),
+        ("get", "/api/v1/auth/callback"),
     }
 
 

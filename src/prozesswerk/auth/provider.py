@@ -6,7 +6,16 @@ import httpx2
 from authlib.integrations.httpx_client import OAuth2Client  # type: ignore[import-untyped]  # Authlib ships no py.typed.
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
-from ..config.oidc import Endpoint, ProviderConfig
+from ..config.oidc import Endpoint, OIDCConfig, ProviderConfig
+from .credentials import CredentialKeys
+
+
+class Federation(BaseModel):
+    """Enable OIDC only with client settings and credential encryption keys."""
+
+    provider: ProviderConfig
+    keys: CredentialKeys
+    groups: OIDCConfig = Field(default_factory=OIDCConfig)
 
 
 class Metadata(BaseModel):

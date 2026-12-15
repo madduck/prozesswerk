@@ -21,9 +21,14 @@ command (ADR-0012), or is listed under Exemptions with a reason.
 ## Authentication (`auth`)
 
 Local accounts support `local/login`, `refresh`, `me` and `logout` with cookies
-or bearer tokens. The chooser and OIDC routes are planned. Use JSON and send
-`X-Prozesswerk-Request: 1` on every POST. Authentication bodies have a 64 KiB
-limit. Login, refresh and logout do not take an `Idempotency-Key`.
+or bearer tokens. Use JSON and send `X-Prozesswerk-Request: 1` on every POST.
+Authentication bodies have a 64 KiB limit. Login, refresh and logout do not take
+an `Idempotency-Key`.
+
+Open `GET /auth/login` to sign in with OIDC. Use `?all=1` to choose between
+enabled methods. With only local login, both show the local form. `return_to`
+accepts a path on the same origin and defaults to `/`. The callback sets engine
+cookies and redirects to that path. Start again if the login attempt expires.
 
 Browser clients send `X-Prozesswerk-Session: cookie` on login and refresh. Send
 `username` and `password` on login. Send no body on refresh. Both return 204 and

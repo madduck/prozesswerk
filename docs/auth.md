@@ -63,7 +63,11 @@ Local auth is off by default and enabled with `AuthConfig.local_enabled`.
 - `?all=1` changes what is shown and nothing else. No other query parameter may
   change authentication behaviour.
 - The OIDC redirect uses PKCE, plus `state` and `nonce`, all verified on the
-  callback.
+  callback. The `__Host-pw-login` cookie holds the verifier. Migration `0008`
+  stores a digest of the request and its browser binding, the nonce, return path
+  and expiry. Login attempts expire after ten minutes. A new login in the same
+  browser replaces the previous verifier. Starting login removes expired
+  attempts. The callback consumes the attempt before code exchange.
 
 `ProviderConfig` defines the HTTPS issuer, client ID, client secret, callback
 URL and scope. The default scope is `openid profile email offline_access`. The

@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from fastapi import FastAPI
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from ..auth.provider import Federation
 from ..config.auth import AuthConfig
 from ..config.cleanup import CleanupConfig
 from ..config.session import SessionConfig
@@ -20,7 +21,8 @@ class ServerSettings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="PROZESSWERK_", env_nested_delimiter="__", hide_input_in_errors=True
     )
-    auth: AuthConfig
+    auth: AuthConfig = AuthConfig()
+    federation: Federation | None = None
     session: SessionConfig
     cleanup: CleanupConfig | None = None
 
@@ -35,6 +37,7 @@ def create_server() -> FastAPI:
         settings.session,
         clock=lambda: datetime.now(UTC),
         cleanup=settings.cleanup,
+        federation=settings.federation,
     )
 
     @asynccontextmanager
