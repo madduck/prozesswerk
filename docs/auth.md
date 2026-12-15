@@ -17,9 +17,9 @@ Three tables, deliberately separate:
 
 - `user`: `id`, `display_name`, `email`, `is_active`. Email is an attribute,
   never a key.
-- `identity`: `user_id`, `provider`, `subject`, unique on `(provider, subject)`.
-  Provider is `oidc:<issuer>` or `local`. For OIDC, subject is the `sub` claim.
-  For local, subject is the username.
+- `identity`: `user_id`, `provider`, `subject`. Primary key
+  `(provider, subject)`. Provider is `oidc:<issuer>` or `local`. For OIDC,
+  subject is the `sub` claim. For local, subject is the username.
 - `local_credential`: `user_id` (primary key), `password_hash`. Kept apart from
   `user` so the OIDC path never touches passwords.
 
@@ -91,7 +91,9 @@ move to asymmetric signing first and record that decision below.
 
 ## Group membership
 
-Each membership row records its source.
+Migration `0002` creates the identity and membership tables. The `group` table
+has a UUID primary key and a unique name. The migration creates the empty
+`Administrators` group. Each membership row records its source.
 
 - `group_membership`: `user_id`, `group_id`, `source`. Primary key
   `(user_id, group_id, source)`. Source is `oidc` or `local`.
