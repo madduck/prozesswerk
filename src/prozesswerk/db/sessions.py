@@ -21,6 +21,17 @@ class LoginSession(SQLModel, table=True):
     )
 
 
+class RevocationReceipt(SQLModel, table=True):
+    """Retain the original count, not the reason or any token, for request replay."""
+
+    __tablename__ = "revocation_receipt"
+    actor_id: UUID = Field(primary_key=True, foreign_key="user.id")
+    key: str = Field(primary_key=True)
+    request_hash: bytes
+    revoked: int
+    expires_at: datetime = Field(sa_type=sa.DateTime(timezone=True), index=True)
+
+
 class SpentRefresh(SQLModel, table=True):
     """Link every rotated digest to the session it can revoke."""
 

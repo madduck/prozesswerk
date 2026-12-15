@@ -5,8 +5,9 @@ from datetime import datetime
 from http import HTTPStatus
 from ipaddress import ip_address
 from typing import Annotated, Any
+from uuid import UUID
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
@@ -17,12 +18,26 @@ from starlette.types import Message
 
 from ..auth.groups import effective_groups
 from ..auth.local import LocalLogin, Refusal
-from ..auth.sessions import Tokens, logout, refresh_local
+from ..auth.sessions import (
+    RequestConflict,
+    Tokens,
+    logout,
+    refresh_local,
+    revoke_user_sessions,
+)
 from ..auth.tokens import Access, verify_access
 from ..config.auth import AuthConfig
+from ..config.cleanup import CleanupConfig
 from ..config.session import SessionConfig
 from ..db.identity import User
-from .schemas import CurrentUser, LocalCredentials, RefreshRequest, TokenPair
+from .schemas import (
+    CurrentUser,
+    LocalCredentials,
+    RefreshRequest,
+    RevokeRequest,
+    RevokeResult,
+    TokenPair,
+)
 
 
 class AuthRoute(APIRoute):
@@ -80,10 +95,12 @@ def create_app(
     sessions: SessionConfig,
     *,
     clock: Callable[[], datetime],
+    cleanup: CleanupConfig | None = None,
 ) -> FastAPI:
     """Construct the local-only application with a caller-owned engine and clock."""
     if not auth.local_enabled or auth.limits is None:
         raise ValueError("local_login_and_limits_required")
+    retention = (cleanup or CleanupConfig()).idempotency_retention
     login = LocalLogin(auth.limits, sessions)
     app = FastAPI(title="prozesswerk", docs_url=None, redoc_url=None)
     app.router.route_class = AuthRoute
@@ -153,5 +170,36 @@ def create_app(
     def end_session(access: Annotated[Access, Depends(current_user)]) -> None:
         with Session(engine) as db, db.begin():
             logout(db, access, at=clock())
+
+    @app.post("/api/v1/users/{user_id}/sessions/revoke")
+    def revoke(
+        user_id: UUID,
+        body: RevokeRequest,
+        access: Annotated[Access, Depends(current_user)],
+        key: Annotated[
+            str,
+            Header(
+                alias="Idempotency-Key", min_length=1, max_length=255, pattern=r"\S"
+            ),
+        ],
+    ) -> RevokeResult:
+        try:
+            with Session(engine) as db, db.begin():
+                count = revoke_user_sessions(
+                    db,
+                    access.user_id,
+                    user_id,
+                    body.reason,
+                    at=clock(),
+                    key=key,
+                    retention=retention,
+                )
+        except PermissionError:
+            raise HTTPException(403) from None
+        except LookupError:
+            raise HTTPException(404) from None
+        except RequestConflict:
+            raise HTTPException(409) from None
+        return RevokeResult(revoked=count)
 
     return app

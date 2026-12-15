@@ -3,12 +3,14 @@
 import asyncio
 import fcntl
 import os
+from dataclasses import dataclass
 from gettext import gettext as _
 from hashlib import sha256
 from pathlib import Path
 from stat import S_IMODE
 from tempfile import TemporaryDirectory
 from typing import Literal
+from uuid import UUID
 
 import typer
 from httpx2 import AsyncClient, HTTPError
@@ -21,7 +23,26 @@ from pydantic_settings import (
     TomlConfigSettingsSource,
 )
 
-from ..api.schemas import CurrentUser, LocalCredentials, RefreshRequest, TokenPair
+from ..api.schemas import (
+    CurrentUser,
+    LocalCredentials,
+    RefreshRequest,
+    RevokeRequest,
+    RevokeResult,
+    TokenPair,
+)
+
+
+@dataclass(frozen=True)
+class Revoke:
+    """One administrative revocation command and its retry key."""
+
+    user_id: UUID
+    reason: str
+    key: str
+
+
+Action = Literal["login", "whoami", "logout"] | Revoke
 
 
 class ClientSettings(BaseSettings):
@@ -77,7 +98,7 @@ def _save(path: Path, token: str) -> None:
 async def _request(
     server: str,
     path: Path,
-    action: Literal["login", "whoami", "logout"],
+    action: Action,
     credentials: LocalCredentials | None,
 ) -> None:
     async with AsyncClient(
@@ -112,10 +133,20 @@ async def _request(
             response = await http.post("auth/logout", headers=headers)
             response.raise_for_status()
             path.unlink()
+        elif isinstance(action, Revoke):
+            headers["Idempotency-Key"] = action.key
+            request = RevokeRequest(reason=action.reason)
+            response = await http.post(
+                f"users/{action.user_id}/sessions/revoke",
+                json=request.model_dump(),
+                headers=headers,
+            )
+            response.raise_for_status()
+            typer.echo(RevokeResult.model_validate_json(response.content).revoked)
 
 
 def run(
-    action: Literal["login", "whoami", "logout"],
+    action: Action,
     server: str | None,
     *,
     username: str | None = None,

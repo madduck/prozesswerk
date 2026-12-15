@@ -147,6 +147,13 @@ every notification and its status. The owner's view is
 | `POST /users/{id}/sessions/revoke`        | Revokes all open sessions of a user. Body requires `reason` (ADR-0046). | `Administrators` | `sessions revoke`    |
 | `GET /system-events`                      | Lists the system log (ADR-0043).                                        | `Administrators` | `system-events list` |
 
+`POST /users/{id}/sessions/revoke` requires bearer authentication,
+`X-Prozesswerk-Request: 1`, an `Idempotency-Key` of 1–255 characters and a JSON
+`reason` of 1–1024 characters. Neither key nor reason can be blank. The response
+is `{"revoked": 2}` for two sessions. The same administrator can repeat the
+request with the same key to retrieve the count. Changing the reason or target
+with the same key returns 409 until expiry. The default retention is 24 hours.
+
 ## Queue (`operations`)
 
 | Method and path                      | Purpose                                                                                                                                            | Who              | CLI           |
@@ -218,7 +225,7 @@ resolved, it is `422` and no run is created (ADR-0036).
 
 ## Open questions for this draft
 
-- The retention period for idempotency keys. Proposed: 24 hours.
+- Idempotency receipts expire after the configured retention period (ADR-0045).
 
 ## Open conflicts
 

@@ -53,6 +53,22 @@ def test_login_counters_preserve_identities(connection: Connection) -> None:
     )
 
 
+def test_revocation_receipts_preserve_login_counters(connection: Connection) -> None:
+    config = Config("alembic.ini")
+    config.attributes["connection"] = connection
+    command.upgrade(config, "0005")
+    connection.exec_driver_sql(
+        "INSERT INTO login_failures VALUES ('test', 2, '2026-01-01T00:00:00Z')"
+    )
+    command.upgrade(config, "0006")
+    assert "revocation_receipt" in inspect(connection).get_table_names()
+    command.downgrade(config, "0005")
+    assert (
+        connection.exec_driver_sql("SELECT failures FROM login_failures").scalar_one()
+        == 2
+    )
+
+
 def test_head_matches_models(connection: Connection) -> None:
     config = Config("alembic.ini")
     config.attributes["connection"] = connection

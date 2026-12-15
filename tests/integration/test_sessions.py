@@ -115,13 +115,45 @@ def test_t09_admin_revocation_checks_database_and_audits(session: Session) -> No
     second = issue_local(session, CONFIG, uid, at=NOW)
     admin, unrelated, _ = _issue(session)
     with pytest.raises(PermissionError):
-        revoke_user_sessions(session, admin, uid, "lost device", at=NOW)
+        revoke_user_sessions(
+            session,
+            admin,
+            uid,
+            "lost device",
+            at=NOW,
+            key="one",
+            retention=timedelta(days=1),
+        )
     group = session.exec(select(Group)).one()
     session.add(GroupMembership(user_id=admin, group_id=group.id, source=Source.local))
     with pytest.raises(ValueError):
-        revoke_user_sessions(session, admin, uid, "  ", at=NOW)
-    assert revoke_user_sessions(session, admin, uid, "lost device", at=NOW) == 2
-    assert revoke_user_sessions(session, admin, uid, "lost device", at=NOW) == 0
+        revoke_user_sessions(
+            session, admin, uid, "  ", at=NOW, key="one", retention=timedelta(days=1)
+        )
+    assert (
+        revoke_user_sessions(
+            session,
+            admin,
+            uid,
+            "lost device",
+            at=NOW,
+            key="one",
+            retention=timedelta(days=1),
+        )
+        == 2
+    )
+    assert (
+        revoke_user_sessions(
+            session,
+            admin,
+            uid,
+            "lost device",
+            at=NOW,
+            key="two",
+            retention=timedelta(days=1),
+        )
+        == 0
+    )
     for token in (first, second):
         assert (
             refresh_local(session, CONFIG, token.refresh_token, at=NOW, enabled=True)
@@ -148,6 +180,41 @@ def test_t09_admin_revocation_checks_database_and_audits(session: Session) -> No
         assert event.occurred_at == NOW
         assert event.payload["user_id"] == str(uid)
         assert event.payload["reason"] == "lost device"
+
+
+def test_concurrent_revoke_replays_count_until_expiry(app_database: Engine) -> None:
+    with Session(app_database) as db, db.begin():
+        uid, _, _ = _issue(db)
+        actor, _, _ = _issue(db)
+        group = db.exec(select(Group)).one()
+        db.add(GroupMembership(user_id=actor, group_id=group.id, source=Source.local))
+    ready = Barrier(2, timeout=10)
+    retention = timedelta(hours=1)
+
+    def attempt(_: int) -> int:
+        with Session(app_database) as db, db.begin():
+            db.connection()
+            ready.wait()
+            return revoke_user_sessions(
+                db, actor, uid, "lost", at=NOW, key="repeat", retention=retention
+            )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert list(pool.map(attempt, range(2))) == [1, 1]
+    with Session(app_database) as db, db.begin():
+        assert db.exec(select(SystemEvent)).one().payload["reason"] == "lost"
+        assert (
+            revoke_user_sessions(
+                db,
+                actor,
+                uid,
+                "new",
+                at=NOW + retention,
+                key="repeat",
+                retention=retention,
+            )
+            == 0
+        )
 
 
 def test_concurrent_refresh_revokes_winners_token(app_database: Engine) -> None:

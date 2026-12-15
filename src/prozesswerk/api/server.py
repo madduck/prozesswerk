@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from ..config.auth import AuthConfig
+from ..config.cleanup import CleanupConfig
 from ..config.session import SessionConfig
 from ..db.engine import database_engine
 from . import create_app
@@ -21,6 +22,7 @@ class ServerSettings(BaseSettings):
     )
     auth: AuthConfig
     session: SessionConfig
+    cleanup: CleanupConfig | None = None
 
 
 def create_server() -> FastAPI:
@@ -28,7 +30,11 @@ def create_server() -> FastAPI:
     settings = ServerSettings()
     engine = database_engine()
     app = create_app(
-        engine, settings.auth, settings.session, clock=lambda: datetime.now(UTC)
+        engine,
+        settings.auth,
+        settings.session,
+        clock=lambda: datetime.now(UTC),
+        cleanup=settings.cleanup,
     )
 
     @asynccontextmanager

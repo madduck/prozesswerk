@@ -256,6 +256,14 @@ uv run prozesswerk whoami
 uv run prozesswerk logout
 ```
 
+To revoke another user’s open sessions, sign in as an administrator and run
+`uv run prozesswerk sessions revoke USER_ID --reason 'Lost device'`. Replace
+`USER_ID` with the target UUID. The command prints the number revoked. For a
+retryable operation, pass `--idempotency-key` with a unique value on the first
+call and reuse it only for retries. Without the flag, each invocation gets a new
+key. `PROZESSWERK_CLEANUP__IDEMPOTENCY_RETENTION` sets the retention period
+(default `PT24H`).
+
 The client prompts for the password and stores only the refresh token. If a
 refresh response is lost, log in again instead of retrying the previous token.
 

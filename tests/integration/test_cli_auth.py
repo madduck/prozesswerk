@@ -10,10 +10,12 @@ from sqlmodel import Session, select
 from typer.testing import CliRunner
 
 from prozesswerk.auth.bootstrap import bootstrap
+from prozesswerk.auth.sessions import issue_local
 from prozesswerk.cli import app, client
+from prozesswerk.db.identity import User
 from prozesswerk.db.sessions import LoginSession
 
-from .test_api import CREDS, NOW, _transport
+from .test_api import CREDS, NOW, SESSIONS, _transport
 
 
 @pytest.mark.story("US-OPS-01")
@@ -22,12 +24,22 @@ def test_t14_cli_covers_api_and_rotates(
 ) -> None:
     with Session(app_database) as db, db.begin():
         uid = bootstrap(db, "jane", CREDS["password"], at=NOW)
+        target = User(display_name="Joe")
+        db.add(target)
+        db.flush()
+        target_id = target.id
+        issue_local(db, SESSIONS, target_id, at=NOW)
     transport = _transport(app_database)
     factory = httpx2.AsyncClient
     calls = set()
 
     async def record(request: httpx2.Request) -> None:
-        calls.add((request.method.lower(), request.url.path))
+        calls.add(
+            (
+                request.method.lower(),
+                request.url.path.replace(str(target_id), "{user_id}"),
+            )
+        )
         assert request.url.host == "example.org"
         assert not request.url.query
 
@@ -76,10 +88,28 @@ def test_t14_cli_covers_api_and_rotates(
     assert token_file.read_text() != first
     assert S_IMODE(token_file.stat().st_mode) == 0o600
     monkeypatch.setenv("PROZESSWERK_SERVER", "https://example.org")
+    revoked = runner.invoke(
+        app,
+        ["sessions", "revoke", str(target_id), "--reason", "device lost"],
+        catch_exceptions=False,
+    )
+    assert revoked.exit_code == 0, revoked.output
+    assert revoked.stdout.strip() == "1"
     assert runner.invoke(app, ["logout"], catch_exceptions=False).exit_code == 0
     assert not token_file.exists()
     with Session(app_database) as db:
-        assert db.exec(select(LoginSession)).one().revoked_at == NOW
+        assert (
+            db.exec(select(LoginSession).where(LoginSession.user_id == uid))
+            .one()
+            .revoked_at
+            == NOW
+        )
+        assert (
+            db.exec(select(LoginSession).where(LoginSession.user_id == target_id))
+            .one()
+            .revoked_at
+            == NOW
+        )
     assert calls == {
         (method, path)
         for path, methods in transport.app.openapi()["paths"].items()

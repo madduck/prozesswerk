@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 from gettext import gettext as _
 from typing import Annotated
+from uuid import UUID, uuid4
 
 import typer
 from pydantic import ValidationError
@@ -17,6 +18,8 @@ from . import client
 app = typer.Typer(no_args_is_help=True)
 admin = typer.Typer(no_args_is_help=True)
 app.add_typer(admin, name="admin")
+sessions = typer.Typer(no_args_is_help=True)
+app.add_typer(sessions, name="sessions")
 
 
 Server = Annotated[str | None, typer.Option("--server", help=_("HTTPS server origin"))]
@@ -41,6 +44,17 @@ def whoami(server: Server = None) -> None:
 def logout(server: Server = None) -> None:
     """Revoke the current session over HTTP."""
     client.run("logout", server)
+
+
+@sessions.command("revoke", help=_("Revoke all open sessions for a user."))
+def revoke(
+    user_id: UUID,
+    reason: Annotated[str, typer.Option("--reason")],
+    server: Server = None,
+    idempotency_key: Annotated[str | None, typer.Option("--idempotency-key")] = None,
+) -> None:
+    """Print the number revoked by the original request."""
+    client.run(client.Revoke(user_id, reason, idempotency_key or str(uuid4())), server)
 
 
 @admin.command(

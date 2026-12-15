@@ -1,7 +1,7 @@
 """Manage engine sessions inside caller-owned PostgreSQL transactions."""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from hashlib import sha256
 from secrets import token_urlsafe
 from uuid import UUID
@@ -12,7 +12,7 @@ from sqlmodel import Session, col, select
 from ..config.session import SessionConfig
 from ..db.audit import SystemEvent, SystemEventType
 from ..db.identity import User
-from ..db.sessions import LoginSession, SpentRefresh
+from ..db.sessions import LoginSession, RevocationReceipt, SpentRefresh
 from .groups import effective_groups
 from .tokens import Access, issue_access
 
@@ -99,19 +99,42 @@ def logout(db: Session, access: Access, *, at: datetime) -> None:
     )
 
 
+class RequestConflict(Exception):
+    """An active key identifies a different request."""
+
+
 def revoke_user_sessions(
-    db: Session, actor_id: UUID, user_id: UUID, reason: str, *, at: datetime
+    db: Session,
+    actor_id: UUID,
+    user_id: UUID,
+    reason: str,
+    *,
+    at: datetime,
+    key: str,
+    retention: timedelta,
 ) -> int:
     """Revoke and audit every open session in the caller’s transaction.
 
     Raises:
         PermissionError: The actor is not an administrator.
         ValueError: The reason is blank.
+        LookupError: The target user does not exist.
+        RequestConflict: This key was used with different parameters.
     """
+    # Serialise receipt creation even when this key has never been used.
+    db.exec(select(User.id).where(User.id == actor_id).with_for_update()).one_or_none()
     if "Administrators" not in effective_groups(db, actor_id):
         raise PermissionError("administrator_required")
     if not reason.strip():
         raise ValueError("reason_required")
+    fingerprint = sha256(user_id.bytes + reason.encode()).digest()
+    receipt = db.get(RevocationReceipt, (actor_id, key), populate_existing=True)
+    if receipt is not None and receipt.expires_at > at:
+        if receipt.request_hash != fingerprint:
+            raise RequestConflict
+        return receipt.revoked
+    if db.get(User, user_id) is None:
+        raise LookupError("user_not_found")
     rows = db.exec(
         select(LoginSession)
         .where(
@@ -136,5 +159,14 @@ def revoke_user_sessions(
                 },
             )
         )
+    db.merge(
+        RevocationReceipt(
+            actor_id=actor_id,
+            key=key,
+            request_hash=fingerprint,
+            revoked=len(rows),
+            expires_at=at + retention,
+        )
+    )
     db.flush()
     return len(rows)

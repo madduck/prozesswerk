@@ -26,6 +26,18 @@ class TokenPair(RefreshRequest):
     access_token: str = Field(repr=False)
 
 
+class RevokeRequest(BaseModel):
+    """Administrator-supplied reason for ending a user’s sessions."""
+
+    reason: str = Field(min_length=1, max_length=1024, pattern=r"\S")
+
+
+class RevokeResult(BaseModel):
+    """Number of sessions closed by the original request."""
+
+    revoked: int
+
+
 class CurrentUser(BaseModel):
     """Current account and effective database grants."""
 

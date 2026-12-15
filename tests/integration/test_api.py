@@ -13,9 +13,11 @@ from sqlmodel import Session
 from prozesswerk.api import create_app
 from prozesswerk.api.server import create_server
 from prozesswerk.auth.bootstrap import bootstrap
+from prozesswerk.auth.sessions import issue_local
 from prozesswerk.auth.tokens import issue_access
 from prozesswerk.config.auth import AuthConfig, LoginLimits
 from prozesswerk.config.session import SessionConfig
+from prozesswerk.db.identity import User
 
 NOW = datetime(2026, 12, 15, 12, tzinfo=UTC)
 HEADERS = {"X-Prozesswerk-Request": "1"}
@@ -82,6 +84,58 @@ def test_server_factory(app_database: Engine, monkeypatch: pytest.MonkeyPatch) -
             ) as client,
         ):
             assert (await client.post("local/login", json=CREDS)).status_code == 401
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.story("US-AUTH-04")
+def test_repeated_revoke_preserves_new_sessions(app_database: Engine) -> None:
+    with Session(app_database) as db, db.begin():
+        admin = bootstrap(db, "jane", CREDS["password"], at=NOW)
+        target = User(display_name="Joe")
+        db.add(target)
+        db.flush()
+        uid = target.id
+        first = issue_local(db, SESSIONS, uid, at=NOW)
+        actor = issue_local(db, SESSIONS, admin, at=NOW)
+
+    async def exercise() -> None:
+        async with httpx2.AsyncClient(
+            transport=_transport(app_database),
+            base_url="https://example.org/api/v1/",
+            headers=HEADERS,
+        ) as client:
+            path = f"users/{uid}/sessions/revoke"
+            body = {"reason": "device lost"}
+            client.headers["Authorization"] = f"Bearer {actor.access_token}"
+            assert (await client.post(path, json=body)).status_code == 422
+            client.headers["Idempotency-Key"] = "first-request"
+            assert (await client.post(path, json={"reason": " "})).status_code == 422
+            other = {"Authorization": f"Bearer {first.access_token}"}
+            assert (
+                await client.post(path, json=body, headers=other)
+            ).status_code == 403
+            assert (await client.post(path, json=body)).json() == {"revoked": 1}
+            assert (
+                await client.post(
+                    "auth/refresh", json={"refresh_token": first.refresh_token}
+                )
+            ).status_code == 401
+            with Session(app_database) as db, db.begin():
+                fresh = issue_local(db, SESSIONS, uid, at=NOW)
+            assert (await client.post(path, json=body)).json() == {"revoked": 1}
+            assert (
+                await client.post(path, json={"reason": "another reason"})
+            ).status_code == 409
+            assert (
+                await client.post(
+                    "auth/refresh", json={"refresh_token": fresh.refresh_token}
+                )
+            ).status_code == 200
+            client.headers["Idempotency-Key"] = "different-request"
+            assert (
+                await client.post(f"users/{UUID(int=0)}/sessions/revoke", json=body)
+            ).status_code == 404
 
     asyncio.run(exercise())
 

@@ -21,6 +21,12 @@ time and the reason. The reason is required. Revocation takes effect on the next
 refresh, so access tokens already issued remain valid for at most 5 minutes
 (ADR-0006).
 
+Scope each idempotency key to the administrator and the revocation operation.
+Serialise calls from the same administrator on the actor’s user row. Check
+current group membership even on retries. Store the count and a digest of the
+target ID and reason in the same transaction as the events. A retry must not
+close sessions that started after the original request.
+
 ## Consequences
 
 The endpoint is an additional surface, covered by tests, including the rule that
@@ -30,5 +36,7 @@ The system log holds the audit trail. ADR-0008 is superseded.
 ## History
 
 - 2026-12-13: Accepted. Supersedes ADR-0008.
+- 2026-12-15: Migration `0006` adds revocation receipts. Return 409 on
+  conflicting reuse of a live key.
 - 2026-12-15: Record one `SessionRevoked` event for each open session revoked.
   Repeating the operation on closed sessions records nothing.
