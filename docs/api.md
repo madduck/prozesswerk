@@ -4,8 +4,9 @@ Status: draft, built one area at a time, in the same order as the data model.
 The rules that apply to every endpoint are in ADR-0045 and are not repeated
 here.
 
-Every route below is served under `/api/v1`. Every route either maps to a CLI
-command (ADR-0012), or is listed under Exemptions with a reason.
+Except for `/healthz` and `/readyz`, routes below use `/api/v1`. Every route
+either maps to a CLI command (ADR-0012), or is listed under Exemptions with a
+reason.
 
 ## Conventions in brief
 
@@ -193,7 +194,9 @@ with the same key returns 409 until expiry. The default retention is 24 hours.
 ## Exemptions from the CLI rule
 
 - `GET /auth/login`, `GET /auth/callback`: browser redirects, not commands.
-- `GET /healthz`: for load balancers.
+- `GET /healthz` and `GET /readyz`: unauthenticated load balancer probes at the
+  server root. Both return 200 with an empty body on success. Readiness returns
+  503 if the database cannot report the expected migration revision.
 - `admin bootstrap` and migrations: they run without the API (ADR-0009).
 
 ## Example: starting a run

@@ -172,8 +172,16 @@ Alerts:
 
 Endpoints:
 
-- `GET /healthz`: the process is alive.
-- `GET /readyz`: the database is reachable and migrations are at head.
+- `GET /healthz` returns 200 while the API can serve requests. It does not
+  depend on the database. Use it for liveness.
+- `GET /readyz` returns 200 only when the runtime login can read the single
+  expected migration revision. Otherwise it returns 503. Remove the instance
+  from traffic and check database connectivity, grants and migrations.
+
+Both endpoints are at the server root, require no credentials and return an
+empty body. Migration `0011` grants read-only access to `alembic_version`.
+Update `SCHEMA_HEAD` in `src/prozesswerk/db/engine.py` with every migration. The
+build checks it against Alembic.
 
 ## Scheduled maintenance
 

@@ -25,6 +25,13 @@ runtime access. The deployment must protect ownership, schema creation and role
 membership. These grants protect existing entries against the application, not
 against the database owner. They do not prove that new entries are truthful.
 
+Readiness uses the runtime connection and compares the stored revision with the
+head built into the application. Grant `SELECT` on `alembic_version`, not
+migration rights. A failed check returns 503 without database details. The
+separate liveness check makes no database query.
+
 ## History
+
+- 2026-12-15: Migration `0011` grants read-only access for readiness.
 
 - 2026-12-15: Accepted. Verified permissions with separate PostgreSQL 17 logins.

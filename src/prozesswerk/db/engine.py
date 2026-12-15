@@ -3,7 +3,23 @@
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import Engine, create_engine, make_url
-from sqlalchemy.exc import ArgumentError
+from sqlalchemy.exc import ArgumentError, SQLAlchemyError
+
+SCHEMA_HEAD = "0011"
+
+
+def database_ready(engine: Engine) -> bool:
+    """Require a reachable database with precisely this build’s schema revision."""
+    try:
+        with engine.connect() as connection:
+            revisions = (
+                connection.exec_driver_sql("SELECT version_num FROM alembic_version")
+                .scalars()
+                .all()
+            )
+    except SQLAlchemyError:
+        return False
+    return revisions == [SCHEMA_HEAD]
 
 
 class DatabaseSettings(BaseSettings):

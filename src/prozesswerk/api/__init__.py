@@ -33,6 +33,7 @@ from ..config.auth import AuthConfig
 from ..config.cleanup import CleanupConfig
 from ..config.session import SessionConfig
 from ..db.audit import system_events
+from ..db.engine import database_ready
 from ..db.identity import User
 from .authentication import ACCESS_COOKIE, Authentication
 from .browser import register_browser
@@ -156,6 +157,17 @@ def create_app(
         oidc,
         _set_cookies,
     )
+
+    @app.get("/healthz", response_class=Response)
+    def alive() -> Response:
+        return Response(headers={"Cache-Control": "no-store"})
+
+    @app.get("/readyz", response_class=Response, responses={503: {}})
+    def ready() -> Response:
+        return Response(
+            status_code=200 if database_ready(engine) else 503,
+            headers={"Cache-Control": "no-store"},
+        )
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:

@@ -159,6 +159,9 @@ def test_t14_cli_covers_api_and_rotates(
         # Browser authorisation redirects are not CLI operations (ADR-0012).
         ("get", "/api/v1/auth/login"),
         ("get", "/api/v1/auth/callback"),
+        # Load balancers probe the listener directly, including before login.
+        ("get", "/healthz"),
+        ("get", "/readyz"),
     }
 
 
