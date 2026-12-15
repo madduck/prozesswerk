@@ -208,8 +208,22 @@ measured in production (see notes).
 
 ## Bootstrap
 
-The first administrator is created on the server host with
-`prozesswerk admin bootstrap` (ADR-0009). Nothing else bypasses the API.
+After migration, set `PROZESSWERK_DATABASE_URL` through the secret store for a
+login with `prozesswerk_app` privileges, not the migration login. Use a distinct
+operator login if the audit log must identify the individual operator. On the
+server, replace `jane` with the intended local username and run:
+
+```sh
+uv run prozesswerk admin bootstrap jane
+```
+
+Enter the password twice at the hidden prompts. On success, the command prints
+the new user ID. It refuses to overwrite a local account or create another
+administrator. If it reports a database error, check the selected login, the
+migration version and the grants on `system_event` before retrying.
+
+Bootstrap does not enable local login. The login endpoint is separate from this
+command and still needs implementation.
 
 ## Decisions
 

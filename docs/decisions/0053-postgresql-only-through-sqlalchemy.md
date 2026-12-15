@@ -35,3 +35,6 @@ rewriting the model.
   PgQueuer’s PostgreSQL parameters (ADR-0020).
 - 2026-12-15: `prozesswerk.auth.groups` locks the user row during sync and uses
   `ON CONFLICT DO NOTHING` when creating groups concurrently.
+- 2026-12-15: `prozesswerk.auth.bootstrap` uses
+  `LOCK TABLE group_membership IN SHARE ROW EXCLUSIVE MODE` to serialise the
+  first grant and `session_user` for the actor.

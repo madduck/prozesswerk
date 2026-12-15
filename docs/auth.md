@@ -209,10 +209,15 @@ configuration.
 
 ### Bootstrap
 
-The first admin cannot log in until an admin exists, so
-`prozesswerk admin bootstrap` creates the first local admin directly in the
-database. It runs only on the server host, requires database access, refuses to
-run if an admin already exists, and is the only command that bypasses the API.
+On the server, `prozesswerk admin bootstrap USERNAME` uses the database directly
+(ADR-0009). The CLI prompts for the password twice and stores only an Argon2id
+hash. It refuses an existing local username or any existing administrator
+membership, including one from OIDC. Concurrent attempts can create at most one
+administrator.
+
+The account, local membership and `AdminBootstrapped` event commit together. The
+event records the database login as actor and the new user ID as subject. The
+command prints the ID only after commit. It does not change `local_enabled`.
 
 ### Keeping the CLI and API in sync
 

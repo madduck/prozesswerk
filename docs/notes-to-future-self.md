@@ -147,6 +147,8 @@ the outcome in the relevant ADR or spec.
 - Enum types for event types, states and outcomes.
 - Partial unique indexes on `activation` and `task`.
 - `SELECT ... FOR UPDATE` on the run row, for write serialisation.
+- `prozesswerk.auth.bootstrap` locks membership writes with
+  `SHARE ROW EXCLUSIVE` and reads `session_user` for the audit log.
 - `prozesswerk.queue.driver` uses psycopg’s raw cursor for PgQueuer SQL.
 - `prozesswerk.auth.groups` uses `SELECT ... FOR UPDATE` and
   `ON CONFLICT DO NOTHING` during provider sync.

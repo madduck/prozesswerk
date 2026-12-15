@@ -25,6 +25,9 @@ dependencies = [
     "typer>=0.29.3",
 ]
 
+[project.scripts]
+prozesswerk = "prozesswerk.cli:app"
+
 [tool.ruff]
 line-length = 88
 include = ["*.py", "*.pyi", "pyproject.toml"]

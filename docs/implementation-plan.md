@@ -35,12 +35,13 @@ for the tests. This plan proposes an order of work. The decisions in
    deployment checks in ADR-0056. Repeat the four SpiffWorkflow probes with real
    conditions. Reject unsupported expressions without falling back to Python.
    Keep the recorded decisions for replay.
-2. **Establish identity and access.** Build migrations, local administrator
-   bootstrap, sessions, provider login, group sync and device login. Cover
-   US-AUTH-01–05 and US-OPS-02 with a mock provider. Test token reuse,
-   revocation, local group preservation and WebSocket expiry. Start the API and
-   CLI coverage check here (US-OPS-01). Add each route with its command or a
-   reviewed exemption. ADR-0010 records the working test transport.
+2. **Establish identity and access.** Identity migrations, local administrator
+   bootstrap (US-OPS-02) and group reconciliation are in place. Build sessions,
+   local login, provider login and device login. Cover US-AUTH-01–05 with a mock
+   provider. Test token reuse, revocation, local group preservation and
+   WebSocket expiry. Start the API and CLI coverage check here (US-OPS-01). Add
+   each route with its command or a reviewed exemption. ADR-0010 records the
+   working test transport.
 3. **Deploy one immutable definition.** Begin with US-DES-01–03 and US-DES-08.
    Validate the archive, XML, declared actors, forms and routes before passing
    the graph to SpiffWorkflow. Test invalid bundles as well as team sign-off. A
