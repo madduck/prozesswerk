@@ -23,7 +23,7 @@
         <pw:label action="Draft done" done="Drafted"/>
         <pw:completion expr="one"/>
         <pw:form>{"type": "object", "required": ["summary"],
-          "properties": {"summary": {"type": "string"}}}</pw:form>
+          "properties": {"summary": {"type": "string", "maxLength": 4096}}}</pw:form>
       </extensionElements>
     </userTask>
     <sequenceFlow id="f1" sourceRef="draft" targetRef="signoff"/>
@@ -67,7 +67,7 @@
         <pw:label action="Submit" done="Submitted"/>
         <pw:completion expr="one"/>
         <pw:form>{"type": "object", "required": ["deliverable"],
-          "properties": {"deliverable": {"type": "string"}}}</pw:form>
+          "properties": {"deliverable": {"type": "string", "maxLength": 4096}}}</pw:form>
       </extensionElements>
     </userTask>
     <sequenceFlow id="f8" sourceRef="finalise" targetRef="end"/>

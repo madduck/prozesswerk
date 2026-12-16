@@ -84,6 +84,7 @@ mistakes before any run runs.
 **US-DES-02. Designing a form.** As a designer, I describe the data an actor
 submits in JSON Schema, so the form and its validation come from one source.
 
+- A task without a form can finish without input. Reject unexpected form fields.
 - A submission that fails the schema is rejected, naming the failing field.
 - The UI renders the form from the schema, with no process-specific code.
 
@@ -164,8 +165,8 @@ receive its id, so I can follow it.
 my task from the link, provide or check the data, and submit, so the process
 moves on.
 
-- The task page shows the form, the deadline and the run version. If a previous
-  submission exists, the form is prefilled from it (US-RUN-09).
+- The task page shows the form if present, the deadline and the run version. If
+  a previous submission exists, the form is prefilled from it (US-RUN-09).
 - Each actor submits at most once per activation. A later submission from the
   same actor in the same activation is rejected, with a message that a
   submission was already received (ADR-0037).

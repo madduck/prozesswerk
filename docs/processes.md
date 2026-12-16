@@ -148,7 +148,7 @@ and events. We allow seven node types and sequence flows:
 | ------------------ | ----------------------------------------------------------------------- |
 | `startEvent`       | One per process. Starts a run.                                          |
 | `endEvent`         | Completes the run. Several are allowed.                                 |
-| `userTask`         | Requires `pw:actor` and `pw:form`.                                      |
+| `userTask`         | Requires `pw:actor`. A form is optional.                                |
 | `serviceTask`      | Calls a named engine tool. Requires `pw:call`.                          |
 | `boundaryEvent`    | Timer only, attached to a user task. Used for deadlines and escalation. |
 | `exclusiveGateway` | Conditions are CEL. A split needs a default outgoing flow.              |
@@ -215,7 +215,7 @@ The panel, tool and retry policy belong to this example.
 | Element          | Applies to         | Required                          | Meaning                                                                                                                                                              |
 | ---------------- | ------------------ | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pw:actor`       | User task          | Yes                               | Who may act. See Actor resolution.                                                                                                                                   |
-| `pw:form`        | User task          | Yes                               | JSON Schema for each actor's submission.                                                                                                                             |
+| `pw:form`        | User task          | No                                | JSON Schema for each actor's submission.                                                                                                                             |
 | `pw:completion`  | Ordinary user task | No, default `one`                 | Number of distinct actors who must submit work.                                                                                                                      |
 | `pw:quorum`      | Voting task        | Yes                               | Number of `count` votes needed.                                                                                                                                      |
 | `pw:veto`        | User task          | No, default not allowed           | Whether any actor may block the round.                                                                                                                               |
@@ -368,6 +368,18 @@ may carry several strategies is not yet specified.
 
 A task without a boundary timer stays open. That is not a failure, and nothing
 requires an administrator to act on it.
+
+## Task forms
+
+Omit `pw:form` when the actor only needs to finish the task. In that case,
+submit no form fields. Otherwise embed one JSON Schema 2020-12 object schema.
+Set `maxLength` on string types and `maxItems` on array types. Use local
+references of the form `#/$defs/name` with simple names. The checker rejects
+cycles, external references, `$id`, `$dynamicRef` and other dialects.
+
+The server treats null, empty strings and empty lists in top-level fields as
+unanswered. Zero and false are answers. Validation errors identify fields
+without returning their values (ADR-0032).
 
 ## Tasks
 

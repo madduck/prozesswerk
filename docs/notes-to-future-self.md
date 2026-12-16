@@ -209,6 +209,10 @@ the outcome in the relevant ADR or spec.
 - **Story baseline.** Remove the US-RUN-13 skip with the engine fixture. Remove
   the temporary baseline once every active story has a test (ADR-0059).
 
+- **Form safety.** Before accepting untrusted bundles, bound schema evaluation
+  cost, including regular expressions and repeated references. Before exposing
+  submissions, set request limits (T-07) and check date and time zone formats
+  across the API and UI (ADR-0032).
 - **Return after parallel work.** Before implementing reverts, specify which
   branch an actor may return work to after a join (ADR-0038). Before
   implementing explicit termination and escalation, settle the syntax and audit
