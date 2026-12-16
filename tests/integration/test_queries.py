@@ -128,6 +128,13 @@ def test_waiting_assignments_and_forms(
     assert page.items == [view]
     assert (view.run_id, view.step_id, view.head_seq) == (run.id, "draft", 2)
     assert view.form and view.form["required"] == ["summary"]
+    assert (view.step_name, view.action_label, view.done_label) == (
+        "Draft",
+        "Draft done",
+        "Drafted",
+    )
+    signoff = queries.task_detail(session, actor, second.id)
+    assert signoff.action_label == "Sign off" and signoff.form is None
     last = queries.tasks(session, actor, 1, page.next_cursor)
     assert last.next_cursor is None
     assert last.items[0].id == second.id

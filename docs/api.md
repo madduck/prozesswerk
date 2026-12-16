@@ -102,7 +102,8 @@ following sequence after login:
    `status`, `head_seq` and `active_steps`. Poll it to track progress.
 3. `GET /tasks` lists your waiting assignments. `GET /tasks/{id}` returns
    `step_id`, `form` (null if absent) and `head_seq`. Use that revision when
-   submitting work.
+   submitting work. Both responses include `step_name`, `action_label` and
+   `done_label` from the pinned definition. Missing labels are null.
 4. `POST /tasks/{id}/submissions` takes `{"head_seq":3}` for a task without a
    form or, for example, `{"head_seq":3,"data":{"summary":"Draft ready"}}`. The
    response is the updated run. A 422 response can identify invalid fields in

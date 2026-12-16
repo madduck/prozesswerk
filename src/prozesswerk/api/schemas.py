@@ -89,6 +89,9 @@ class TaskView(BaseModel):
     run_id: UUID
     activation_id: UUID
     step_id: str
+    step_name: str | None
+    action_label: str | None
+    done_label: str | None
     status: str
     head_seq: int
     form: dict[str, object] | None

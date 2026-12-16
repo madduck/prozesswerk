@@ -12,7 +12,7 @@ from ..api import schemas
 from ..auth.groups import effective_groups
 from ..db.definitions import Definition, DefinitionAsset
 from ..db.runs import Activation, Event, Run, Task
-from .bpmn import parse_bpmn
+from .bpmn import BPMN, PW, parse_bpmn
 from .forms import task_forms
 
 
@@ -114,29 +114,42 @@ def events(
 def _task_views(
     db: Session, rows: Sequence[tuple[Task, Activation, Run]]
 ) -> list[schemas.TaskView]:
-    forms = {
-        definition_id: task_forms(parse_bpmn(content))
-        for definition_id, content in db.exec(
-            select(DefinitionAsset.definition_id, DefinitionAsset.content).where(
-                DefinitionAsset.path == "process.bpmn",
-                col(DefinitionAsset.definition_id).in_(
-                    {run.definition_id for _, _, run in rows}
-                ),
+    forms = {}
+    labels = {}
+    for definition_id, content in db.exec(
+        select(DefinitionAsset.definition_id, DefinitionAsset.content).where(
+            DefinitionAsset.path == "process.bpmn",
+            col(DefinitionAsset.definition_id).in_(
+                {run.definition_id for _, _, run in rows}
+            ),
+        )
+    ):
+        doc = parse_bpmn(content)
+        forms[definition_id] = task_forms(doc)
+        for step in doc.process.findall(f"{{{BPMN}}}userTask"):
+            label = step.find(f"{{{BPMN}}}extensionElements/{{{PW}}}label")
+            labels[definition_id, step.attrib["id"]] = (
+                step.get("name"),
+                label.attrib if label is not None else {},
+            )
+    views = []
+    for task, activation, run in rows:
+        name, text = labels[run.definition_id, activation.step_id]
+        views.append(
+            schemas.TaskView(
+                step_name=name,
+                action_label=text.get("action"),
+                done_label=text.get("done"),
+                id=task.id,
+                run_id=run.id,
+                activation_id=activation.id,
+                step_id=activation.step_id,
+                status=task.status,
+                head_seq=run.head_seq,
+                form=forms[run.definition_id].get(activation.step_id),
             )
         )
-    }
-    return [
-        schemas.TaskView(
-            id=task.id,
-            run_id=run.id,
-            activation_id=activation.id,
-            step_id=activation.step_id,
-            status=task.status,
-            head_seq=run.head_seq,
-            form=forms[run.definition_id].get(activation.step_id),
-        )
-        for task, activation, run in rows
-    ]
+    return views
 
 
 _TASKS = select(Task, Activation, Run).select_from(Task).join(Activation).join(Run)

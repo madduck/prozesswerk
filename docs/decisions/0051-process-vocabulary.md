@@ -39,6 +39,9 @@ to the codes above. Event type names are unchanged.
 
 ## History
 
+- 2026-12-16: Task list and detail responses carry the step name and both action
+  labels from the pinned definition. The engine supplies no fallback text.
+
 - 2026-12-16: Separate ordinary actions from voting choices (ADR-0062).
 
 - 2026-12-13: Accepted. Renamed engine codes as above.
