@@ -4,7 +4,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Literal
+from uuid import UUID
 
+from sqlmodel import Session, select
+
+from ..db.identity import Group, Identity
 from .bpmn import BPMN, PW, Document
 
 
@@ -14,6 +18,31 @@ class Slot:
 
     kind: Literal["person", "group"]
     ref: str
+    provider: str | None = None
+
+
+def bind_slots(session: Session, slots: Mapping[str, Slot]) -> dict[str, UUID]:
+    """Resolve each declaration to a stable ID, leaving membership to activation.
+
+    Raises:
+        ValueError: A named person or group is unknown.
+    """
+    bindings = {}
+    for name, slot in slots.items():
+        if slot.kind == "person":
+            target = session.exec(
+                select(Identity.user_id).where(
+                    Identity.provider == slot.provider, Identity.subject == slot.ref
+                )
+            ).one_or_none()
+        else:
+            target = session.exec(
+                select(Group.id).where(Group.name == slot.ref)
+            ).one_or_none()
+        if target is None:
+            raise ValueError(f"unknown_actor_slot:{name}")
+        bindings[name] = target
+    return bindings
 
 
 def actor_slots(doc: Document) -> Mapping[str, Slot]:
@@ -31,14 +60,17 @@ def actor_slots(doc: Document) -> Mapping[str, Slot]:
             "person" if "person" in node.attrib else "group"
         )
         ref = node.get(kind, "")
+        provider = node.get("provider", "local") if kind == "person" else None
+        allowed = {"name", kind, "provider"} if kind == "person" else {"name", kind}
         if (
-            set(node.attrib) != {"name", kind}
+            not set(node.attrib) <= allowed
+            or (provider is not None and not provider.strip())
             or not name.strip()
             or not ref.strip()
             or name in slots
         ):
             raise doc.error("invalid_actor_slot", node)
-        slots[name] = Slot(kind, ref)
+        slots[name] = Slot(kind, ref, provider)
     for task in doc.process.findall(f"{{{BPMN}}}userTask"):
         assignments = task.findall(f"{extension}/{actor}")
         if len(assignments) != 1:

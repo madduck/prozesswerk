@@ -247,7 +247,14 @@ set of people the process can involve.
 ```
 
 Slot names must be unique. Each slot names exactly one `person` or `group`. A
-user task has one `pw:actor`. Set `source="slot"` and `ref` to the slot name,
+bare `person` names a local username. For an OIDC subject, specify the provider,
+for example
+`<pw:actor name="writer" person="123" provider="oidc:https://example.org"/>`.
+Deployment resolves the provider and subject to a user ID, or a group name to a
+group ID. Unknown references fail deployment. Group slots cannot name a
+provider. Only activation resolves the members.
+
+A user task has one `pw:actor`. Set `source="slot"` and `ref` to the slot name,
 not the group name or username. For `source="starter"` or `source="previous"`,
 omit `ref`.
 

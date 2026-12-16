@@ -64,11 +64,11 @@ Declared webhook names and their event types (ADR-0049). Primary key
 The declared actor slots of a definition (ADR-0052). Primary key
 `(definition_id, name)`.
 
-| Column | Type                    | Notes                         |
-| ------ | ----------------------- | ----------------------------- |
-| `name` | text                    | The slot name steps refer to. |
-| `kind` | enum: `person`, `group` |                               |
-| `ref`  | text                    | Username or group name.       |
+| Column | Type                    | Notes                                               |
+| ------ | ----------------------- | --------------------------------------------------- |
+| `name` | text                    | The slot name steps refer to.                       |
+| `kind` | enum: `person`, `group` |                                                     |
+| `ref`  | uuid                    | User or group ID resolved at deployment (ADR-0052). |
 
 ### definition_start_rule
 

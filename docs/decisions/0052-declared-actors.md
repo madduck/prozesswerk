@@ -39,7 +39,15 @@ membership, not reassignment: a person who joins a declared group can take part
 in that group's steps. Admin reassignment is for moving work between people
 already in the declared set.
 
+Bind people by `(provider, subject)` at deployment. An omitted provider means
+`local`. Pin the resulting user ID, not a mutable display name or email. Pin
+group IDs without freezing who belongs to the group until activation. Reject
+unknown references rather than assigning a similarly named identity.
+
 ## History
+
+- 2026-12-16: Scope named people to their provider and bind stable IDs at
+  deployment.
 
 - 2026-12-15: Require unique slot names and one assignment per task. The XML
   checker rejects direct `person` and `group` sources on tasks.

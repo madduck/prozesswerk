@@ -52,6 +52,8 @@ def test_non_slot_sources(source: str) -> None:
         '<pw:actor person="jane"/>',
         '<pw:actor name="a" person="jane" group="Finance"/>',
         '<pw:actor name="a" group=" "/>',
+        '<pw:actor name="a" group="Editors" provider="local"/>',
+        '<pw:actor name="a" person="jane" provider=" "/>',
         '<pw:actor name="a" person="jane"/><pw:actor name="a" group="Finance"/>',
         '<pw:actor name="a" person="jane" source="slot"/>',
     ],
