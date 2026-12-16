@@ -7,6 +7,7 @@ from sqlalchemy import Connection, Engine
 from sqlalchemy.exc import ProgrammingError
 
 
+@pytest.mark.story("US-AUD-04")
 def test_t27_application_cannot_rewrite_history(app_database: Engine) -> None:
     with app_database.begin() as conn:
         assert conn.exec_driver_sql("SELECT current_user").scalar_one() == "runtime"
@@ -26,6 +27,15 @@ def test_t27_application_cannot_rewrite_history(app_database: Engine) -> None:
             "DELETE FROM system_event",
             "TRUNCATE system_event",
             "DROP TABLE system_event",
+            "UPDATE event SET payload = '{}'",
+            "DELETE FROM event",
+            "TRUNCATE event",
+            "DROP TABLE event",
+            "SELECT body FROM data_record",
+            "UPDATE data_record SET body = '{}'",
+            "DELETE FROM data_record",
+            "TRUNCATE data_record",
+            "SET ROLE prozesswerk_data",
             "DELETE FROM alembic_version",
             "SET ROLE prozesswerk_owner",
         ]:

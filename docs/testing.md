@@ -53,7 +53,9 @@ Against PostgreSQL, through the application's service layer:
 - The partial unique index: one open activation per step per run; one live task
   per actor per activation.
 - The application role cannot update or delete events, the system log or data
-  records. Redaction is the only deletion path, and it is tested as such.
+  records. Test the runtime login directly, including attempts to truncate the
+  tables, read form values or switch to the data reader role. Test redaction
+  separately when the authorised deletion path is available.
 - Enqueue inside the event transaction: a rollback removes both the event and
   its job (the PgQueuer check in `tests/integration/test_pgqueuer.py`).
 - Kill a worker after its handler receives a job. Another manager must finish

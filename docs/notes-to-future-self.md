@@ -222,8 +222,10 @@ the outcome in the relevant ADR or spec.
 
 - **Checklist limits.** Before production use, add parking for an empty
   downstream actor set. The current command rolls back instead. Finish the
-  separate authorised reader for form values and full projection replay. Include
-  deployment and command receipts in scheduled cleanup.
+  separate authorised reader for form values. Decide who may read each
+  submission and when before granting access. Checklist replay compares
+  projections without reading form values. Include deployment and command
+  receipts in scheduled cleanup.
 - **Form safety.** Before accepting untrusted bundles, bound schema evaluation
   cost, including regular expressions and repeated references. Before exposing
   submissions, set request limits (T-07) and check date and time zone formats
