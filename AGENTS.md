@@ -175,7 +175,9 @@ bound. Changing it requires updating `docs/auth.md` and this file together.
   translatable.
 - Keep HTTP and WebSocket handlers thin. Routes never parse tokens; they use the
   `current_user` dependency (REST) or its WebSocket equivalent.
-- Update affected docs, docstrings and comments in the same change.
+- Update affected docs, docstrings and comments in the same change. Replace
+  obsolete instructions and remove completed reminders. Do not keep old guides
+  or add historical sections to explain edits. Git records past versions.
 - Before committing a change to features, permissions, requirements, setup or
   examples, review `README.md` against the implementation. Follow the README
   review in `docs/testing.md`. Update affected claims and remove obsolete limits

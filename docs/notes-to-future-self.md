@@ -217,8 +217,8 @@ the outcome in the relevant ADR or spec.
   `expire_credentials` at cleanup. Add the key rotation worker and audit key
   retirement before retiring any provider key (ADR-0054).
 
-- **Story baseline.** Remove the US-RUN-13 skip with the engine fixture. Remove
-  the temporary baseline once every active story has a test (ADR-0059).
+- **Story baseline.** Remove the temporary baseline once every active story has
+  a test (ADR-0059).
 
 - **Checklist limits.** Before production use, add parking for an empty
   downstream actor set. The current command rolls back instead. Finish the

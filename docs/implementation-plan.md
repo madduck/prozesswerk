@@ -7,8 +7,8 @@ for the tests. This plan proposes an order of work. The decisions in
 
 ## Decisions for the team sign-off milestone
 
-1. **Example.** Keep both snapshots. Revisit the A1 notes in
-   `notes-to-future-self.md` when updating the definition syntax and fixture.
+1. **Example.** Keep the team sign-off trace and state snapshots in step with
+   the definition. Review any snapshot change before accepting it (ADR-0057).
 2. **Completion.** Prove that the team can finish the checklist without voting
    (ADR-0062). Test any-member assignment separately from a parallel join. A
    different group name must work without engine changes. Test votes, vetoes and

@@ -40,8 +40,9 @@ reports successful completion. The test uses public PgQueuer operations only.
 This verifies redelivery, not exactly-once execution. It does not resolve an
 external call that started before the first worker stopped (ADR-0042).
 
-For rootless Podman, use the commands in `docs/repository-setup.md`, section 6.
-With Docker running and the test images available, run
+For rootless Podman, use the
+[test instructions](../repository-setup.md#run-the-tests). With Docker running
+and the test images available, run
 `uv run pytest tests/integration/test_pgqueuer.py --no-cov`. Before commit, the
 writer must see both rows and a second connection must see neither. After
 commit, the second connection must see both. After rollback, it must see
