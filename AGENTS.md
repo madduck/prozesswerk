@@ -42,6 +42,20 @@ are in `docs/decisions/`, indexed in its README.
 - `docs/user-stories.md`: the behaviour each area must satisfy. IDs are stable.
 - `docs/notes-to-future-self.md`: deferred items, triggers and next steps.
 
+## Model work before decisions
+
+- Start with the work, who can do it, what it produces and what depends on it. A
+  shared to-do list with dependent tasks and deliverables is a complete process.
+- Distinguish assignment from completion. One person, any member of a group,
+  everyone or a required number of people can finish work without voting. A
+  sign-off is not automatically a ballot. Use voting rules only when the
+  definition asks people to vote (ADR-0062).
+- Keep names and business rules in definitions and fixtures. Finance is an
+  example group, never a built-in role, permission, default or code path.
+- Keep existing API and event identifiers stable. Do not copy their historical
+  voting terms into ordinary task labels, requirements or new concepts. Test a
+  process without votes before testing voting-specific cases.
+
 ## Engine rules
 
 These apply to all code, in addition to the rules below.

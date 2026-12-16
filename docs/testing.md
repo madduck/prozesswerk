@@ -83,6 +83,12 @@ def test_team_signoff_runs_to_completion(process):
   `pytest --inline-snapshot=review` and accepted with `--inline-snapshot=fix`.
   Either way it shows in the pull request.
 
+In the fixture, `choice="count"` records Jane’s delivery, not a vote. Test the
+same dependencies with a different group name. The first member to sign off
+finishes the shared step. Neither parallel branch can finish the other. Only
+after both finish can the last actor submit the deliverable. Test voting rules
+in separate cases (ADR-0062).
+
 Golden runs to write first, from the specs:
 
 1. **Team sign-off** (US-RUN-13): written in

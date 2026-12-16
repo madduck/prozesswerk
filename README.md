@@ -1,12 +1,15 @@
 # prozesswerk
 
-prozesswerk runs processes that need people to do things in order.
+Prozesswerk coordinates work. A team can use it as a shared to-do list where one
+task depends on another task or its deliverable. Independent tasks can run in
+parallel. A team can also run a vote, but ordinary work needs no ballot.
 
 Think of a shared to-do list with rules. First Jane writes a draft. Then someone
 from Finance signs it off. Then Joe and Alice each do their own task, at the
 same time. Then Emily submits the final version. prozesswerk makes sure each
 person gets their task when it's their turn, and it keeps a record of what
-happened.
+happened. Finance is just the group this example names. A publishing team could
+ask any editor to check a draft before a designer lays it out.
 
 **Status:** the local bearer API and CLI support administrator bootstrap,
 password login, `whoami` and logout. See `docs/operations.md` for setup. The

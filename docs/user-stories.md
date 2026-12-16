@@ -1,21 +1,25 @@
 # User stories
 
 Status: draft. Each story has acceptance criteria. A story is done when every
-criterion has a test. Stories refer to specs by name: `auth` is
-`docs/auth.md` and `processes` is `docs/processes.md`.
+criterion has a test. Stories refer to specs by name: `auth` is `docs/auth.md`
+and `processes` is `docs/processes.md`.
 
 Story IDs are stable. An ID is `US-<AREA>-<NN>`, where the area code names the
 section and the number is never reused. Do not renumber when stories are added
 or removed: add the next number in the area, and mark a dropped story
 `Withdrawn` rather than deleting it, so references stay valid.
 
+US-RUN-13 illustrates the basic process: people finish dependent tasks and
+produce a deliverable. A team can use that process without a vote. The stories
+about voting apply only where a definition asks for votes (ADR-0062).
+
 Roles:
 
 - **Designer:** writes and deploys process definitions.
 - **Actor:** a person who completes user tasks.
 - **Starter:** a person who starts a run. Often also an actor.
-- **Administrator:** a member of the `Administrators` group. Administrators
-  can act, but the engine never depends on them.
+- **Administrator:** a member of the `Administrators` group. Administrators can
+  act, but the engine never depends on them.
 - **Auditor:** reads the history of runs. Cannot act.
 - **Operator:** runs and maintains the server and CLI.
 
@@ -27,20 +31,20 @@ straight away.
 
 - Given OIDC is the only enabled method, `GET /auth/login` redirects to the
   identity provider without an intermediate page.
-- Given I am already logged in, I can open a task without a login prompt.
-  The interface that shows it is specified separately.
+- Given I am already logged in, I can open a task without a login prompt. The
+  interface that shows it is specified separately.
 
-**US-AUTH-02. Choosing a login method.** As a local account holder, I choose my login
-method, so I can sign in when the identity provider is unavailable.
+**US-AUTH-02. Choosing a login method.** As a local account holder, I choose my
+login method, so I can sign in when the identity provider is unavailable.
 
 - `GET /auth/login?all=1` shows OIDC and the local form when local auth is
   enabled.
 - With local auth disabled, the page shows OIDC only and the local endpoint
   returns 404.
 
-**US-AUTH-03. Group membership follows the identity provider.** As an actor whose
-group membership changes in the identity provider, my access changes at my next
-login or refresh.
+**US-AUTH-03. Group membership follows the identity provider.** As an actor
+whose group membership changes in the identity provider, my access changes at my
+next login or refresh.
 
 - After I am removed from a group in the identity provider, my next refresh
   removes the matching `oidc` memberships.
@@ -55,8 +59,8 @@ sessions at once, with a reason, so a compromised account stops working quickly.
 - Access tokens already issued remain valid for at most 5 minutes.
 - Only members of `Administrators` may revoke.
 
-**US-AUTH-05. CLI login.** As an operator, I log in to the CLI with the device flow.
-The CLI never stores identity provider tokens.
+**US-AUTH-05. CLI login.** As an operator, I log in to the CLI with the device
+flow. The CLI never stores identity provider tokens.
 
 - The CLI stores only the engine refresh token, in a file readable only by its
   owner.
@@ -64,9 +68,9 @@ The CLI never stores identity provider tokens.
 
 ## Designing processes
 
-**US-DES-01. Deploying a definition.** As a holder of the deployment privilege, I deploy a BPMN file and get
-either a version or a precise error, so I can fix mistakes before any run
-runs.
+**US-DES-01. Deploying a definition.** As a holder of the deployment privilege,
+I deploy a BPMN file and get either a version or a precise error, so I can fix
+mistakes before any run runs.
 
 - Deploying identical content returns the existing version.
 - Deploying changed content creates a new version.
@@ -74,8 +78,8 @@ runs.
   element and its location.
 - A `count(0)` or `percent(101)` quorum is rejected at deploy time.
 
-**US-DES-02. Designing a form.** As a designer, I describe the data an actor submits
-in JSON Schema, so the form and its validation come from one source.
+**US-DES-02. Designing a form.** As a designer, I describe the data an actor
+submits in JSON Schema, so the form and its validation come from one source.
 
 - A submission that fails the schema is rejected, naming the failing field.
 - The UI renders the form from the schema, with no process-specific code.
@@ -83,7 +87,8 @@ in JSON Schema, so the form and its validation come from one source.
 **US-DES-03. Changing a process.** As a designer, I deploy a changed process
 without affecting runs already running.
 
-- A run already in progress keeps the version it started with, and is never moved.
+- A run already in progress keeps the version it started with, and is never
+  moved.
 - New runs use the latest version.
 - Migration of runs already in progress is out of scope for now (ADR-0014).
 
@@ -97,8 +102,8 @@ step.
   `EscalationFired`.
 - A task with no escalation stays open and is not treated as a failure.
 
-**US-DES-05. Designing retries.** As a designer, I choose a named retry policy for
-a service task, so a flaky external system does not stop the process.
+**US-DES-05. Designing retries.** As a designer, I choose a named retry policy
+for a service task, so a flaky external system does not stop the process.
 
 - A step references a policy by name, and the policy is copied into the
   definition at deploy time.
@@ -106,60 +111,68 @@ a service task, so a flaky external system does not stop the process.
 - The built-in `standard` policy makes four attempts, with waits of one, five
   and thirty minutes between them.
 
-**US-DES-06. Writing notification emails.** As a designer, I write the email a step
-sends, as a template in the process bundle, so the wording travels with the process.
+**US-DES-06. Writing notification emails.** As a designer, I write the email a
+step sends, as a template in the process bundle, so the wording travels with the
+process.
 
 - A template may use only the placeholders its step declares.
-- A template with an undeclared placeholder fails at deploy, naming the template and
-  the placeholder.
-- Templates are plain text. Values are inserted as text, and a line break in a value
-  cannot add a header to the email.
-- Form values cannot appear in an email, so redacted data cannot leak through one.
+- A template with an undeclared placeholder fails at deploy, naming the template
+  and the placeholder.
+- Templates are plain text. Values are inserted as text, and a line break in a
+  value cannot add a header to the email.
+- Form values cannot appear in an email, so redacted data cannot leak through
+  one.
 
-**US-DES-07. Declaring webhooks.** As a designer, I declare the webhooks my process
-sends and the events each receives, without choosing any URL, so the process can run
-in any deployment.
+**US-DES-07. Declaring webhooks.** As a designer, I declare the webhooks my
+process sends and the events each receives, without choosing any URL, so the
+process can run in any deployment.
 
 - A declared name and its event types are versioned with the process.
 - Changing where a webhook goes does not require a new version.
 
-**US-DES-08. Declaring actors.** As a designer, I declare who a process can involve, as
-named people and groups, so the set of possible actors is visible before any run starts.
+**US-DES-08. Declaring actors.** As a designer, I declare who a process can
+involve, as named people and groups, so the set of possible actors is visible
+before any run starts.
 
-- Steps refer to declared actors by name. A step naming an undeclared actor fails at
-  deploy.
+- Steps refer to declared actors by name. A step naming an undeclared actor
+  fails at deploy.
 - A kickoff can only choose from the declared actors.
 - Reassignment during a run cannot add anyone outside the declared actors.
 
 ## Running processes
 
-**US-RUN-01. Starting a run.** As a starter, I start a run of a
-definition and receive its id, so I can follow it.
+**US-RUN-01. Starting a run.** As a starter, I start a run of a definition and
+receive its id, so I can follow it.
 
-- Only a caller permitted by the definition's start rule may start it (ADR-0035).
+- Only a caller permitted by the definition's start rule may start it
+  (ADR-0035).
 - The start request may include kickoff data. If the definition declares a start
   form, the data is validated against it (ADR-0036).
 - The first step's actor is always present. It defaults to the starter. A
   definition may expose it as a start-form field so kickoff data can set it, or
-  hardcode it. An unresolvable first actor fails the start request, and no
-  run is created (ADR-0036).
+  hardcode it. An unresolvable first actor fails the start request, and no run
+  is created (ADR-0036).
 - `RunStarted` records the starter, the pinned definition version and any
   accepted kickoff data.
-- The first step activates, and its tasks are sent to its actors by notification.
+- The first step activates, and its tasks are sent to its actors by
+  notification.
 
 **US-RUN-02. Completing a step as one of several actors.** As an actor, I open
 my task from the link, provide or check the data, and submit, so the process
 moves on.
 
-- The task page shows the form, the deadline and the run version. If a
-  previous submission exists, the form is prefilled from it (US-RUN-09).
-- Each actor submits once per round. A later submission from the same actor in
-  the same round is rejected, with a message that a submission was already
-  received (ADR-0037).
+- The task page shows the form, the deadline and the run version. If a previous
+  submission exists, the form is prefilled from it (US-RUN-09).
+- Each actor submits at most once per activation. A later submission from the
+  same actor in the same activation is rejected, with a message that a
+  submission was already received (ADR-0037).
 - A submission that fails validation is returned with the failing fields and is
   not recorded.
-- A valid submission records `ApprovalSubmitted`. At quorum the round completes
-  and the next step activates.
+- A valid submission records `ApprovalSubmitted`. That event name does not imply
+  a vote. The step advances when its completion rule is met.
+- The designer can require one assigned person, any group member, everyone or a
+  specified number of distinct actors. Finishing one step cannot satisfy a
+  different branch’s requirement.
 
 **US-RUN-03. Approving with quorum.** As a designer, I require a majority of a
 group to approve, so no single person decides alone.
@@ -170,23 +183,23 @@ group to approve, so no single person decides alone.
 
 **US-RUN-04. Data agreement.** Withdrawn. Compare mode is removed (ADR-0040).
 
-**US-RUN-05. Collecting data from several approvers.** As a designer, I collect
-each approver's input separately, so downstream steps can see who said what.
+**US-RUN-05. Collecting data from several people.** As a designer, I collect
+each actor’s input separately, so downstream steps can see who said what.
 
 - In collate mode, the step output is a map keyed by actor id, sorted by id.
-- Each approval is a separate event.
+- Each submission is a separate event. The actors need not approve anything.
 
-**US-RUN-06. Blocking and disagreeing.** As an actor, I can record that I disagree
-without stopping the step, or block it when the step allows blocking, so that a
-concern is recorded or stops the step as the designer intended.
+**US-RUN-06. Blocking and disagreeing.** As an actor, I can record that I
+disagree without stopping the step, or block it when the step allows blocking,
+so that a concern is recorded or stops the step as the designer intended.
 
 - `note` is recorded with my reason. It does not change quorum or the outcome.
 - `veto` is available only where the step allows it. It does not end the round.
-  When the round closes, any block makes the outcome `veto`, even if quorum
-  was reached (ADR-0040).
+  When the round closes, any block makes the outcome `veto`, even if quorum was
+  reached (ADR-0040).
 
-**US-RUN-07. Routing on data.** As a designer, I send a run down different
-paths depending on submitted data.
+**US-RUN-07. Routing on data.** As a designer, I send a run down different paths
+depending on submitted data.
 
 - A sequence flow with a CEL condition is followed only when the condition is
   true.
@@ -195,18 +208,17 @@ paths depending on submitted data.
 
 ## Service tasks and recovery
 
-**US-RUN-10. Confirming after quorum.** As a designer, I require a named
-actor to confirm a decision after quorum, and I want the other actors to keep
-their chance to vote until then.
+**US-RUN-10. Confirming after quorum.** As a designer, I require a named actor
+to confirm a decision after quorum, and I want the other actors to keep their
+chance to vote until then.
 
 - Reaching quorum is recorded, and outstanding actors may still vote.
-- The named actor closes the round with `pw:close`. The round then ends as
-  `ok`.
-- If the deadline passes first, the round closes: `ok` if quorum was
-  reached, otherwise `expired`.
+- The named actor closes the round with `pw:close`. The round then ends as `ok`.
+- If the deadline passes first, the round closes: `ok` if quorum was reached,
+  otherwise `expired`.
 
-**US-RUN-11. Proxy votes.** As the process owner, I record a vote on behalf
-of an actor who is unavailable, with a reason, so the process can continue.
+**US-RUN-11. Proxy votes.** As the process owner, I record a vote on behalf of
+an actor who is unavailable, with a reason, so the process can continue.
 
 - Allowed only where the step declares `pw:proxy`.
 - Only for an actor in the open round who has not yet voted.
@@ -215,39 +227,43 @@ of an actor who is unavailable, with a reason, so the process can continue.
 **US-RUN-12. Advancing below quorum.** As the process owner, I close a round
 without quorum, so the process can continue when the designer allows it.
 
-- Allowed only where `pw:advance belowQuorum="true"`. The default is not allowed.
+- Allowed only where `pw:advance belowQuorum="true"`. The default is not
+  allowed.
 - The outcome is `forced`, and the reason is recorded.
 
-**US-RUN-13. Working through a team checklist.** As a team member, I follow a process
-of ordered steps, parallel work and a sign-off, so each person knows when their part is
-due and the deliverable is only submitted when everything before it is done.
+**US-RUN-13. Working through a team checklist.** As a team member, I follow a
+process of ordered steps, parallel work and a sign-off, so each person knows
+when their part is due and the deliverable is only submitted when everything
+before it is done.
 
-- Each step is offered only to its actors, and only after the steps before it are
-  complete.
-- Parallel tasks for different people can be completed in any order, and the next step
-  waits until all of them are complete.
-- A sign-off by one member of a group completes that step for the group.
+- Each step is offered only to its actors, and only after the steps before it
+  are complete.
+- Parallel tasks for different people can be completed in any order, and the
+  next step waits until all of them are complete.
+- A sign-off by one member of a group completes that step for the group. The
+  other members’ tasks close. The group name comes from the definition.
+- Nobody has to cast a vote to complete the checklist.
 - The final submission is recorded with its form data, and the run completes.
 - The example process in `processes.md` is the golden test for this story.
 
-**US-RUN-08. Reverting or reopening.** As the actor of the step immediately before
-the current one, or as the starter, I can send the process back to that step. As
-the starter, I can send it back to any earlier step, and I can reopen a completed
-run the same way.
+**US-RUN-08. Reverting or reopening.** As the actor of the step immediately
+before the current one, or as the starter, I can send the process back to that
+step. As the starter, I can send it back to any earlier step, and I can reopen a
+completed run the same way.
 
 - A revert records `RunReverted` with the target, the actor, a reason and
   whether the run had completed.
-- The current round closes. Its open tasks become unavailable, and submissions
-  already made stay in the log.
-- A new round opens on the target, and its actors are notified.
+- The current activation closes. Its open tasks become unavailable, and
+  submissions already made stay in the log.
+- A new activation opens on the target, and its actors are notified.
 - The starter may revert the immediately preceding step in either capacity (as
   its actor, or as process owner). Only the starter may revert further back
   (ADR-0038).
 - A revert that would pass a `pw:reversible="false"` service task is refused for
   everyone, and the refusal names the task (ADR-0039).
 
-**US-RUN-09. Resubmitting after a revert.** As an actor of a reopened step, I see
-my previous submission prefilled and can change it, so I do not start from
+**US-RUN-09. Resubmitting after a revert.** As an actor of a reopened step, I
+see my previous submission prefilled and can change it, so I do not start from
 scratch.
 
 - The prefill is my latest submission from the previous activation of this step.
@@ -262,33 +278,32 @@ external service fails briefly, without anyone noticing.
 - A later success records `ServiceCompleted`, and the process continues.
 - Every attempt sends the same idempotency key.
 
-**US-SVC-02. A terminal service error.** As a designer, a bad input does not waste
-retries.
+**US-SVC-02. A terminal service error.** As a designer, a bad input does not
+waste retries.
 
 - A terminal error goes straight to exhaustion, with no retries.
 
-**US-SVC-03. Parked runs recover.** As a starter, when my run parks, I am
-told why, and it resumes by itself once the cause clears.
+**US-SVC-03. Parked runs recover.** As a starter, when my run parks, I am told
+why, and it resumes by itself once the cause clears.
 
 - `RunParked` records the reason, and the starter is notified.
 - While parked, the engine retries every `park_interval`, indefinitely.
-- When the cause clears, `RunResumed` is recorded and the starter is
-  notified.
+- When the cause clears, `RunResumed` is recorded and the starter is notified.
 
 **US-SVC-04. Reassigning work.** As an administrator, I change the actors on an
 active task, so work moves when someone leaves.
 
 - The new actor can open and submit the task.
 - The previous actor can no longer submit it.
-- `TaskReassigned` records who made the change, the actors removed and the actors
-  added.
+- `TaskReassigned` records who made the change, the actors removed and the
+  actors added.
 
 **US-SVC-05. Inspecting the queue.** As an administrator, I see which jobs are
 waiting, how old they are and what they failed with, so I can tell whether
 something needs attention.
 
-- `queue list` shows age, run, step, attempt count, next attempt and last
-  error class.
+- `queue list` shows age, run, step, attempt count, next attempt and last error
+  class.
 - `queue check` lists active runs with no pending job. It reports them and
   changes nothing.
 - Filtering by state and age works.
@@ -300,12 +315,12 @@ jobs without losing audit history.
 - Pruning deletes only finished jobs. Events are untouched.
 - A job for a parked or unfinished run is never pruned.
 
-**US-SVC-07. Resolving an unknown outcome.** As an actor named on a service step,
-I decide what happened when a call's result was lost, so the process can continue
-without the engine repeating an external effect on trust.
+**US-SVC-07. Resolving an unknown outcome.** As an actor named on a service
+step, I decide what happened when a call's result was lost, so the process can
+continue without the engine repeating an external effect on trust.
 
-- The run parks with reason `OutcomeUnknown`, and a reconciliation task
-  appears for me.
+- The run parks with reason `OutcomeUnknown`, and a reconciliation task appears
+  for me.
 - I either supply the result, which completes the step, or confirm the call
   failed, which starts a new attempt with a new key.
 - My decision is recorded with my identity.
@@ -313,14 +328,14 @@ without the engine repeating an external effect on trust.
 
 ## Notifications
 
-**US-NTF-01. Email.** As an actor, I receive an email with the link to my task when
-it is assigned to me.
+**US-NTF-01. Email.** As an actor, I receive an email with the link to my task
+when it is assigned to me.
 
 - The email contains the step name and the task id.
 - A delivered email records `NotificationSent`.
 
-**US-NTF-02. Webhooks.** As an integrator, I receive signed webhooks for the events
-a process declares, so I can react without polling.
+**US-NTF-02. Webhooks.** As an integrator, I receive signed webhooks for the
+events a process declares, so I can react without polling.
 
 - A process declares named webhooks and their event types (US-DES-07).
 - My deployment binds each name to my endpoint, with its secret and auth mode.
@@ -328,12 +343,13 @@ a process declares, so I can react without polling.
   specification. I can verify the signature and reject old timestamps.
 - A receiver that cannot verify signatures may use bearer authentication, chosen
   explicitly on the binding.
-- Events for one run arrive in sequence order, each with an id, so repeats can be
-  ignored.
-- A declared webhook with no binding records `unbound` for each event (US-NTF-05).
+- Events for one run arrive in sequence order, each with an id, so repeats can
+  be ignored.
+- A declared webhook with no binding records `unbound` for each event
+  (US-NTF-05).
 
-**US-NTF-03. Preventing internal requests.** As an operator, the engine refuses to
-send webhooks to private or loopback addresses, so a designer cannot aim a
+**US-NTF-03. Preventing internal requests.** As an operator, the engine refuses
+to send webhooks to private or loopback addresses, so a designer cannot aim a
 webhook at the internal network.
 
 - A webhook URL that resolves to a private, loopback or link-local address is
@@ -345,27 +361,27 @@ sent, without its content in the event log.
 
 - `NotificationSent` records the channel and a delivery id only.
 
-**US-NTF-05. Unbound webhooks.** As a deployer, I can see which declared webhooks
-have no binding, so a missing endpoint is not discovered only when a receiver
-complains.
+**US-NTF-05. Unbound webhooks.** As a deployer, I can see which declared
+webhooks have no binding, so a missing endpoint is not discovered only when a
+receiver complains.
 
 - `GET /webhook-bindings` lists each declared name with its binding status.
 - Each matching event for an unbound name records a notification with reason
   `unbound`.
 
-**US-NTF-06. Pruning notifications.** As an administrator, I remove old notification
-records when I no longer need them, without touching run history.
+**US-NTF-06. Pruning notifications.** As an administrator, I remove old
+notification records when I no longer need them, without touching run history.
 
-- `notifications prune` is a dry run unless confirmed, and shows how many rows it
-  would delete.
+- `notifications prune` is a dry run unless confirmed, and shows how many rows
+  it would delete.
 - Pending notifications are never pruned.
 - The run's events are untouched.
 - The prune is recorded in the system log with the count and the age.
 
 ## Audit and replay
 
-**US-AUD-01. Reading the history.** As an auditor, I see every event of a run
-in order, with who did what and when.
+**US-AUD-01. Reading the history.** As an auditor, I see every event of a run in
+order, with who did what and when.
 
 - Events are returned in sequence order.
 - Each event shows its actor, time and definition version.
@@ -386,15 +402,16 @@ values, I see that a field was submitted and its hash, but not its value.
 - A missing data record shows as redacted. The event log stays complete and
   readable.
 
-**US-AUD-04. Tamper evidence.** As an auditor, I can confirm no event was altered.
+**US-AUD-04. Tamper evidence.** As an auditor, I can confirm no event was
+altered.
 
 - The application role cannot update or delete events.
 - Hash-chain verification is deferred and out of scope for this version.
 
-**US-AUD-05. Auditing privileged actions.** As an auditor, I see every privileged
-action that does not belong to a single process, such as deployments, bootstrapping,
-membership changes, session revocations and queue pruning, so no change happens
-unrecorded.
+**US-AUD-05. Auditing privileged actions.** As an auditor, I see every
+privileged action that does not belong to a single process, such as deployments,
+bootstrapping, membership changes, session revocations and queue pruning, so no
+change happens unrecorded.
 
 - Each action appears in the system log with who did it, when, and the reason
   where one is given (ADR-0043).
@@ -403,23 +420,23 @@ unrecorded.
 
 ## Operations
 
-**US-OPS-01. CLI covers the API.** As an operator, I run maintenance commands from
-the CLI, which calls the API, so the two cannot drift apart.
+**US-OPS-01. CLI covers the API.** As an operator, I run maintenance commands
+from the CLI, which calls the API, so the two cannot drift apart.
 
 - Every API route has a CLI command or a recorded exemption.
 - A test fails when a route has neither.
 
-**US-OPS-02. Bootstrapping the first administrator.** As an operator, I create the
-first administrator directly on the server, so someone can log in.
+**US-OPS-02. Bootstrapping the first administrator.** As an operator, I create
+the first administrator directly on the server, so someone can log in.
 
 - `prozesswerk admin bootstrap` refuses to run when an administrator exists.
 - It is the only command that does not go through the API.
 
 ## Discovery and authoring
 
-**US-DIS-01. Finding runs.** As an actor, administrator or auditor, I find
-runs by definition, status, starter or current actor, so I can locate work
-and records without knowing an id.
+**US-DIS-01. Finding runs.** As an actor, administrator or auditor, I find runs
+by definition, status, starter or current actor, so I can locate work and
+records without knowing an id.
 
 - Filters cover definition, status (running, parked, completed), starter and
   current actor.
@@ -428,33 +445,34 @@ and records without knowing an id.
   administrators see all runs.
 - A run id returns that run only if the caller can see it.
 
-**US-DIS-02. Previewing a definition.** As a designer, I see a deployed definition
-as a diagram, with each step's actor, form, retry and escalation summary, so I
-can check it before any run starts.
+**US-DIS-02. Previewing a definition.** As a designer, I see a deployed
+definition as a diagram, with each step's actor, form, retry and escalation
+summary, so I can check it before any run starts.
 
 - The preview shows the supported subset only. An unsupported element is shown
   as an error, matching deploy rejection.
-- Given a run, the preview highlights the steps that are active, waiting,
-  parked or completed for that run.
+- Given a run, the preview highlights the steps that are active, waiting, parked
+  or completed for that run.
 
 **US-DIS-03. Authoring a definition in the browser.** As a designer, I draw a
-process in a modeler in the app, see validation errors as I work, and deploy
-it, so I never hand-edit XML.
+process in a modeler in the app, see validation errors as I work, and deploy it,
+so I never hand-edit XML.
 
-- The modeler accepts only the supported subset and shows an unsupported
-  element as an error on the diagram.
+- The modeler accepts only the supported subset and shows an unsupported element
+  as an error on the diagram.
 - Deploy runs the same validator as the modeler, so a definition that deploys
   from the modeler also deploys from the CLI.
 - Unrouted outcomes (ADR-0029) are shown as errors on the diagram.
 
-**US-DIS-04. My tasks.** As an actor, I see every task waiting on me in one list,
-filtered by run, definition, step, deadline or status, so I know what to do next
-and in what order.
+**US-DIS-04. My tasks.** As an actor, I see every task waiting on me in one
+list, filtered by run, definition, step, deadline or status, so I know what to
+do next and in what order.
 
-- The list shows only tasks where I am the actor and the task is waiting. Tasks I
-  have already voted on are not in it, unless I ask for them.
+- The list shows only tasks where I am the actor and the task is waiting. Tasks
+  I have already completed are not in it, unless I ask for them.
 - Each item shows the run, the step name, the deadline, and how overdue it is.
-- Filters: run, definition, step, status, and deadline before or after a given time.
+- Filters: run, definition, step, status, and deadline before or after a given
+  time.
 - Results are sorted by deadline, soonest first, with no deadline last.
 - Each item identifies a task I can open.
 

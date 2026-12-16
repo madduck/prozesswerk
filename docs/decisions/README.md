@@ -56,14 +56,14 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0034](0034-one-engine-per-organisation.md)                     | One engine per organisation                       | Accepted                                                                      |
 | [0035](0035-definition-deployment-and-start-authorisation.md)   | Definition deployment and start authorisation     | Accepted                                                                      |
 | [0036](0036-kickoff-data.md)                                    | Kickoff data at run start                         | Accepted                                                                      |
-| [0037](0037-submissions-per-round.md)                           | Submissions per round                             | Accepted                                                                      |
+| [0037](0037-submissions-per-round.md)                           | Submissions per activation                        | Accepted                                                                      |
 | [0038](0038-reverting-an-instance.md)                           | Reverting and reopening a run                     | Accepted                                                                      |
 | [0039](0039-irreversible-service-tasks.md)                      | Irreversible service tasks                        | Accepted                                                                      |
 | [0040](0040-votes-quorum-and-round-closing.md)                  | Votes, quorum and round closing                   | Accepted                                                                      |
 | [0041](0041-proxy-votes-and-owner-overrides.md)                 | Proxy votes and owner overrides                   | Accepted                                                                      |
 | [0042](0042-unknown-outcome-of-a-service-call.md)               | Unknown outcome of a service call                 | Accepted                                                                      |
 | [0043](0043-system-audit-log.md)                                | System audit log                                  | Accepted                                                                      |
-| [0044](0044-one-round-per-activation.md)                        | One round per activation                          | Accepted                                                                      |
+| [0044](0044-one-round-per-activation.md)                        | At most one voting round per activation           | Accepted                                                                      |
 | [0045](0045-api-conventions.md)                                 | API conventions                                   | Accepted                                                                      |
 | [0046](0046-session-revocation-endpoint.md)                     | Session revocation endpoint                       | Accepted                                                                      |
 | [0047](0047-engine-knows-no-ui.md)                              | The engine knows no UI                            | Accepted                                                                      |
@@ -81,3 +81,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0059](0059-story-baseline.md)                                  | Temporary story baseline                          | Accepted                                                                      |
 | [0060](0060-postgresql-roles.md)                                | Separate PostgreSQL ownership from runtime access | Accepted                                                                      |
 | [0061](0061-uvicorn.md)                                         | Serve FastAPI with Uvicorn                        | Accepted                                                                      |
+| [0062](0062-task-completion.md)                                 | Coordinate work independently of voting           | Accepted                                                                      |

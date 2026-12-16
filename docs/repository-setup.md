@@ -70,7 +70,7 @@ src/prozesswerk/
   cli/          Typer application
   config/       Settings groups: Auth, OIDC, Session, Bundle, Cleanup
   db/           SQLModel models, engine and session setup
-  processes/    Bundle loading, BPMN subset validation, actor resolution, quorum, routing
+  processes/    Bundle loading, BPMN subset validation, actor resolution, completion rules, routing
   queue/        PgQueuer wiring and job definitions
   notifications/ Email and webhook delivery, bindings
   testing/      Golden-run harness (used by tests/golden)

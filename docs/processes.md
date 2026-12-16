@@ -8,38 +8,27 @@ on, how the engine records it, and how it recovers when things fail.
 
 ## Purpose
 
-A process engine that coordinates people through steps. Think of a team's shared
-to-do list with rules attached: first Jane does this, then someone from Finance
-signs off, then Joe and Alice each complete a different task, and finally Emily
-finalises and submits the deliverable. Voting is one kind of step, used when a
-decision needs more than one person. It is not what the engine is for.
+Prozesswerk coordinates dependent work (ADR-0062). Think of a shared to-do list.
+A writer delivers a draft. An editor checks it. An illustrator and a typesetter
+can then work in parallel. Publication waits for both deliverables. Nobody has
+to vote. A process can also organise a vote when a team needs a decision.
 
 ## Vocabulary
 
 The engine has its own fixed vocabulary, and each process supplies the words
 people read (ADR-0051).
 
-- **Engine vocabulary:** behaviours `count`, `note`, `veto`; outcomes `ok`,
-  `veto`, `expired`, `forced`, and for services `ok` and `exhausted`; event type
-  names. These are codes, part of the API contract, and never shown as text.
+- **Engine vocabulary:** submission codes `count`, `note`, `veto`; outcomes
+  `ok`, `veto`, `expired`, `forced`, and for services `ok` and `exhausted`;
+  event type names. These are codes, part of the API contract, and never shown
+  as text.
 - **Process vocabulary:** action labels, choice labels, outcome labels, titles
   and email text, all declared in the bundle.
 
-```xml
-<userTask id="signoff" name="Sign-off">
-  <extensionElements>
-    <pw:label action="Sign off" done="Signed off"/>
-    <pw:choices>
-      <pw:choice code="count" label="Sign off"/>
-      <pw:choice code="note" label="Raise a concern"/>
-      <pw:choice code="veto" label="Reject"/>
-    </pw:choices>
-  </extensionElements>
-</userTask>
-```
-
-A process that says "submit" or "approve" changes only its labels, not the
-engine. Translation is a later concern and is recorded in the notes file.
+For example, `<pw:label action="Submit draft" done="Draft submitted"/>` names an
+action and its result. Submitting the draft counts as work done. It does not
+mean the writer approved the draft. The bundle supplies voting choices only when
+the step calls for a vote.
 
 ## Principles
 
@@ -59,18 +48,17 @@ engine. Translation is a later concern and is recorded in the notes file.
   Identified by an id, a version, and a content hash.
 - **Run:** one execution of a definition. Pins the definition id, version and
   hash for its whole life.
-- **Step:** a user task or service task in the definition, activated during an
+- **Step:** a user task or service task in the definition, activated during a
   run.
 - **Activation:** one occurrence of a step within a run. Retries of a service
   task belong to one activation.
 - **Actor:** a user who may act on a user task. Every user task has exactly one
   actor source, resolved at activation.
-- **Task:** one row per actor per round of an active user task. It holds that
-  actor's form, deadline and state, and is reached through its id (ADR-0047).
-  The quorum is a count over the round's approvals, not a property of any one
-  task.
-- **Round:** one attempt at a user task by its actors. A round ends when it
-  completes, is rejected, or is voided by a failed comparison.
+- **Task:** one actor’s work in an activation. Each task has its own id, state
+  and deadline (ADR-0047).
+- **Submission:** an actor’s response, including any requested deliverable.
+- **Completion rule:** what must be done before the step can finish.
+- **Round:** the part of a voting step in which actors can cast votes.
 - **Event:** an immutable record of something that happened.
 
 ## Definitions
@@ -184,41 +172,42 @@ The first example to build against. It uses only features the subset already
 has.
 
 1. **Jane** does a task (a single actor, a form).
-2. **One member of Finance** signs off (a group, quorum `one`).
+2. **Any member of Finance** signs off. Finance is the example’s group name.
 3. **Joe and Alice** each complete a different task, in parallel (two user
    tasks, each with its own person actor, joined by a parallel gateway).
 4. **Emily** finalises and submits the deliverable (a single actor, a form, then
    the end event).
 
-If Joe and Alice had to do the same task, that would be one task with two actors
-and quorum `all`, not two tasks. The distinction matters for the example's
-golden event log.
+Joe cannot finish Alice’s work. Their separate branches join only when both
+steps finish. If each had to complete the same checklist instead, one step could
+require both submissions. Neither case is a vote.
 
 ## Extensions
 
-All extensions live in the `pw:` namespace inside `extensionElements`.
+All extensions live in the `pw:` namespace inside `extensionElements`. These
+fragments show a panel voting on a proposal and a service publishing a document.
+The panel, tool and retry policy belong to this example.
 
 ```xml
-<userTask id="review" name="Review order">
+<userTask id="review" name="Vote on proposal">
   <extensionElements>
-    <pw:actor source="slot" ref="finance"/>
+    <pw:actor source="slot" ref="panel"/>
     <pw:quorum expr="majority"/>
     <pw:veto allowed="true"/>
-    <pw:close actor="group:FinanceLeads"/>
+    <pw:close actor="group:Chairs"/>
     <pw:form>{"type": "object",
       "required": ["approved"],
       "properties": {"approved": {"type": "boolean"}}}</pw:form>
   </extensionElements>
 </userTask>
 
-<serviceTask id="charge" name="Charge card">
+<serviceTask id="publish" name="Publish document">
   <extensionElements>
-    <pw:call tool="payments.charge">
-      <pw:input name="amount" expr="order.total"/>
-      <pw:input name="currency" expr="order.currency"/>
+    <pw:call tool="documents.publish">
+      <pw:input name="document" expr="draft.document"/>
     </pw:call>
-    <pw:retry policy="payments-standard"/>
-    <pw:onExhausted target="notify_finance"/>
+    <pw:retry policy="publication"/>
+    <pw:onExhausted target="notify_editor"/>
   </extensionElements>
 </serviceTask>
 ```
@@ -227,7 +216,7 @@ All extensions live in the `pw:` namespace inside `extensionElements`.
 | ---------------- | -------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pw:actor`       | User task      | Yes                               | Who may act. See Actor resolution.                                                                                                                                   |
 | `pw:form`        | User task      | Yes                               | JSON Schema for each actor's submission.                                                                                                                             |
-| `pw:quorum`      | User task      | No, default `one`                 | How many approvals complete the round.                                                                                                                               |
+| `pw:quorum`      | User task      | No, default `one`                 | Number of submissions needed. On voting steps only `count` votes qualify.                                                                                            |
 | `pw:veto`        | User task      | No, default not allowed           | Whether any actor may block the round.                                                                                                                               |
 | `pw:close`       | User task      | No                                | Actors who may close the round early.                                                                                                                                |
 | `pw:proxy`       | User task      | No, default not allowed           | Whether the process owner may complete a task for its actors. Option `ownerAsActor` (default `forbid`) controls whether the owner may also do so for their own task. |
@@ -280,19 +269,26 @@ Rules:
 - Visibility follows the people who have been actors on a run. A person in no
   declared slot never sees the run through the process.
 
-## Quorum
+## Completing work
 
-`pw:quorum` holds a CEL expression, evaluated once at activation. It sets how
-many `count` votes complete the round.
+Assignment determines who can act. Completion determines when to move on. For an
+individual task, the assigned person finishes the work. For a shared task, any
+one eligible person can finish it. A team can also require everyone or a
+specified number of different people to submit. Once the rule is met, the engine
+cancels any remaining tasks for that step, not other branches.
 
-| Expression   | Meaning                                                          |
-| ------------ | ---------------------------------------------------------------- |
-| `one`        | 1 approval.                                                      |
-| `majority`   | More than half of the actors: 1 of 1, 2 of 3, 3 of 4.            |
-| `all`        | Every actor.                                                     |
-| `count(n)`   | Exactly `n` approvals. Fails if there are fewer than `n` actors. |
-| `percent(p)` | `p` per cent of the actors, rounded up.                          |
-| `min(a, b)`  | Standard CEL minimum, for example `min(2, all)`.                 |
+The existing `pw:quorum` expression calculates the required number once per
+activation. It uses CEL. An ordinary submission counts as one completion. On a
+voting step, only `count` votes contribute to quorum.
+
+| Expression   | Meaning                                                         |
+| ------------ | --------------------------------------------------------------- |
+| `one`        | One actor.                                                      |
+| `majority`   | More than half of the actors: 1 of 1, 2 of 3, 3 of 4.           |
+| `all`        | Every actor.                                                    |
+| `count(n)`   | `n` different actors. Fails if there are fewer than `n` actors. |
+| `percent(p)` | `p` per cent of the actors, rounded up.                         |
+| `min(a, b)`  | Standard CEL minimum, for example `min(2, all)`.                |
 
 - Literal arguments are checked at deploy time. `count(0)`, `percent(0)`,
   `percent(101)` and negative counts are rejected.
@@ -300,17 +296,16 @@ many `count` votes complete the round.
   run parks with reason `InvalidQuorum`.
 - `StepActivated` records the actor list, the expression and the result.
 
-**Completion.** A step either auto-advances or requires confirmation (ADR-0040).
+## Voting steps
 
-- Auto-advance: reaching quorum completes the round and cancels outstanding
-  actors.
+A voting step either auto-advances or requires confirmation (ADR-0040).
+
+- Auto-advance: reaching quorum closes the round and cancels outstanding tasks.
 - Confirmation: reaching quorum is recorded, and outstanding actors may still
   vote. The round closes by a named actor (`pw:close`) or by its deadline.
 
-## Votes and rounds
-
-Each round opens when a user task activates. Each actor casts one vote per
-round.
+A voting round opens when the voting step activates. Each actor may cast at most
+one vote in that round.
 
 | Vote    | Effect                                                                                                                                           |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -322,10 +317,10 @@ round.
 - A second vote from the same actor in the same round is rejected.
 - A proxy vote (below) is an approval attributed to the actor, with the owner
   recorded as submitter.
-- The round closes on quorum (auto-advance), by manual close, by deadline, or by
-  a deadline, or by a manual close. A block does not close the round. Closing
-  emits `RoundClosed` with its reason and outcome. A round with any block closes
-  as `veto`.
+- The round closes on quorum (auto-advance), by manual close, at a deadline or
+  by forced advance. A block does not close the round. Closing emits
+  `RoundClosed` with its reason and outcome. A round with any block closes as
+  `veto`.
 
 **Proxy votes.** Allowed only where `pw:proxy` is set. Only the process owner
 may cast one, only for an actor in the open round who has not yet voted, and it
@@ -343,11 +338,11 @@ task names the outcome it follows. The deploy validator requires a flow for
 every outcome a task can produce, and rejects a definition that leaves one
 unrouted.
 
-| Task           | Outcomes                                                                          |
-| -------------- | --------------------------------------------------------------------------------- |
-| User task      | `ok` (quorum reached, no block), `veto` (any block at close), `expired`, `forced` |
-| Service task   | `ok`, `exhausted`                                                                 |
-| Boundary timer | `expired`                                                                         |
+| Task           | Outcomes                                                                                                |
+| -------------- | ------------------------------------------------------------------------------------------------------- |
+| User task      | `ok` (work complete), `expired`, `forced` where allowed. A voting step can also return `veto` at close. |
+| Service task   | `ok`, `exhausted`                                                                                       |
+| Boundary timer | `expired`                                                                                               |
 
 Gateways route on CEL conditions rather than outcomes.
 
@@ -369,15 +364,16 @@ requires an administrator to act on it.
 
 ## Tasks
 
-When a user task activates, the engine creates a task with a random, unguessable
-id. Notifications carry that id. Any link to a page is built by the interface
-that owns the page, never by the engine (ADR-0047).
+When a user task activates, the engine creates one task per actor, each with a
+random, unguessable id. Notifications carry that id. Any link to a page is built
+by the interface that owns the page, never by the engine (ADR-0047).
 
 - An interface reads `GET /api/v1/tasks/<task-id>`, which returns the form
   schema, data policy, run version and deadline.
-- Submission is `POST /api/v1/tasks/<task-id>/votes`. It carries the run version
-  the form was rendered against, for optimistic concurrency, and an idempotency
-  key.
+- The existing submission route is `POST /api/v1/tasks/<task-id>/votes`. The
+  route name does not make the action a vote (ADR-0062). It carries the run
+  version the form was rendered against, for optimistic concurrency, and an
+  idempotency key.
 - Assignment is re-checked at submit time, so reassignment takes effect on the
   next request.
 - The task API accepts only JSON with a custom request header, so a cross-site
@@ -555,10 +551,10 @@ A revert moves a run back to an earlier user task. Reopening a completed run
 uses the same rule. The command records `RunReverted`, with the target, the
 actor, a reason, and whether the run had completed.
 
-- The current round closes. Its open tasks become unavailable. Submissions made
-  in it stay in the log.
-- A new round opens on the target step, and its actors are notified. Forms are
-  prefilled as described in the submissions rules (ADR-0037).
+- The current activation closes. Its open tasks become unavailable. Submissions
+  made in it stay in the log.
+- A new activation opens on the target step, and its actors are notified. Forms
+  are prefilled as described in the submissions rules (ADR-0037).
 - The immediately preceding step may be reverted by its own actor, or by the
   starter, in either capacity.
 - Any earlier step may be reverted only by the starter.
@@ -581,10 +577,10 @@ and definition version. Payloads carry a schema version.
 | `RunStarted`             | A run starts. Records the starter.                                                                                                         |
 | `StepActivated`          | A step activates. Records its parent activation, the actor set, the quorum expression and result, and the escalation schedule.             |
 | `TaskCreated`            | A user task gets its id and URL.                                                                                                           |
-| `ApprovalSubmitted`      | A vote is cast: `count`, `note` or `veto`. Records `submitted_by`, `on_behalf_of`, reason and source.                                      |
+| `ApprovalSubmitted`      | An actor submits work (`count`) or casts a vote (`count`, `note` or `veto`). Records `submitted_by`, `on_behalf_of`, reason and source.    |
 | `TaskReassigned`         | An administrator changes the actors on an open task. Records who changed it, the actors removed and added.                                 |
-| `RoundClosed`            | A round closes. Records reason (quorum, manual, deadline, forced) and outcome.                                                             |
-| `StepCompleted`          | A round completes, or a service task succeeds. Records the round id, the output, and the activations it caused.                            |
+| `RoundClosed`            | A user step closes. Records reason (quorum, manual, deadline, forced) and outcome.                                                         |
+| `StepCompleted`          | A step completes. Records the activation id, the output, and the activations it caused.                                                    |
 | `EscalationFired`        | A scheduled escalation runs.                                                                                                               |
 | `ServiceAttemptStarted`  | Before each call. Records the attempt number and idempotency key.                                                                          |
 | `ServiceAttempted`       | A service attempt ends, with outcome and error class.                                                                                      |

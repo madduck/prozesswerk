@@ -93,21 +93,25 @@ Revert body: `{ "target_step": "review", "reason": "..." }`. The response is the
 new activation. A refusal past an irreversible service task is a `409` naming
 the task (ADR-0039).
 
-## Tasks and votes (`processes`)
+## Tasks and submissions (`processes`)
+
+The planned API uses `/votes` and `tasks vote` for historical reasons. For
+ordinary work, `count` records completion. For example, a writer submits a draft
+without voting on it. Only a voting step offers voting choices (ADR-0062).
 
 | Method and path                                                    | Purpose                                                                 | Who                                                             | CLI                    |
 | ------------------------------------------------------------------ | ----------------------------------------------------------------------- | --------------------------------------------------------------- | ---------------------- |
 | `GET /tasks?run=&definition=&step=&status=&due_before=&due_after=` | My tasks (US-DIS-04). Defaults to `status=waiting`, sorted by deadline. | The caller                                                      | `tasks list`           |
 | `GET /tasks/{id}`                                                  | The task: form schema, prefill, deadline, the run `head_seq`.           | The actor, or the process owner where proxy is allowed          | `tasks show`           |
-| `POST /tasks/{id}/votes`                                           | Casts a vote: `count`, `note` or `veto`, with data if asked.            | The actor; the process owner for a proxy vote where allowed     | `tasks vote`           |
+| `POST /tasks/{id}/votes`                                           | Submits work or casts a vote, with data if asked.                       | The actor; the process owner for a proxy vote where allowed     | `tasks vote`           |
 | `POST /activations/{id}/close`                                     | Closes a round: `{ "mode": "manual" }` or `{ "mode": "forced" }`.       | `pw:close` actors, or the owner for forced (ADR-0040, ADR-0041) | `activations close`    |
 | `POST /activations/{id}/reassignments`                             | Adds and removes actors on an open activation (ADR-0043).               | `Administrators`                                                | `activations reassign` |
 
-Vote body: `{ "vote": "approve", "data": {...}, "reason": "..." }`. `reason` is
-required for a proxy vote. The response is the task row, with `status` and the
-activation's `count_total` and `vetoed` flag.
+Submission body: `{ "vote": "count", "data": {...}, "reason": "..." }`. `reason`
+is required for a proxy vote. The response is the task row, with `status` and
+the activation's `count_total` and `vetoed` flag.
 
-Errors specific to votes: `already_voted` (`409`), `activation_closed` (`409`),
+Submission errors: `already_voted` (`409`), `activation_closed` (`409`),
 `not_an_actor` (`403`), `invalid_submission` (`422`, with `fields`), and
 `proxy_not_allowed` (`403`).
 

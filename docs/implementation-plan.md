@@ -7,35 +7,27 @@ for the tests. This plan proposes an order of work. The decisions in
 
 ## Decisions for the team sign-off milestone
 
-These are proposals, not changes to the accepted decisions or the golden runs.
-
-1. **Example validity.** `processes.md` requires forms and explicit outcome
-   routes. The example omits three forms and the task flow outcomes. Finance
-   offers a veto without permission or a veto route. I recommend explicit empty
-   object forms, explicit `ok` routes and a count-only Finance step. Test veto
-   in a separate example. Put `<pw:outcome code="ok"/>` inside each outgoing
-   task flow’s `extensionElements`. Keep both existing snapshots intact.
-2. **Vote vocabulary.** The projection text in `data-model.md` counts `approve`
-   and `block`. The column and ADR-0040 use `count` and `veto`. Use the latter.
-   A veto changes the outcome, not the reason for closure. Use `manual_close`
-   consistently for the reason. If every actor can cast a final non-counting
-   vote, require a deadline or an authorised closer. Otherwise the round can
-   become impossible to complete. Do not silently treat a note as approval.
+1. **Example.** Keep both snapshots. Revisit the A1 notes in
+   `notes-to-future-self.md` when updating the definition syntax and fixture.
+2. **Completion.** Prove that the team can finish the checklist without voting
+   (ADR-0062). Test any-member assignment separately from a parallel join. A
+   different group name must work without engine changes. Test votes, vetoes and
+   confirmation separately. Before implementing voting, decide how a round can
+   finish if everyone submits a non-counting choice.
 3. **Person slots.** A username identifies a local account, but an OIDC subject
-   is unique only within its issuer. Prefer resolving an explicitly scoped
-   identity to a stable engine user ID at deployment. Treat the example’s bare
-   usernames as local. Never bind a slot by email. This requires named people to
-   have signed in or been provisioned before deployment.
-4. **Form validation.** Approve `jsonschema` for server-side validation. Use
-   JSON Schema 2020-12 with local references only. Reject external references
-   and constrain string and array sizes. Do not invent a partial validator.
-5. **CEL safety.** Approve an investigation using `protobuf` and official CEL
-   descriptors to inspect `cel.expr.CheckedExpr` from `Expression.serialize()`.
-   Confirm descriptor provenance and packaging before adopting it. A native
-   iteration limit does not bound expression depth (T-16).
-6. **Bundle limits.** Confirm the proposed limits before deployment: 5 MiB for
-   both the ZIP and its expanded contents, 1 MiB per asset and 64 KiB per
-   template (ADR-0048).
+   is unique only within its issuer. Resolve an explicitly scoped identity to a
+   stable engine user ID at deployment. Treat the example’s bare usernames as
+   local. Never bind a slot by email. This requires named people to have signed
+   in or been provisioned before deployment.
+4. **Form validation.** Use `jsonschema` for server-side validation. Use JSON
+   Schema 2020-12 with local references only. Reject external references and
+   constrain string and array sizes. Do not invent a partial validator.
+5. **CEL safety.** Investigate using `protobuf` and official CEL descriptors to
+   inspect `cel.expr.CheckedExpr` from `Expression.serialize()`. Confirm
+   descriptor provenance and packaging before adopting it. A native iteration
+   limit does not bound expression depth (T-16).
+6. **Bundle limits.** Use the approved limits: 5 MiB for both the ZIP and its
+   expanded contents, 1 MiB per asset and 64 KiB per template (ADR-0048).
 
 ## Independent decisions
 

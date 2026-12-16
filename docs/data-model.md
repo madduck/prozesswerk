@@ -1,16 +1,17 @@
 # Data model
 
-Status: draft, built one area at a time. Each area is added when the walkthroughs
-that use it are complete.
+Status: draft, built one area at a time. Each area is added when the
+walkthroughs that use it are complete.
 
 Areas, in order:
 
 1. Definitions and runs (this section).
-2. Activations and rounds.
-3. Tasks and votes.
+2. Activations and completion.
+3. Tasks and submissions.
 4. Data records.
 5. Queue and notifications.
-6. Identity and sessions (already specified in `auth.md`, to be transcribed here).
+6. Identity and sessions (already specified in `auth.md`, to be transcribed
+   here).
 7. System log (ADR-0043).
 
 Conventions:
@@ -29,15 +30,15 @@ Conventions:
 
 Immutable. One row per deployed version (ADR-0014).
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | uuid, primary key | |
-| `name` | text | Human name of the process. |
-| `version` | integer | Starts at 1 per name. |
+| Column    | Type              | Notes                      |
+| --------- | ----------------- | -------------------------- |
+| `id`      | uuid, primary key |                            |
+| `name`    | text              | Human name of the process. |
+| `version` | integer           | Starts at 1 per name.      |
 
-| `bundle_hash` | text | SHA-256 over the bundle. Identical bundles return the existing row. |
-| `deployed_by` | uuid, references `user` | Member of `Designers` at deployment. |
-| `deployed_at` | timestamptz | |
+| `bundle_hash` | text | SHA-256 over the bundle. Identical bundles return the
+existing row. | | `deployed_by` | uuid, references `user` | Member of
+`Designers` at deployment. | | `deployed_at` | timestamptz | |
 
 Constraints: unique `(name, version)`.
 
@@ -45,84 +46,86 @@ Constraints: unique `(name, version)`.
 
 The files of a bundle, stored by hash (ADR-0048).
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `definition_id` | uuid, references `definition` | Primary key with `path`. |
-| `path` | text | Relative path in the bundle, for example `process.bpmn` or `templates/task_assigned.txt`. |
-| `sha256` | text | |
-| `content` | bytea | Size-capped at deploy. |
+| Column          | Type                          | Notes                                                                                     |
+| --------------- | ----------------------------- | ----------------------------------------------------------------------------------------- |
+| `definition_id` | uuid, references `definition` | Primary key with `path`.                                                                  |
+| `path`          | text                          | Relative path in the bundle, for example `process.bpmn` or `templates/task_assigned.txt`. |
+| `sha256`        | text                          |                                                                                           |
+| `content`       | bytea                         | Size-capped at deploy.                                                                    |
 
 ### definition_declared_webhook
 
 Declared webhook names and their event types (ADR-0049). Primary key
-`(definition_id, name)`. `event_types` is an array of the same enum as `event.type`.
+`(definition_id, name)`. `event_types` is an array of the same enum as
+`event.type`.
 
 ### definition_actor
 
-The declared actor slots of a definition (ADR-0052). Primary key `(definition_id, name)`.
+The declared actor slots of a definition (ADR-0052). Primary key
+`(definition_id, name)`.
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `name` | text | The slot name steps refer to. |
-| `kind` | enum: `person`, `group` | |
-| `ref` | text | Username or group name. |
+| Column | Type                    | Notes                         |
+| ------ | ----------------------- | ----------------------------- |
+| `name` | text                    | The slot name steps refer to. |
+| `kind` | enum: `person`, `group` |                               |
+| `ref`  | text                    | Username or group name.       |
 
 ### definition_start_rule
 
 Who may start a definition (ADR-0035). One row per rule. Rules are copied at
 deployment, so they never change for a given definition.
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `definition_id` | uuid, references `definition` | |
-| `kind` | enum: `group`, `person`, `any_authenticated` | |
-| `ref` | text, nullable | Group name or username. Null for `any_authenticated`. |
+| Column          | Type                                         | Notes                                                 |
+| --------------- | -------------------------------------------- | ----------------------------------------------------- |
+| `definition_id` | uuid, references `definition`                |                                                       |
+| `kind`          | enum: `group`, `person`, `any_authenticated` |                                                       |
+| `ref`           | text, nullable                               | Group name or username. Null for `any_authenticated`. |
 
 Primary key: `(definition_id, kind, ref)`.
 
 ### run
 
-A run of one definition (ADR-0014). The current state is a projection, rebuildable
-from events.
+A run of one definition (ADR-0014). The current state is a projection,
+rebuildable from events.
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | uuid, primary key | |
-| `definition_id` | uuid, references `definition` | Pinned for life. Never updated. |
-| `starter_id` | uuid, references `user` | Set at start. Never updated. |
-| `status` | enum: `running`, `parked`, `completed` | Projection. |
-| `park_reason` | enum, nullable | Set while `status` is `parked`. Values: `ServiceExhausted`, `ActorResolutionFailed`, `InvalidQuorum`, `NoRouteAvailable`, `OutcomeUnknown`. |
-| `head_seq` | integer | Sequence number of the last event. Used to order writes (see below). |
-| `started_at` | timestamptz | |
-| `kickoff_ref` | uuid, nullable, references `data_record` | Kickoff data, if the start form was used (ADR-0036). Set at start, never updated. |
-| `completed_at` | timestamptz, nullable | Cleared when a completed run is reopened (ADR-0038). The history stays in the events. |
+| Column          | Type                                     | Notes                                                                                                                                       |
+| --------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`            | uuid, primary key                        |                                                                                                                                             |
+| `definition_id` | uuid, references `definition`            | Pinned for life. Never updated.                                                                                                             |
+| `starter_id`    | uuid, references `user`                  | Set at start. Never updated.                                                                                                                |
+| `status`        | enum: `running`, `parked`, `completed`   | Projection.                                                                                                                                 |
+| `park_reason`   | enum, nullable                           | Set while `status` is `parked`. Values: `ServiceExhausted`, `ActorResolutionFailed`, `InvalidQuorum`, `NoRouteAvailable`, `OutcomeUnknown`. |
+| `head_seq`      | integer                                  | Sequence number of the last event. Used to order writes (see below).                                                                        |
+| `started_at`    | timestamptz                              |                                                                                                                                             |
+| `kickoff_ref`   | uuid, nullable, references `data_record` | Kickoff data, if the start form was used (ADR-0036). Set at start, never updated.                                                           |
+| `completed_at`  | timestamptz, nullable                    | Cleared when a completed run is reopened (ADR-0038). The history stays in the events.                                                       |
 
 Constraints: `park_reason` is null unless `status = 'parked'`.
 
 ### event
 
-Append-only (ADR-0013). The application role has no update or delete rights on this
-table (ADR-0031).
+Append-only (ADR-0013). The application role has no update or delete rights on
+this table (ADR-0031).
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `run_id` | uuid, references `run` | |
-| `seq` | integer | Primary key with `run_id`. |
-| `type` | enum | One value per event in `processes.md`. Generated from one source. |
-| `payload` | jsonb | Includes `schema_version`. References data by id, never holds form values (ADR-0024). |
-| `definition_id` | uuid, references `definition` | The definition in force when the event was written. |
-| `actor_id` | uuid, nullable, references `user` | The user who caused the event. Null for system-caused events such as timers. |
-| `session_id` | uuid, nullable | Engine session that made the request, where one exists. |
-| `recorded_at` | timestamptz | |
+| Column          | Type                              | Notes                                                                                 |
+| --------------- | --------------------------------- | ------------------------------------------------------------------------------------- |
+| `run_id`        | uuid, references `run`            |                                                                                       |
+| `seq`           | integer                           | Primary key with `run_id`.                                                            |
+| `type`          | enum                              | One value per event in `processes.md`. Generated from one source.                     |
+| `payload`       | jsonb                             | Includes `schema_version`. References data by id, never holds form values (ADR-0024). |
+| `definition_id` | uuid, references `definition`     | The definition in force when the event was written.                                   |
+| `actor_id`      | uuid, nullable, references `user` | The user who caused the event. Null for system-caused events such as timers.          |
+| `session_id`    | uuid, nullable                    | Engine session that made the request, where one exists.                               |
+| `recorded_at`   | timestamptz                       |                                                                                       |
 
-Primary key: `(run_id, seq)`. This is the concurrency guard: two writers
-cannot both record sequence number *n*.
+Primary key: `(run_id, seq)`. This is the concurrency guard: two writers cannot
+both record sequence number _n_.
 
 ## Decisions made in this section
 
-- **Writes to a run are serialised.** A transaction that appends events
-  locks the run row (`SELECT ... FOR UPDATE`), reads `head_seq`, and writes the
-  next sequence numbers. The primary key on `event` is the backstop, not the
+- **Writes to a run are serialised.** A transaction that appends events locks
+  the run row (`SELECT ... FOR UPDATE`), reads `head_seq`, and writes the next
+  sequence numbers. The primary key on `event` is the backstop, not the
   mechanism. This is the reason `head_seq` exists.
 - **`status` and `park_reason` are stored, not derived.** They are projections,
   updated in the same transaction as the event that changes them. Replay must
@@ -134,40 +137,41 @@ cannot both record sequence number *n*.
 
 - Whether `park_reason` should be an enum shared with the event payloads, so a
   reason cannot be spelled two ways.
-- Whether `definition` should hold the parsed process graph, or only the XML, with
-  parsing done on load. Leaning towards XML only, since SpiffWorkflow parses it
-  (ADR-0015).
+- Whether `definition` should hold the parsed process graph, or only the XML,
+  with parsing done on load. Leaning towards XML only, since SpiffWorkflow
+  parses it (ADR-0015).
 
-## 2. Activations and votes
+## 2. Activations and completion
 
-Per ADR-0044, a user task has one round, so the round is part of the activation.
+Each activation tracks the work required for one step. If the step calls for a
+vote, the activation also holds its single voting round (ADR-0044, ADR-0062).
 
 ### activation
 
 One occurrence of a step within a run. Both user and service tasks have
 activations.
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | uuid, primary key | |
-| `run_id` | uuid, references `run` | |
-| `step_id` | text | The BPMN element id in the pinned definition. |
-| `kind` | enum: `user_task`, `service_task` | |
-| `parent_activation_id` | uuid, nullable, references `activation` | The activation whose completion caused this one (causal link, ADR-0013). Null when the activation was opened by an event rather than by another activation. |
-| `caused_by_seq` | integer, nullable | Sequence number of the event that opened this activation when no parent activation exists: `RunStarted` for the first step, `RunReverted` for a revert. |
-| `status` | enum: `open`, `closed` | |
-| `close_reason` | enum, nullable: `quorum`, `manual_close`, `deadline`, `forced`, `veto`, `reverted`, `service_completed`, `service_exhausted` | How it closed. Set when `status` is `closed`. Matches the `RoundClosed` reason, or the service outcome. |
-| `outcome` | enum, nullable: `ok`, `veto`, `expired`, `forced`, `ok`, `exhausted` | The routing outcome. Null only when `close_reason` is `reverted`. |
-| `next_attempt_at` | timestamptz, nullable | Service tasks only. The next scheduled attempt, set by `RetryScheduled`. |
-| `actor_source` | enum: `slot`, `previous`, `starter` | |
-| `actor_slot` | text, nullable | The declared slot name, for `slot` (ADR-0052). |
-| `quorum_expr` | text, nullable | CEL expression as written. User tasks only. |
-| `quorum_result` | integer, nullable | Evaluated at activation. Between 1 and the number of actors. |
-| `deadline_at` | timestamptz, nullable | Calendar instant, UTC (ADR-0028). |
-| `count_total` | integer, default 0 | Projection of `count` votes. |
-| `vetoed` | boolean, default false | Projection. True once any actor has blocked, where the step allows it. |
-| `activated_at` | timestamptz | |
-| `closed_at` | timestamptz, nullable | |
+| Column                 | Type                                                                                                                         | Notes                                                                                                                                                       |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                   | uuid, primary key                                                                                                            |                                                                                                                                                             |
+| `run_id`               | uuid, references `run`                                                                                                       |                                                                                                                                                             |
+| `step_id`              | text                                                                                                                         | The BPMN element id in the pinned definition.                                                                                                               |
+| `kind`                 | enum: `user_task`, `service_task`                                                                                            |                                                                                                                                                             |
+| `parent_activation_id` | uuid, nullable, references `activation`                                                                                      | The activation whose completion caused this one (causal link, ADR-0013). Null when the activation was opened by an event rather than by another activation. |
+| `caused_by_seq`        | integer, nullable                                                                                                            | Sequence number of the event that opened this activation when no parent activation exists: `RunStarted` for the first step, `RunReverted` for a revert.     |
+| `status`               | enum: `open`, `closed`                                                                                                       |                                                                                                                                                             |
+| `close_reason`         | enum, nullable: `quorum`, `manual_close`, `deadline`, `forced`, `veto`, `reverted`, `service_completed`, `service_exhausted` | How it closed. Set when `status` is `closed`. Matches the `RoundClosed` reason, or the service outcome.                                                     |
+| `outcome`              | enum, nullable: `ok`, `veto`, `expired`, `forced`, `ok`, `exhausted`                                                         | The routing outcome. Null only when `close_reason` is `reverted`.                                                                                           |
+| `next_attempt_at`      | timestamptz, nullable                                                                                                        | Service tasks only. The next scheduled attempt, set by `RetryScheduled`.                                                                                    |
+| `actor_source`         | enum: `slot`, `previous`, `starter`                                                                                          |                                                                                                                                                             |
+| `actor_slot`           | text, nullable                                                                                                               | The declared slot name, for `slot` (ADR-0052).                                                                                                              |
+| `quorum_expr`          | text, nullable                                                                                                               | CEL expression as written. User tasks only.                                                                                                                 |
+| `quorum_result`        | integer, nullable                                                                                                            | Evaluated at activation. Between 1 and the number of actors.                                                                                                |
+| `deadline_at`          | timestamptz, nullable                                                                                                        | Calendar instant, UTC (ADR-0028).                                                                                                                           |
+| `count_total`          | integer, default 0                                                                                                           | Number of `count` submissions.                                                                                                                              |
+| `vetoed`               | boolean, default false                                                                                                       | Projection. True once any actor has blocked, where the step allows it.                                                                                      |
+| `activated_at`         | timestamptz                                                                                                                  |                                                                                                                                                             |
+| `closed_at`            | timestamptz, nullable                                                                                                        |                                                                                                                                                             |
 
 Constraints (partial unique index: PostgreSQL-specific, isolated per ADR-0053):
 
@@ -177,77 +181,80 @@ Constraints (partial unique index: PostgreSQL-specific, isolated per ADR-0053):
   outcomes for `service_task`.
 - **At most one open activation per step per run.** A partial unique index on
   `(run_id, step_id)` where `status = 'open'`. Parallel branches have different
-  step ids, so they are not affected. Reverts close before they reopen, so they are
-  not affected either.
+  step ids, so they are not affected. Reverts close before they reopen, so they
+  are not affected either.
 
 ### service_attempt
 
 One row per call attempt (ADR-0021, ADR-0042).
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `activation_id` | uuid, references `activation` | |
-| `attempt_no` | integer | Primary key with `activation_id`. |
-| `idempotency_key` | text | Stable across attempts of one activation. |
-| `started_seq` | integer | Sequence number of `ServiceAttemptStarted`. |
-| `ended_seq` | integer, nullable | Null while in progress, or lost (`OutcomeUnknown`). |
-| `result` | text, nullable | `ok`, `retryable_error`, `terminal_error`. |
-| `error_class` | text, nullable | Set for errors. |
-| `result_ref` | uuid, nullable, references `data_record` | Set for success. The result lives in the data table (ADR-0024). |
-| `resolution` | enum, nullable: `supplied_result`, `confirmed_failed` | Set by `UnknownOutcomeResolved` for an attempt whose outcome was lost (ADR-0042). |
-| `resolved_by_id` | uuid, nullable, references `user` | The reconciling actor. |
-| `resolved_seq` | integer, nullable | Sequence number of `UnknownOutcomeResolved`. |
+| Column            | Type                                                  | Notes                                                                             |
+| ----------------- | ----------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `activation_id`   | uuid, references `activation`                         |                                                                                   |
+| `attempt_no`      | integer                                               | Primary key with `activation_id`.                                                 |
+| `idempotency_key` | text                                                  | Stable across attempts of one activation.                                         |
+| `started_seq`     | integer                                               | Sequence number of `ServiceAttemptStarted`.                                       |
+| `ended_seq`       | integer, nullable                                     | Null while in progress, or lost (`OutcomeUnknown`).                               |
+| `result`          | text, nullable                                        | `ok`, `retryable_error`, `terminal_error`.                                        |
+| `error_class`     | text, nullable                                        | Set for errors.                                                                   |
+| `result_ref`      | uuid, nullable, references `data_record`              | Set for success. The result lives in the data table (ADR-0024).                   |
+| `resolution`      | enum, nullable: `supplied_result`, `confirmed_failed` | Set by `UnknownOutcomeResolved` for an attempt whose outcome was lost (ADR-0042). |
+| `resolved_by_id`  | uuid, nullable, references `user`                     | The reconciling actor.                                                            |
+| `resolved_seq`    | integer, nullable                                     | Sequence number of `UnknownOutcomeResolved`.                                      |
 
 ### How the causal links are used
 
 - **Downstream of a target.** Walk `parent_activation_id` from the target's
-  successors, and close each open activation found with `close_reason = 'reverted'`.
-  This is the walk agreed in the causal-link decision.
-- **Start.** The first step's activation has no parent. Its `caused_by_seq` is the
-  `RunStarted` sequence number.
+  successors, and close each open activation found with
+  `close_reason = 'reverted'`. This is the walk agreed in the causal-link
+  decision.
+- **Start.** The first step's activation has no parent. Its `caused_by_seq` is
+  the `RunStarted` sequence number.
 
 ## Decisions made in this section
 
 - **Rounds are folded into activations (ADR-0044).** One table fewer, and votes
   attach to the activation.
 - **`close_reason` is kept separate from `outcome`.** A revert is not a routing
-  outcome, so the closed routing vocabulary (ADR-0029) does not gain a value for it.
-  The close reasons also record how a user task closed, so `RoundClosed` has a
-  column to live in.
+  outcome, so the closed routing vocabulary (ADR-0029) does not gain a value for
+  it. The close reasons also record how a user task closed, so `RoundClosed` has
+  a column to live in.
 - **Reverts open new activations,** and `caused_by_seq` links each one to the
   revert event.
 - **Projections are marked.** `count_total` and `vetoed` can be rebuilt from
-  votes.
+  submissions.
 
 ## Open questions for this section
 
 - The actor set for an activation is in the task area (next). It is recorded in
   `StepActivated`, but the rows live in `task`.
-- Whether `caused_by_seq` should instead be a foreign key to `event`. A composite
-  key `(run_id, seq)` would allow it. Leaning towards the composite key.
+- Whether `caused_by_seq` should instead be a foreign key to `event`. A
+  composite key `(run_id, seq)` would allow it. Leaning towards the composite
+  key.
 
-## 3. Tasks and votes
+## 3. Tasks and submissions
 
 One `task` row per actor per activation (ADR-0017, ADR-0044). The task holds the
-actor's vote. A vote is final for that activation. The event log keeps the full
-history, and this row is the projection used for worklists and task views.
+actor’s submission. Each actor submits at most once per activation. The event
+log keeps the full history, and this row is the projection used for worklists
+and task views.
 
 ### task
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | uuid, primary key | The public id, used in the API (ADR-0047). Random, not guessable. |
-| `activation_id` | uuid, references `activation` | |
-| `actor_id` | uuid, references `user` | The one actor this row is for. |
-| `status` | enum: `waiting`, `voted`, `cancelled`, `reassigned` | |
-| `vote` | enum, nullable: `count`, `note`, `veto` | Set when `status = 'voted'`. |
-| `source` | enum, nullable: `self`, `proxy` | Set when voted. |
-| `submitted_by_id` | uuid, nullable, references `user` | Set when voted. Equals `actor_id` for a self vote; the process owner for a proxy vote. |
-| `reason` | text, nullable | Required for a proxy vote (ADR-0041). |
-| `data_ref` | uuid, nullable, references `data_record` | The data submitted with the vote, if the step asked for any. |
-| `voted_seq` | integer, nullable | Sequence number of the `ApprovalSubmitted` event. |
-| `created_seq` | integer | Sequence number of the `StepActivated` or `TaskReassigned` event that created the row. |
-| `closed_seq` | integer, nullable | Sequence number of the event that closed the row: `StepCompleted`, `TaskReassigned`, or the close that cancelled it. |
+| Column            | Type                                                | Notes                                                                                                                |
+| ----------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `id`              | uuid, primary key                                   | The public id, used in the API (ADR-0047). Random, not guessable.                                                    |
+| `activation_id`   | uuid, references `activation`                       |                                                                                                                      |
+| `actor_id`        | uuid, references `user`                             | The one actor this row is for.                                                                                       |
+| `status`          | enum: `waiting`, `voted`, `cancelled`, `reassigned` |                                                                                                                      |
+| `vote`            | enum, nullable: `count`, `note`, `veto`             | Set when `status = 'voted'`.                                                                                         |
+| `source`          | enum, nullable: `self`, `proxy`                     | Set on submission.                                                                                                   |
+| `submitted_by_id` | uuid, nullable, references `user`                   | Set on submission. Equals `actor_id` for the actor’s own submission; the process owner for a proxy vote.             |
+| `reason`          | text, nullable                                      | Required for a proxy vote (ADR-0041).                                                                                |
+| `data_ref`        | uuid, nullable, references `data_record`            | The data submitted with the task, if the step asked for any.                                                         |
+| `voted_seq`       | integer, nullable                                   | Sequence number of the `ApprovalSubmitted` event.                                                                    |
+| `created_seq`     | integer                                             | Sequence number of the `StepActivated` or `TaskReassigned` event that created the row.                               |
+| `closed_seq`      | integer, nullable                                   | Sequence number of the event that closed the row: `StepCompleted`, `TaskReassigned`, or the close that cancelled it. |
 
 Constraints:
 
@@ -255,41 +262,44 @@ Constraints:
 - `source = 'proxy'` if and only if `submitted_by_id` differs from `actor_id`.
 - `reason` is set when `source = 'proxy'`.
 - **One live row per actor per activation.** A partial unique index on
-  `(activation_id, actor_id)` where `status in ('waiting', 'voted')`. A row closed
-  as `reassigned` or `cancelled` does not block a later row for the same actor.
+  `(activation_id, actor_id)` where `status in ('waiting', 'voted')`. A row
+  closed as `reassigned` or `cancelled` does not block a later row for the same
+  actor.
 - **Worklist.** An index on `(actor_id, status)` serves "my open tasks".
 
 ### Rules that use these rows
 
-- **Quorum.** `count_total` on the activation counts rows with
-  `vote = 'approve'`. `vetoed` is true if any row has `vote = 'block'` where the
+- **Completion.** `count_total` on the activation counts rows with
+  `vote = 'count'`. `vetoed` is true if any row has `vote = 'veto'` where the
   step allows it (ADR-0040).
 - **Settling.** When an activation settles, its rows still `waiting` become
   `cancelled`, with `closed_seq` set to the settling event. This is a projection
   rule, not a separate event. Replay applies it at the same point, so no
   `TasksCancelled` event is needed.
-- **Reassignment (ADR-0043 and `TaskReassigned`).** The removed actor's row becomes
-  `reassigned`, and each added actor gets a new `waiting` row. Both rows reference
-  the same `TaskReassigned` sequence number.
-- **Access.** A request for the task checks that the caller is `actor_id` and that
-  `status = 'waiting'`. Both are checked again at submit time (ADR-0019).
+- **Reassignment (ADR-0043 and `TaskReassigned`).** The removed actor's row
+  becomes `reassigned`, and each added actor gets a new `waiting` row. Both rows
+  reference the same `TaskReassigned` sequence number.
+- **Access.** A request for the task checks that the caller is `actor_id` and
+  that `status = 'waiting'`. Both are checked again at submit time (ADR-0019).
 
 ## Decisions made in this section
 
-- **The vote lives on the task row.** Votes do not need a table of their own,
-  because each actor has exactly one vote per activation.
+- **The submission lives on the task row.** The names `vote`, `voted` and
+  `voted_seq` also cover ordinary submissions. A `count` can record delivery of
+  work without implying a vote.
 - **Reassignment never reuses a row.** Each change creates history. The partial
   unique index is what allows an actor to be removed and later re-added.
-- **Cancellation is derived, not recorded as an event.** It follows from settling,
-  and replay reproduces it.
+- **Cancellation is derived, not recorded as an event.** It follows from
+  settling, and replay reproduces it.
 - **The public id is the task id.** One identifier serves the URL and the row,
   so there is no second mapping to get wrong.
 
 ## Open questions for this section
 
-- Resolved: a self vote repeats `actor_id` in `submitted_by_id`. The constraint
-  keeps it honest, and queries stay simple.
-- Resolved: a task inherits the activation's deadline. It has no column of its own.
+- Resolved: an actor’s own submission repeats `actor_id` in `submitted_by_id`.
+  The constraint keeps it honest, and queries stay simple.
+- Resolved: a task inherits the activation's deadline. It has no column of its
+  own.
 
 ## 4. Data records
 
@@ -301,28 +311,29 @@ redacted, and the event itself is unchanged.
 
 Immutable once written. The application role has no update rights on this table.
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | uuid, primary key | |
-| `run_id` | uuid, references `run` | Scopes the record to its process, so redaction and later retention can work per run. |
-| `kind` | enum: `kickoff`, `form_submission`, `service_result` | |
-| `body` | jsonb | The values. Never returned by audit or event endpoints. |
-| `schema_version` | integer | |
-| `created_seq` | integer | Sequence number of the event that produced the record. |
-| `created_at` | timestamptz | |
+| Column           | Type                                                 | Notes                                                                                |
+| ---------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `id`             | uuid, primary key                                    |                                                                                      |
+| `run_id`         | uuid, references `run`                               | Scopes the record to its process, so redaction and later retention can work per run. |
+| `kind`           | enum: `kickoff`, `form_submission`, `service_result` |                                                                                      |
+| `body`           | jsonb                                                | The values. Never returned by audit or event endpoints.                              |
+| `schema_version` | integer                                              |                                                                                      |
+| `created_seq`    | integer                                              | Sequence number of the event that produced the record.                               |
+| `created_at`     | timestamptz                                          |                                                                                      |
 
-Each record is written with the event that causes it, in one transaction. A record
-is never written without its event, and an event that references a record can
-rely on the record existing unless it has been redacted.
+Each record is written with the event that causes it, in one transaction. A
+record is never written without its event, and an event that references a record
+can rely on the record existing unless it has been redacted.
 
 ### How records are used
 
-- **Submissions.** One record per valid submission. `task.data_ref` points to it.
-  The collated output of a step is the map of its `count` rows' records, keyed by
-  actor id, sorted by actor id (ADR-0018).
+- **Submissions.** One record per valid submission. `task.data_ref` points to
+  it. The collated output of a step is the map of its `count` rows' records,
+  keyed by actor id, sorted by actor id (ADR-0018).
 - **Prefill.** The latest submission of the same actor for the same step in the
   previous activation: join `task` to `activation` on `step_id`, filtered to the
-  actor and the most recent `activated_at` before the current activation (ADR-0037).
+  actor and the most recent `activated_at` before the current activation
+  (ADR-0037).
 - **Service results.** `service_attempt.result_ref` points to the record. Replay
   uses the recorded result and never calls the tool again.
 - **Kickoff.** `run.kickoff_ref` points to the start-form record, if one was
@@ -331,14 +342,15 @@ rely on the record existing unless it has been redacted.
 ### Field hashes
 
 Field hashes are not stored here. They belong in the event payload, so that an
-audit can check a value against the event even after its record is redacted. Each
-hash is SHA-256 over the canonical JSON encoding of the field value.
+audit can check a value against the event even after its record is redacted.
+Each hash is SHA-256 over the canonical JSON encoding of the field value.
 
 ### Redaction
 
 Redacting a record deletes its row. No other row changes. A `DataRedacted`
 system event records who did it and when, with the record id and no values.
-Retention policy is deferred (ADR-0024), but the mechanism exists from the start.
+Retention policy is deferred (ADR-0024), but the mechanism exists from the
+start.
 
 ### Access
 
@@ -370,15 +382,15 @@ events and hashes, not values (US-AUD-03).
 
 PgQueuer owns its own tables. We do not design or write them. Jobs are enqueued
 through its API, on the same database connection as the event transaction, so a
-job and its event commit or roll back together (ADR-0020, ADR-0030). The prototype
-check confirms this. Pruning finished jobs uses the library's API, through the CLI
-(ADR-0021).
+job and its event commit or roll back together (ADR-0020, ADR-0030). The
+prototype check confirms this. Pruning finished jobs uses the library's API,
+through the CLI (ADR-0021).
 
 Rules for jobs:
 
 - **Jobs are hints, not truth.** A job carries a run id and an activation id.
-  When it runs, it re-reads the database and does nothing if the state has moved on.
-  For example, an escalation for a closed activation does nothing.
+  When it runs, it re-reads the database and does nothing if the state has moved
+  on. For example, an escalation for a closed activation does nothing.
 - **Cancellation is not required.** Because jobs re-check state, a job made
   redundant by a later event can simply run and exit.
 - **Every job type is idempotent** under retry.
@@ -388,88 +400,92 @@ Rules for jobs:
 The strategies scheduled for each boundary timer (ADR-0022). Kept as a table so
 pending escalations are visible to the CLI and to audit.
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `activation_id` | uuid, references `activation` | |
-| `ordinal` | integer | Primary key with `activation_id`. Order of the strategies. |
-| `strategy` | enum: `assign_person`, `assign_group`, `notify`, `route` | The catalogue is pending (ADR-0022). Values here are the strategies named so far. |
-| `params` | jsonb | The strategy's parameters, as written in the definition. |
-| `fire_at` | timestamptz | Calendar instant, UTC. |
-| `fired_seq` | integer, nullable | Set when `EscalationFired` is recorded. Null means pending. |
+| Column          | Type                                                     | Notes                                                                             |
+| --------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `activation_id` | uuid, references `activation`                            |                                                                                   |
+| `ordinal`       | integer                                                  | Primary key with `activation_id`. Order of the strategies.                        |
+| `strategy`      | enum: `assign_person`, `assign_group`, `notify`, `route` | The catalogue is pending (ADR-0022). Values here are the strategies named so far. |
+| `params`        | jsonb                                                    | The strategy's parameters, as written in the definition.                          |
+| `fire_at`       | timestamptz                                              | Calendar instant, UTC.                                                            |
+| `fired_seq`     | integer, nullable                                        | Set when `EscalationFired` is recorded. Null means pending.                       |
 
 ### notification
 
-The outbox (ADR-0023). Rows are kept until pruned by an administrator (ADR-0050). Written in the event transaction, delivered by a job. Holds
-no notification body: email and webhook content is rebuilt from the event or task
+The outbox (ADR-0023). Rows are kept until pruned by an administrator
+(ADR-0050). Written in the event transaction, delivered by a job. Holds no
+notification body: email and webhook content is rebuilt from the event or task
 when it is sent.
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | uuid, primary key | Also the delivery id. |
-| `channel` | enum: `email`, `webhook` | Adding a channel adds a value here and an adapter (ADR-0023). |
-| `run_id` | uuid, nullable, references `run` | Null for system-level notifications. |
-| `event_seq` | integer, nullable | The event that caused it. |
-| `binding_id` | text, nullable | `process_name` and `webhook_name` of the binding that receives a process webhook. |
-| `subscription_id` | uuid, nullable, references `webhook_subscription` | Set for system webhooks. |
-| `reason` | enum, nullable: `unbound` | Set when a declared webhook has no binding. |
-| `recipient_id` | uuid, nullable, references `user` | Set for email. The address is looked up at send time. |
-| `task_id` | uuid, nullable, references `task` | Set for email that refers to a task. No link is stored. |
-| `template` | text, nullable | Email template key, for example `task_assigned` or `escalation_reminder`. |
-| `status` | enum: `pending`, `sent`, `failed` | |
-| `attempts` | integer, default 0 | |
-| `next_attempt_at` | timestamptz, nullable | |
-| `last_error_class` | text, nullable | |
-| `created_at` | timestamptz | |
-| `sent_at` | timestamptz, nullable | |
+| Column             | Type                                              | Notes                                                                             |
+| ------------------ | ------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `id`               | uuid, primary key                                 | Also the delivery id.                                                             |
+| `channel`          | enum: `email`, `webhook`                          | Adding a channel adds a value here and an adapter (ADR-0023).                     |
+| `run_id`           | uuid, nullable, references `run`                  | Null for system-level notifications.                                              |
+| `event_seq`        | integer, nullable                                 | The event that caused it.                                                         |
+| `binding_id`       | text, nullable                                    | `process_name` and `webhook_name` of the binding that receives a process webhook. |
+| `subscription_id`  | uuid, nullable, references `webhook_subscription` | Set for system webhooks.                                                          |
+| `reason`           | enum, nullable: `unbound`                         | Set when a declared webhook has no binding.                                       |
+| `recipient_id`     | uuid, nullable, references `user`                 | Set for email. The address is looked up at send time.                             |
+| `task_id`          | uuid, nullable, references `task`                 | Set for email that refers to a task. No link is stored.                           |
+| `template`         | text, nullable                                    | Email template key, for example `task_assigned` or `escalation_reminder`.         |
+| `status`           | enum: `pending`, `sent`, `failed`                 |                                                                                   |
+| `attempts`         | integer, default 0                                |                                                                                   |
+| `next_attempt_at`  | timestamptz, nullable                             |                                                                                   |
+| `last_error_class` | text, nullable                                    |                                                                                   |
+| `created_at`       | timestamptz                                       |                                                                                   |
+| `sent_at`          | timestamptz, nullable                             |                                                                                   |
 
 Constraints:
 
-- **Webhooks:** unique `(binding_id or subscription_id, run_id, event_seq)`. One delivery per
-  receiver per event, so a re-run never duplicates one.
-- **Email:** unique `(recipient_id, task_id, template)`. A reminder for the same task
-  uses a new template key, so it is not blocked.
+- **Webhooks:** unique `(binding_id or subscription_id, run_id, event_seq)`. One
+  delivery per receiver per event, so a re-run never duplicates one.
+- **Email:** unique `(recipient_id, task_id, template)`. A reminder for the same
+  task uses a new template key, so it is not blocked.
 
 ### webhook_binding
 
-A deployment's endpoint for a declared webhook (ADR-0049). Keyed by process name,
-so it applies to every version.
+A deployment's endpoint for a declared webhook (ADR-0049). Keyed by process
+name, so it applies to every version.
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `process_name` | text | Primary key with `webhook_name`. |
-| `webhook_name` | text | The declared name. |
-| `url` | text | Checked against the private-address rule at binding and at delivery. |
-| `auth_mode` | enum: `hmac`, `bearer` | Default `hmac`. |
-| `secret_ciphertext` | bytea | Signing secret or bearer token, encrypted at rest. Returned once, never again. |
-| `updated_at` | timestamptz | Bindings change without a new version. |
+| Column              | Type                   | Notes                                                                          |
+| ------------------- | ---------------------- | ------------------------------------------------------------------------------ |
+| `process_name`      | text                   | Primary key with `webhook_name`.                                               |
+| `webhook_name`      | text                   | The declared name.                                                             |
+| `url`               | text                   | Checked against the private-address rule at binding and at delivery.           |
+| `auth_mode`         | enum: `hmac`, `bearer` | Default `hmac`.                                                                |
+| `secret_ciphertext` | bytea                  | Signing secret or bearer token, encrypted at rest. Returned once, never again. |
+| `updated_at`        | timestamptz            | Bindings change without a new version.                                         |
 
 ### webhook_subscription
 
 System webhooks only (ADR-0043). Owner must be in `Administrators`.
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | uuid, primary key | |
-| `owner_id` | uuid, references `user` | |
-| `url` | text | As for bindings. |
-| `auth_mode` | enum: `hmac`, `bearer` | |
-| `secret_ciphertext` | bytea | As for bindings. |
-| `created_at` | timestamptz | |
-| `disabled_at` | timestamptz, nullable | |
+| Column              | Type                    | Notes            |
+| ------------------- | ----------------------- | ---------------- |
+| `id`                | uuid, primary key       |                  |
+| `owner_id`          | uuid, references `user` |                  |
+| `url`               | text                    | As for bindings. |
+| `auth_mode`         | enum: `hmac`, `bearer`  |                  |
+| `secret_ciphertext` | bytea                   | As for bindings. |
+| `created_at`        | timestamptz             |                  |
+| `disabled_at`       | timestamptz, nullable   |                  |
 
 ## Decisions made in this section
 
 - **We never write the queue's tables directly.** The queue library owns them.
-- **Jobs re-check state.** This removes the need to cancel jobs when state moves.
-- **Notifications are an outbox, and carry no bodies.** Content is rebuilt at send
-  time, so a notification row holds nothing private.
-- **Escalations are a table,** so an unfired escalation is visible, and the CLI can
-  list it.
+- **Jobs re-check state.** This removes the need to cancel jobs when state
+  moves.
+- **Notifications are an outbox, and carry no bodies.** Content is rebuilt at
+  send time, so a notification row holds nothing private.
+- **Escalations are a table,** so an unfired escalation is visible, and the CLI
+  can list it.
 - **Webhook secrets are encrypted at rest** and shown once.
 
 ## Open questions for this section
 
 - How the encryption key for webhook secrets is provided. Leaning towards a key
-  from the deployment's secret store, referenced by settings, never in the database.
+  from the deployment's secret store, referenced by settings, never in the
+  database.
 
-  Leaning towards keeping them: they hold no content, and they show what was sent.
+  Leaning towards keeping them: they hold no content, and they show what was
+  sent.
