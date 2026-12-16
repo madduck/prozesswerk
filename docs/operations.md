@@ -81,12 +81,17 @@ in the target database before the first migration (ADR-0060):
 ```sql
 CREATE ROLE prozesswerk_owner NOLOGIN;
 CREATE ROLE prozesswerk_app NOLOGIN;
+CREATE ROLE prozesswerk_data NOLOGIN;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT USAGE, CREATE ON SCHEMA public TO prozesswerk_owner;
-GRANT USAGE ON SCHEMA public TO prozesswerk_app;
+GRANT USAGE ON SCHEMA public TO prozesswerk_app, prozesswerk_data;
 GRANT prozesswerk_owner TO migrator;
 GRANT prozesswerk_app TO runtime;
 ```
+
+Before migration `0014`, create `prozesswerk_data` and grant it schema usage. Do
+not grant it to the runtime login. The runtime can write form values but cannot
+read them. Only `prozesswerk_data` and the owner can read these rows.
 
 Roles apply to the PostgreSQL cluster. If the roles already exist, check their
 memberships instead of creating them again. Do not grant the runtime login

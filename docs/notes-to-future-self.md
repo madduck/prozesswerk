@@ -161,6 +161,9 @@ the outcome in the relevant ADR or spec.
   provisioning for a provider and subject.
 - `prozesswerk.processes.deployment` takes a PostgreSQL advisory lock after
   validation. Revisit serialisation across names if deployment rates warrant it.
+- `prozesswerk.db.runs` uses PostgreSQL JSONB and partial unique indexes for
+  open activations and live tasks. Migration `0014` locks the run table before
+  checking that a downgrade can safely remove it.
 - `prozesswerk.db.definitions` uses `UNIQUE NULLS NOT DISTINCT` for start rules
   in migration `0012`. The runtime role can read and insert definition records
   but cannot update or delete them.

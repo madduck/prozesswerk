@@ -15,8 +15,8 @@ The operator provisions non-login roles. The migration login can assume
 `prozesswerk_owner`. The runtime login inherits `prozesswerk_app` only. Alembic
 uses `SET LOCAL ROLE prozesswerk_owner` and grants permissions on individual
 tables. Migration `0003` grants only select and insert on `system_event` to the
-application. Migrations never create roles. Reserve `prozesswerk_data` for the
-separate access path to sensitive form values when that storage exists.
+application. Migrations never create roles. Use `prozesswerk_data` for the
+separate access path to sensitive form values.
 
 ## Consequences
 
@@ -31,6 +31,10 @@ migration rights. A failed check returns 503 without database details. The
 separate liveness check makes no database query.
 
 ## History
+
+- 2026-12-16: Migration `0014` gives the runtime insert-only access to form
+  values and read and insert access to events. `prozesswerk_data` can read form
+  values. The runtime cannot change the version pinned to a run.
 
 - 2026-12-15: Migration `0011` grants read-only access for readiness.
 

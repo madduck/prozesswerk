@@ -27,6 +27,9 @@ rewriting the model.
 
 ## History
 
+- 2026-12-16: `prozesswerk.db.runs` uses JSONB and partial unique indexes.
+  Migration `0014` locks the run table during its downgrade check.
+
 - 2026-12-16: `prozesswerk.processes.deployment` uses a transaction advisory
   lock to serialise assignment of version numbers and retry keys.
 
