@@ -199,6 +199,22 @@ cover:
 - Key rotation: a ciphertext written under the old key still decrypts after
   rotation, and re-encryption moves it to the new key.
 
+## README review
+
+Before release and whenever a change affects users, review the top-level
+[README](../README.md):
+
+1. Compare current capabilities and limits with passing integration and golden
+   tests. Keep planned features separate. A story marker alone does not prove a
+   feature works.
+2. Compare commands with `uv run prozesswerk --help` and the relevant subcommand
+   help. Compare routes with the running server’s `/openapi.json`. The API
+   reference also contains planned routes.
+3. Check prerequisites against `pyproject.toml` and the deployment instructions.
+   Follow the links and run any affected example tests.
+4. Correct affected sections in the same commit. Link to detailed instructions
+   instead of copying feature lists, test counts or migration numbers.
+
 ## Traceability
 
 Each user story has an identifier (`US-RUN-02`). Tests that cover a story carry

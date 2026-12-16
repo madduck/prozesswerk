@@ -1,5 +1,26 @@
 # Repository setup
 
+## Working with an existing checkout
+
+From the repository root, run `uv sync --locked`. Tests need a Docker-compatible
+API and a free port at `127.0.0.1:15432`. For rootless Podman, see the
+[container instructions](#6-database-and-test-harness) below. Run one database
+test suite at a time.
+
+```sh
+uv run pre-commit run --all-files
+uv run pytest --cov-fail-under=100
+```
+
+The team sign-off test now runs against PostgreSQL. Before committing, follow
+[the README review](testing.md#readme-review) and
+[the contributor instructions](../AGENTS.md).
+
+## Original repository setup (historical)
+
+The sections below record the initial bootstrap plan. Do not repeat the setup or
+apply its temporary test skips to an existing checkout.
+
 For an agent setting up the repository for the first time. Follow the steps in
 order. Stop and ask the human where a step says "ask". Do not guess at
 approvals.

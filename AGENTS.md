@@ -3,7 +3,7 @@
 Guidance for coding agents. `prozesswerk` is a process engine that coordinates
 people through steps, like a team's shared to-do list with rules: tasks,
 sign-offs, parallel work and final deliverables. Voting is one kind of step, not
-the purpose. It is a REST API with WebSocket endpoints, written in Python.
+the purpose. The engine provides a REST API and a CLI written in Python.
 
 Priorities, in order: correctness and security of authentication, clarity of
 code, then performance.
@@ -29,6 +29,7 @@ area. Decisions and their reasons are in `docs/decisions/`.
 Read the relevant document before changing its area. Decisions and their reasons
 are in `docs/decisions/`, indexed in its README.
 
+- `README.md`: what users can do today, current limits and setup requirements.
 - `docs/processes.md`: definitions, actors, quorum, votes, outcomes, retries,
   escalation, webhooks, reverts. The behaviour of runs.
 - `docs/data-model.md`: tables, keys, constraints, and how events map to them.
@@ -175,6 +176,11 @@ bound. Changing it requires updating `docs/auth.md` and this file together.
 - Keep HTTP and WebSocket handlers thin. Routes never parse tokens; they use the
   `current_user` dependency (REST) or its WebSocket equivalent.
 - Update affected docs, docstrings and comments in the same change.
+- Before committing a change to features, permissions, requirements, setup or
+  examples, review `README.md` against the implementation. Follow the README
+  review in `docs/testing.md`. Update affected claims and remove obsolete limits
+  in the same commit. Do not present a spec, spike or planned route as working
+  behaviour.
 - Use British spelling and UTF-8 typography in prose, except where literal
   syntax or protocol requirements dictate otherwise.
 
