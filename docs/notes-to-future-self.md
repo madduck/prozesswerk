@@ -209,11 +209,15 @@ the outcome in the relevant ADR or spec.
 - **Story baseline.** Remove the US-RUN-13 skip with the engine fixture. Remove
   the temporary baseline once every active story has a test (ADR-0059).
 
-- **Team sign-off deployment.** Before the first golden run, reconcile the
-  example with `docs/processes.md`. Three tasks omit the required form. Finance
-  offers a veto without `pw:veto`. Task flows omit outcomes. Decide how to
-  represent a task without input and a single outcome before writing the
-  validator.
+- **A1: revisit after the task model review.** When revising the bundle and
+  validator, apply these answers where they still fit. Forms are optional. A
+  single success path needs no outcome annotation. Name routes when outcomes
+  differ. An actor can return to the previous step as a normal outcome. Only the
+  owner may terminate a run unless a step explicitly offers termination. A
+  missed deadline can trigger escalation, or a step can offer it explicitly.
+  Reconcile return with ADR-0038, especially after parallel work. The sample
+  offers rejection without a permitted veto or route. Do not infer what the
+  group meant by rejection or change the golden traces.
 - **Worker fairness.** If long chains of automatic transitions delay other runs,
   measure the delay and evaluate a replenishing per-run budget at committed
   transition boundaries (ADR-0056).
