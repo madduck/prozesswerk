@@ -258,3 +258,36 @@ the outcome in the relevant ADR or spec.
   Trigger: the start of UI work.
 - **Lower-level data model decisions.** Exact table definitions are part of the
   data model spec, not yet written.
+
+## Parked: local helper for individual users (2026-12-16)
+
+- **What.** A local process for one user, bound to `127.0.0.1`, Linux first. It
+  serves the browser client build, signs the user in with the device flow, keeps
+  the engine refresh token in a 0600 file, and forwards an explicit allow-list of
+  API routes with a bearer token. The browser never holds an engine token.
+- **Why.** A browser client on another origin cannot use cookie sessions without
+  the cross-origin cookie change in ADR-0064. Browsers block or partition those
+  cookies.
+- **Recommendation.** An opt-in second deployment mode, built in this repository,
+  reusing the CLI's token and lock code, adding no runtime dependency.
+- **Parked because.** The hosted client comes first (ADR-0064, proposed). The
+  helper needs its own ADR before code. The number is 0063, reserved for it.
+  Confirm the number when work resumes.
+- **Triggers to revisit.** A user needs the client without a sibling host. A
+  deployment cannot meet the same-site cookie rule. Or device login is opened to
+  non-CLI clients.
+- **Open before starting.** Whether sessions record their client kind (`cli` or
+  `helper`). Whether the helper's start page lives in the helper or in the
+  engine's chooser. The local request controls and their tests.
+
+## Open with ADR-0064 (sibling origins)
+
+- **Cookie names.** `pw-access` and `pw-refresh` are proposals. Confirm before the
+  first sibling release.
+- **Session binding.** Could a claim or echoed value bind the session to the
+  browser origin, so cookie injection alone is not enough (T-34)? A new mechanism,
+  needing its own decision.
+- **Localhost origins.** Allow `http://localhost:<port>` in a development
+  configuration only. Confirm.
+- **Operations.** Where the allow-list and cookie domain are configured, and the
+  proxy in front of the engine (`docs/operations.md`).

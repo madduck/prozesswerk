@@ -82,3 +82,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0060](0060-postgresql-roles.md)                                | Separate PostgreSQL ownership from runtime access | Accepted                                                                      |
 | [0061](0061-uvicorn.md)                                         | Serve FastAPI with Uvicorn                        | Accepted                                                                      |
 | [0062](0062-task-completion.md)                                 | Coordinate work independently of voting           | Accepted                                                                      |
+| [0064](0064-sibling-origin-browser-clients.md)                  | Sibling-origin browser clients with credentialed CORS| Proposed                                                                      |

@@ -185,6 +185,26 @@ refusal names the task.
 jobs carry ids only, and re-read state on execution (data model, queue section).
 _Test:_ a job for a closed activation does nothing.
 
+**T-34. Cookie injection from a sibling host.** A host under the cookie domain
+sets `pw-access` or `pw-refresh` to fix or plant a session. _Control:_ the
+hosts under the cookie domain are inventoried in the deployment checklist;
+sibling hosts serve no user-generated content; the engine rejects refresh tokens
+it did not issue (ADR-0064). _Test:_ cookies from the old `__Host-` names are
+ignored. _Residual:_ accepted pending session binding (ADR-0064, open question).
+
+**T-35. Subdomain takeover.** A dangling sibling host is taken over. It cannot
+read API responses, because it is not on the allow-list. Credentialed state
+changes still fail the custom-header and preflight rules. _Residual:_ T-34.
+
+**T-36. CORS misconfiguration.** Reflecting arbitrary origins, accepting `null`,
+or matching by suffix lets other origins read responses. _Control:_ exact-match
+comparison; a startup check rejects wildcard and suffix entries (ADR-0064).
+_Test:_ `null`, suffix and unlisted-subdomain origins receive no CORS headers.
+
+**T-37. Open redirect through `return_to`.** _Control:_ exact origin match on the
+allow-list; `https` only in production; path checks unchanged (ADR-0064).
+_Test:_ `//evil`, userinfo, backslash and suffix forms are refused.
+
 ## Decisions
 
 1. **T-04.** Decided: configurable per step, `forbid` by default.
