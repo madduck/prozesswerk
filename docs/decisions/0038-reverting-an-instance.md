@@ -22,8 +22,8 @@ notified.
 
 Who may revert:
 
-- The immediately preceding step may be reverted by its own actor, or by the
-  starter, in either capacity.
+- An actor on the current step may return work to the immediately preceding user
+  step. Its own actor and the starter retain their existing rights.
 - Any earlier step may be reverted only by the starter.
 
 A revert is refused if it would pass a service task marked
@@ -36,6 +36,9 @@ under a new activation and a new idempotency key. Effects of irreversible tasks
 are never repeated by a revert. Correcting them is outside the engine's scope.
 
 ## History
+
+- 2026-12-16: Allow the current actor to return work without a special route.
+  The restriction on irreversible service tasks still applies.
 
 - 2026-12-16: Describe reverts independently of voting (ADR-0062).
 

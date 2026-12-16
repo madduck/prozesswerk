@@ -76,6 +76,8 @@ mistakes before any run runs.
 - Deploying changed content creates a new version.
 - An element outside the supported subset is rejected, and the error names the
   element and its location.
+- A single path for success needs no annotation if no other forward outcome is
+  possible. Otherwise each possible outcome needs an explicit route.
 - A completion or quorum rule of `count(0)` or `percent(101)` is rejected at
   deploy time.
 
@@ -248,11 +250,14 @@ before it is done.
 - The final submission is recorded with its form data, and the run completes.
 - The example process in `processes.md` is the golden test for this story.
 
-**US-RUN-08. Reverting or reopening.** As the actor of the step immediately
-before the current one, or as the starter, I can send the process back to that
-step. As the starter, I can send it back to any earlier step, and I can reopen a
-completed run the same way.
+**US-RUN-08. Reverting or reopening.** As a current actor, an actor of the
+previous step or the starter, I can send the process back to that step. As the
+starter, I can send it back to any earlier step, and I can reopen a completed
+run the same way.
 
+- Returning work needs no special route. It does not terminate the run.
+- Only the owner can terminate a run unless the step explicitly offers that
+  action to the actor.
 - A revert records `RunReverted` with the target, the actor, a reason and
   whether the run had completed.
 - The current activation closes. Its open tasks become unavailable, and

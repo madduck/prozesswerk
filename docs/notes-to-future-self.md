@@ -209,14 +209,10 @@ the outcome in the relevant ADR or spec.
 - **Story baseline.** Remove the US-RUN-13 skip with the engine fixture. Remove
   the temporary baseline once every active story has a test (ADR-0059).
 
-- **A1: revisit after the task model review.** When revising the bundle and
-  validator, apply these answers where they still fit. Forms are optional. A
-  single success path needs no outcome annotation. Name routes when outcomes
-  differ. An actor can return to the previous step as a normal outcome. Only the
-  owner may terminate a run unless a step explicitly offers termination. A
-  missed deadline can trigger escalation, or a step can offer it explicitly.
-  Reconcile return with ADR-0038, especially after parallel work. Keep rejection
-  separate from the checklist’s shared sign-off (ADR-0062).
+- **Return after parallel work.** Before implementing reverts, specify which
+  branch an actor may return work to after a join (ADR-0038). Before
+  implementing explicit termination and escalation, settle the syntax and audit
+  events for those outcomes (ADR-0029).
 - **Worker fairness.** If long chains of automatic transitions delay other runs,
   measure the delay and evaluate a replenishing per-run budget at committed
   transition boundaries (ADR-0056).

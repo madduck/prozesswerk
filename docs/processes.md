@@ -336,16 +336,20 @@ a round without quorum. The outcome is `forced`.
 
 ## Outcomes
 
-Each task settles on one outcome from a closed set. A sequence flow leaving a
-task names the outcome it follows. The deploy validator requires a flow for
-every outcome a task can produce, and rejects a definition that leaves one
-unrouted.
+When `ok` is the only possible forward outcome, a single outgoing flow needs no
+annotation. Otherwise each flow names its outcome. Reject a definition that
+leaves a possible outcome unrouted. Returning work uses the revert command, not
+a backwards flow (ADR-0038).
 
-| Task           | Outcomes                                                                                                |
-| -------------- | ------------------------------------------------------------------------------------------------------- |
-| User task      | `ok` (work complete), `expired`, `forced` where allowed. A voting step can also return `veto` at close. |
-| Service task   | `ok`, `exhausted`                                                                                       |
-| Boundary timer | `expired`                                                                                               |
+Only the owner can terminate a run unless the current step explicitly offers
+`terminate` to its actors. A step can offer `escalate` directly or trigger
+escalation on a timer (ADR-0029).
+
+| Task           | Outcomes                                                                                                                          |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| User task      | `ok` (work complete), `expired`, `forced` where allowed. Also `terminate` or `escalate` if declared, and `veto` on a voting step. |
+| Service task   | `ok`, `exhausted`                                                                                                                 |
+| Boundary timer | `expired`                                                                                                                         |
 
 Gateways route on CEL conditions rather than outcomes.
 
@@ -557,8 +561,8 @@ actor, a reason, and whether the run had completed.
   made in it stay in the log.
 - A new activation opens on the target step, and its actors are notified. Forms
   are prefilled as described in the submissions rules (ADR-0037).
-- The immediately preceding step may be reverted by its own actor, or by the
-  starter, in either capacity.
+- A current actor can return work to the preceding user step. An actor of that
+  preceding step or the starter can also request this revert.
 - Any earlier step may be reverted only by the starter.
 - A revert that would pass a service task with `pw:reversible="false"` is
   refused, and the refusal names that task.
