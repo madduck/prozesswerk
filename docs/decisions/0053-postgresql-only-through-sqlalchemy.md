@@ -27,6 +27,9 @@ rewriting the model.
 
 ## History
 
+- 2026-12-16: `prozesswerk.db.definitions` uses `NULLS NOT DISTINCT` to prevent
+  duplicate start rules with a null reference (migration `0012`).
+
 - 2026-12-15: `prozesswerk.auth.device` locks the grant row during a poll.
 
 - 2026-12-15: `prozesswerk.api.browser` consumes a login attempt atomically with

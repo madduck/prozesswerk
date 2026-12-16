@@ -28,6 +28,10 @@ Deploying a changed definition never affects runs already in progress.
 
 ## History
 
+- 2026-12-16: Migration `0012` stores immutable versions, files, actor bindings
+  and start rules. A UUID identifies each start rule because its reference can
+  be null. Enforce uniqueness including null references.
+
 - 2026-12-15: Define the bundle digest independently of archive metadata.
 
 - 2026-12-13: Accepted.
