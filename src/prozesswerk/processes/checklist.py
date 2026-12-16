@@ -1,0 +1,117 @@
+"""Check ordinary, slot-assigned checklists before binding their actors."""
+
+from collections import Counter
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+from ..config.bundle import BundleConfig
+from ..notifications.templates import compile_template
+from .actors import Slot, actor_slots
+from .bpmn import BPMN, PW, Document, parse_bpmn
+from .bundle import Bundle, read_bundle
+from .forms import task_forms
+from .graph import validate_graph
+
+_B = f"{{{BPMN}}}"
+_P = f"{{{PW}}}"
+_EXT = _B + "extensionElements"
+_NODE = {"id", "name"}
+_ATTRIBUTES = {
+    _B + "definitions": {"id", "name", "targetNamespace"},
+    _B + "process": _NODE | {"isExecutable"},
+    _B + "startEvent": _NODE,
+    _B + "endEvent": _NODE,
+    _B + "parallelGateway": _NODE,
+    _B + "userTask": _NODE,
+    _B + "sequenceFlow": _NODE | {"sourceRef", "targetRef"},
+    _EXT: set[str](),
+    _P + "actors": set[str](),
+    _P + "actor": {"name", "person", "provider", "group", "source", "ref"},
+    _P + "startRule": {"kind", "ref"},
+    _P + "label": {"action", "done"},
+    _P + "completion": {"expr"},
+    _P + "form": set[str](),
+}
+
+
+@dataclass(frozen=True)
+class Checklist:
+    """A checked bundle with unbound slots and forms keyed by task ID."""
+
+    document: Document
+    slots: Mapping[str, Slot]
+    forms: dict[str, dict[str, object]]
+    bundle: Bundle
+    key: str
+
+
+def check_bundle(raw: bytes) -> Checklist:
+    """Check a checklist ZIP without resolving people or groups in the database.
+
+    Raises:
+        BundleError: The archive fails a path, format or size check.
+        DefinitionError: The process is invalid or outside the checklist subset.
+        TemplateError: A template is invalid or uses an undeclared placeholder.
+    """
+    bundle = read_bundle(raw, BundleConfig())
+    doc = parse_bpmn(bundle.files["process.bpmn"])
+    process = doc.process
+    key = process.get("id", "")
+    if not key.strip():
+        raise doc.error("missing_id", process)
+    if process.get("isExecutable", "true") != "true":
+        raise doc.error("not_executable", process)
+    validate_graph(doc)
+    slots = actor_slots(doc)
+    forms = task_forms(doc)
+
+    for node in doc.lines:
+        if node.tag not in _ATTRIBUTES or node.attrib.keys() - _ATTRIBUTES[node.tag]:
+            raise doc.error("unsupported_element", node)
+        if (node.tag != _P + "form" and (node.text or "").strip()) or (
+            node.tail or ""
+        ).strip():
+            raise doc.error("unexpected_text", node)
+        if node.tag.startswith(_P) and any(
+            node.tag != _P + "actors" or child.tag != _P + "actor" for child in node
+        ):
+            raise doc.error("unsupported_element", node)
+
+    flows = process.findall(_B + "sequenceFlow")
+    outgoing = Counter(flow.attrib["sourceRef"] for flow in flows)
+    incoming = Counter(flow.attrib["targetRef"] for flow in flows)
+    for node in (process, *process):
+        if node.tag in (_B + "startEvent", _B + "userTask") and (
+            outgoing[node.attrib["id"]] != 1 or incoming[node.attrib["id"]] > 1
+        ):
+            raise doc.error("invalid_checklist_flow", node)
+        extensions = node.findall(_EXT)
+        if not extensions:
+            continue
+        if len(extensions) != 1 or node.tag not in (_B + "process", _B + "userTask"):
+            raise doc.error("unsupported_extensions", node)
+        allowed = (
+            {"actors", "startRule"}
+            if node is process
+            else {"actor", "label", "completion", "form"}
+        )
+        for child in extensions[0]:
+            name = child.tag.removeprefix(_P)
+            if name not in allowed:
+                raise doc.error("unsupported_extension", child)
+            allowed.remove(name)
+            if name == "completion" and child.get("expr") != "one":
+                raise doc.error("unsupported_completion", child)
+            if name == "actor" and child.get("source") != "slot":
+                raise doc.error("unsupported_actor", child)
+
+    rule = process.find(f"{_EXT}/{_P}startRule")
+    if rule is None:
+        raise doc.error("missing_start_rule", process)
+    slot = slots.get(rule.get("ref", ""))
+    if slot is None or rule.get("kind") != slot.kind:
+        raise doc.error("invalid_start_rule", rule)
+    for path, content in bundle.files.items():
+        if path.startswith("templates/"):
+            compile_template(path, content, set())
+    return Checklist(doc, slots, forms, bundle, key)

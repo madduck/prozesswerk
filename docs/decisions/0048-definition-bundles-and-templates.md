@@ -56,6 +56,12 @@ which would add a parser and a sanitiser, is not in scope.
 
 ## History
 
+- 2026-12-16: The first deployment check accepts ordinary tasks assigned to
+  slots, optional forms, single success edges and parallel gateways. The start
+  rule must name a declared person or group slot of the same kind. The checker
+  rejects unsupported extensions, conditions and template placeholders rather
+  than ignoring them.
+
 - 2026-12-15: Specify single-pass substitution, link checks and subject folding.
 
 - 2026-12-15: Specify archive validation and expansion limits.
