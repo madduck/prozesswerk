@@ -1,5 +1,7 @@
 # prozesswerk
 
+![Prozesswerk logo](assets/logo_cogs.svg)
+
 Prozesswerk coordinates work. A team can use it as a shared to-do list where one
 task depends on another task or its deliverable. Independent tasks can run in
 parallel. A team can also run a vote, but ordinary work needs no ballot.
