@@ -259,6 +259,92 @@ the outcome in the relevant ADR or spec.
 - **Lower-level data model decisions.** Exact table definitions are part of the
   data model spec, not yet written.
 
+## Open: guest step completion (no account, one step) — problem recorded 2026-12-16
+
+Status: no decision yet. No code or route may be built for this until an ADR is
+accepted. The ADR number is 0065, reserved for it. This entry records the
+problem and the decisions it needs, so the work is not rediscovered from the UI
+side.
+
+**The problem.** Some steps need someone with no Prozesswerk account, such as an
+external reviewer, supplier or contractor. They should open a link from an
+email, complete the step, and leave. This is not possible today, for these
+reasons:
+
+- **Access requires login.** ADR-0019 says a task URL carries a random id, not a
+  token, and following it requires login. Access is checked on each request
+  against the current activation's actors.
+- **Links carry no credential.** ADR-0019 rejects links that grant access,
+  because links are forwarded and leak. A leaked link should give only a login
+  prompt.
+- **The engine builds no UI links.** ADR-0047 withdrew forwarding. Emails carry
+  no interface link until an interface spec decides.
+- **No guest identity exists.** Identities are keyed on `(provider, subject)`
+  (ADR-0002), and identities are never linked by email. Nothing represents a
+  person who acts on one step and has no account.
+
+Adding a credential type and an identity changes the security model. That needs
+an ADR, a threat-model section, and changes to `docs/auth.md` and `docs/api.md`.
+
+**What an interface needs from the engine.**
+
+1. **Entry.** An email link lands the person on the step without a login prompt.
+   A URL fragment is never sent to a server, so the credential must travel in
+   the first request's path or query. The engine then redirects to the interface
+   with the credential moved to the fragment. The access-log copy of that first
+   request must be accepted or scrubbed.
+2. **No consumption on GET.** Email scanners and link previewers follow links. A
+   single-use credential must not be consumed by a GET. Consumption happens in
+   an explicit POST.
+3. **Authentication after entry.** Preferred: the interface posts the credential
+   once, and the engine sets a short-lived `HttpOnly` cookie scoped to that one
+   activation. Alternative: a per-request header, which keeps the credential in
+   every request.
+4. **The same task contract.** `GET /tasks/{id}` and
+   `POST /tasks/{id}/submissions` work unchanged for a guest. The guest session
+   also reports that it is a guest session, its expiry, and distinct errors for:
+   expired credential, used credential, not an actor (reassigned), activation
+   closed, and step no longer waiting. A generic 401 is not enough.
+5. **Scope.** A guest reaches one task only. No dashboard, run list, other
+   tasks, event history or notifications. Any other task id returns 404, not
+   403, so the endpoint cannot be used to probe.
+6. **Lifetime.** The credential ends when the activation closes, the actor is
+   removed by reassignment (ADR-0043), the run is reverted past the step
+   (ADR-0038), or an administrator revokes it. Reassignment takes effect on the
+   next request, as ADR-0019 already requires.
+7. **Identity and audit.** A guest needs its own actor record, never merged with
+   an account that has the same email address. Events record the guest as the
+   actor.
+8. **Front-end constraints.** The guest page makes no third-party requests, and
+   sends `Referrer-Policy: no-referrer`. The form is rendered from the same JSON
+   Schema as for logged-in actors, with text from the process bundle (ADR-0051).
+
+**Decisions needed.**
+
+1. Credential form: an opaque random value of at least 256 bits, stored only as
+   a SHA-256 hash, as engine refresh tokens are.
+2. Single use, time limited, or both (consumed on first exchange, expiring too).
+3. The first-hop redirect shape, and whether its access-log exposure is
+   accepted.
+4. Exchange (recommended) or per-request header.
+5. Which steps may have guests: any step, or only steps a designer marks.
+   Whether a group assignment may include guests, or only a named person.
+6. How an email address becomes a guest assignment, given that the engine must
+   not link identities by email. Whether the process names the address and the
+   engine stores it.
+7. Rate limits on exchange, on task reads, and on failed credential
+   presentations.
+8. Spec changes: the ADR, a `docs/auth.md` section, `docs/api.md` routes,
+   threat-model entries for credential leakage, scanner consumption and log
+   exposure, and new user stories with stable IDs.
+
+**Interaction with ADR-0064 (sibling origins).** If the interface is on a
+sibling host, the guest's exchange call is cross-origin and must pass the same
+CORS rules. Decide the guest design with ADR-0064 in view.
+
+**Suggested order.** Write the ADR and the `docs/auth.md` section before any
+code. Then the routes and the exchange. The interface side follows.
+
 ## Parked: local helper for individual users (2026-12-16)
 
 - **What.** A local process for one user, bound to `127.0.0.1`, Linux first. It
