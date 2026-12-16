@@ -1,0 +1,175 @@
+"""Deploy and read immutable checklist versions in the caller’s transaction."""
+
+from datetime import datetime, timedelta
+from hashlib import sha256
+from uuid import UUID
+
+from sqlalchemy import func, tuple_
+from sqlmodel import Session, col, select
+
+from ..api.schemas import DefinitionPage, DefinitionView
+from ..auth.groups import effective_groups
+from ..auth.sessions import RequestConflict
+from ..db.audit import SystemEvent, SystemEventType
+from ..db.definitions import (
+    Definition,
+    DefinitionActor,
+    DefinitionAsset,
+    DefinitionStartRule,
+    DeploymentReceipt,
+)
+from .actors import bind_slots
+from .bpmn import BPMN, PW
+from .checklist import check_bundle
+
+
+def deploy(
+    db: Session, actor: UUID, raw: bytes, key: UUID, at: datetime, retention: timedelta
+) -> DefinitionView:
+    """Deploy a checked bundle or return its existing version.
+
+    Raises:
+        PermissionError: The caller is not a designer.
+        ValueError: The bundle or an actor binding is invalid.
+        RequestConflict: A live key refers to different content.
+    """
+    if "Designers" not in effective_groups(db, actor):
+        raise PermissionError
+    checked = check_bundle(raw)
+    process = checked.document.process
+    name = process.get("name") or checked.key
+    bundle = checked.bundle
+    # One transaction lock protects both actor-scoped keys and per-name versions.
+    db.exec(select(func.pg_advisory_xact_lock(func.hashtext("prozesswerk.deployment"))))
+    receipt = db.get(DeploymentReceipt, (actor, key), populate_existing=True)
+    if receipt is not None and receipt.expires_at > at:
+        result = show(db, receipt.definition_id)
+        if result.bundle_hash != bundle.digest:
+            raise RequestConflict
+        return result
+
+    row = db.exec(
+        select(Definition).where(Definition.bundle_hash == bundle.digest)
+    ).one_or_none()
+    if row is None:
+        bindings = bind_slots(db, checked.slots)
+        latest = db.exec(
+            select(func.max(Definition.version)).where(Definition.name == name)
+        ).one()
+        row = Definition(
+            name=name,
+            version=(latest or 0) + 1,
+            bundle_hash=bundle.digest,
+            deployed_by=actor,
+            deployed_at=at,
+        )
+        db.add(row)
+        db.flush()
+        rule = process.find(f"{{{BPMN}}}extensionElements/{{{PW}}}startRule")
+        assert rule is not None
+        db.add(
+            DefinitionStartRule(
+                definition_id=row.id, kind=rule.attrib["kind"], ref=rule.attrib["ref"]
+            )
+        )
+        for slot, ref in bindings.items():
+            db.add(
+                DefinitionActor(
+                    definition_id=row.id,
+                    name=slot,
+                    kind=checked.slots[slot].kind,
+                    ref=ref,
+                )
+            )
+        for path, content in bundle.files.items():
+            db.add(
+                DefinitionAsset(
+                    definition_id=row.id,
+                    path=path,
+                    sha256=sha256(content).hexdigest(),
+                    content=content,
+                )
+            )
+        db.add(
+            SystemEvent(
+                type=SystemEventType.DefinitionDeployed,
+                actor=str(actor),
+                occurred_at=at,
+                payload={
+                    "definition_id": str(row.id),
+                    "name": name,
+                    "version": row.version,
+                },
+            )
+        )
+
+    if receipt is None:
+        db.add(
+            DeploymentReceipt(
+                actor_id=actor, key=key, definition_id=row.id, expires_at=at + retention
+            )
+        )
+    else:
+        receipt.definition_id = row.id
+        receipt.expires_at = at + retention
+    db.flush()
+    return show(db, row.id)
+
+
+def _views(db: Session, rows: list[Definition]) -> list[DefinitionView]:
+    ids = [row.id for row in rows]
+    rules = {
+        rule.definition_id: rule
+        for rule in db.exec(
+            select(DefinitionStartRule).where(
+                col(DefinitionStartRule.definition_id).in_(ids)
+            )
+        )
+    }
+    actors: dict[UUID, dict[str, str]] = {key: {} for key in ids}
+    for slot in db.exec(
+        select(DefinitionActor).where(col(DefinitionActor.definition_id).in_(ids))
+    ):
+        actors[slot.definition_id][slot.name] = slot.kind
+    return [
+        DefinitionView.model_validate(
+            {
+                **row.model_dump(),
+                "start_kind": rules[row.id].kind,
+                "start_ref": rules[row.id].ref,
+                "actors": actors[row.id],
+            }
+        )
+        for row in rows
+    ]
+
+
+def page(db: Session, limit: int, cursor: UUID | None) -> DefinitionPage:
+    """List newest versions first, rejecting invalid limits and cursors."""
+    if not 1 <= limit <= 200:
+        raise ValueError("invalid_limit")
+    query = select(Definition)
+    if cursor is not None:
+        previous = db.get(Definition, cursor)
+        if previous is None:
+            raise ValueError("invalid_cursor")
+        query = query.where(
+            tuple_(col(Definition.deployed_at), col(Definition.id))
+            < (previous.deployed_at, previous.id)
+        )
+    query = query.order_by(
+        col(Definition.deployed_at).desc(), col(Definition.id).desc()
+    ).limit(limit + 1)
+    rows = list(db.exec(query))
+    return DefinitionPage(
+        items=_views(db, rows[:limit]),
+        next_cursor=rows[limit - 1].id if len(rows) > limit else None,
+    )
+
+
+def show(db: Session, definition_id: UUID) -> DefinitionView:
+    """Return one immutable version or raise LookupError if it does not exist."""
+    row = db.get(Definition, definition_id)
+    if row is None:
+        raise LookupError(definition_id)
+    return _views(db, [row])[0]

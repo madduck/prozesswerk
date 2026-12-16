@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from stat import S_IMODE
 from unittest.mock import patch
+from zipfile import ZipFile
 
 import httpx2
 import jwt
@@ -15,11 +16,28 @@ from typer.testing import CliRunner
 from prozesswerk.auth.bootstrap import bootstrap
 from prozesswerk.auth.sessions import issue_local
 from prozesswerk.cli import app, client
-from prozesswerk.db.identity import User
+from prozesswerk.db.identity import Group, GroupMembership, Source, User
 from prozesswerk.db.sessions import LoginSession
 
 from .test_api import CREDS, NOW, SESSIONS
 from .test_device import DeviceIssuer
+
+DRAFT = b"""<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:pw="https://prozesswerk.example/ns">
+  <process id="draft" name="Draft">
+    <extensionElements>
+      <pw:actors><pw:actor name="author" person="jane"/></pw:actors>
+      <pw:startRule kind="person" ref="author"/>
+    </extensionElements>
+    <startEvent id="start"/>
+    <sequenceFlow id="a" sourceRef="start" targetRef="write"/>
+    <userTask id="write"><extensionElements>
+      <pw:actor source="slot" ref="author"/>
+    </extensionElements></userTask>
+    <sequenceFlow id="b" sourceRef="write" targetRef="end"/>
+    <endEvent id="end"/>
+  </process>
+</definitions>"""
 
 
 @pytest.mark.story("US-OPS-01")
@@ -37,16 +55,22 @@ def test_t14_cli_covers_api_and_rotates(
     transport = issuer.app_transport(app_database)
     factory = httpx2.AsyncClient
     calls = set()
+    definition_id = "not-yet-deployed"
 
     async def record(request: httpx2.Request) -> None:
         calls.add(
             (
                 request.method.lower(),
-                request.url.path.replace(str(target_id), "{user_id}"),
+                request.url.path.replace(str(target_id), "{user_id}").replace(
+                    definition_id, "{id}"
+                ),
             )
         )
         assert request.url.host == "example.org"
-        if request.url.path == "/api/v1/system-events":
+        if request.method == "GET" and request.url.path in {
+            "/api/v1/system-events",
+            "/api/v1/definitions",
+        }:
             assert set(request.url.params) <= {"limit", "cursor"}
         else:
             assert not request.url.query
@@ -121,6 +145,28 @@ def test_t14_cli_covers_api_and_rotates(
         "AdminBootstrapped",
         "SessionRevoked",
     }
+    with Session(app_database) as db, db.begin():
+        designers = Group(name="Designers")
+        db.add(designers)
+        db.flush()
+        db.add(GroupMembership(group_id=designers.id, user_id=uid, source=Source.local))
+    archive = tmp_path / "draft.zip"
+    with ZipFile(archive, "w") as bundle:
+        bundle.writestr("process.bpmn", DRAFT)
+        bundle.writestr("assets/example", b"x" * 70000)
+    deployed = runner.invoke(
+        app, ["definitions", "deploy", str(archive)], catch_exceptions=False
+    )
+    assert deployed.exit_code == 0, deployed.output
+    view = json.loads(deployed.stdout)
+    definition_id = view["id"]
+    assert view["version"] == 1 and view["start_ref"] == "author"
+    shown = runner.invoke(
+        app, ["definitions", "show", definition_id], catch_exceptions=False
+    )
+    assert json.loads(shown.stdout) == view
+    listed = runner.invoke(app, ["definitions", "list"], catch_exceptions=False)
+    assert json.loads(listed.stdout) == {"items": [view], "next_cursor": None}
     assert runner.invoke(app, ["logout"], catch_exceptions=False).exit_code == 0
     assert not token_file.exists()
     with Session(app_database) as db:

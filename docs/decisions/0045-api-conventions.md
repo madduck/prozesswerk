@@ -44,6 +44,10 @@ next pass.
 
 ## History
 
+- 2026-12-16: Definition uploads take a ZIP body and a UUID retry key. Migration
+  `0013` links the designer and key to the immutable version until the receipt
+  expires. Only new versions produce `DefinitionDeployed`.
+
 - 2026-12-13: Accepted.
 - 2026-12-15: Separate browser cookie transport from bearer token responses.
 - 2026-12-15: Bound authentication bodies to 64 KiB before JSON decoding and

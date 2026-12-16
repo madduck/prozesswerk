@@ -76,3 +76,13 @@ class DefinitionAsset(SQLModel, table=True):
     path: str = Field(sa_type=sa.Text, primary_key=True)
     sha256: str = Field(sa_type=sa.Text)
     content: bytes
+
+
+class DeploymentReceipt(SQLModel, table=True):
+    """The version returned for a designer’s deployment key."""
+
+    __tablename__ = "deployment_receipt"
+    actor_id: UUID = Field(foreign_key="user.id", primary_key=True)
+    key: UUID = Field(primary_key=True)
+    definition_id: UUID = Field(foreign_key="definition.id")
+    expires_at: datetime = Field(sa_type=sa.DateTime(timezone=True))

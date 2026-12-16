@@ -13,6 +13,7 @@ class SystemEventType(StrEnum):
 
     AdminBootstrapped = "AdminBootstrapped"
     SessionRevoked = "SessionRevoked"
+    DefinitionDeployed = "DefinitionDeployed"
 
 
 class SystemEvent(SQLModel, table=True):

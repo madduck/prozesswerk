@@ -1,0 +1,117 @@
+"""Check deployment, retries and reads of immutable definitions."""
+
+from datetime import UTC, datetime, timedelta
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+from uuid import uuid4
+from zipfile import ZipFile
+
+import pytest
+from sqlmodel import Session, select
+
+from prozesswerk.auth.sessions import RequestConflict
+from prozesswerk.db.audit import SystemEvent, SystemEventType
+from prozesswerk.db.definitions import DefinitionActor, DefinitionAsset
+from prozesswerk.db.identity import Group, GroupMembership, Identity, Source, User
+from prozesswerk.processes.deployment import deploy, page, show
+
+_AT = datetime(2026, 1, 1, tzinfo=UTC)
+_TTL = timedelta(hours=1)
+_XML = Path("examples/team-signoff/bundle/process.bpmn").read_bytes()
+
+
+def _bundle(xml: bytes = _XML, content: bytes = b"Done") -> bytes:
+    data = BytesIO()
+    with ZipFile(data, "w") as archive:
+        archive.writestr("process.bpmn", xml)
+        archive.writestr("templates/message.txt", content)
+    return data.getvalue()
+
+
+@pytest.fixture
+def designer(session: Session) -> GroupMembership:
+    """Grant deployment rights and provide the example’s actors."""
+    group = Group(name="Designers")
+    user = User(display_name="Jane")
+    session.add_all([group, Group(name="Finance"), user])
+    session.flush()
+    grant = GroupMembership(user_id=user.id, group_id=group.id, source=Source.local)
+    session.add(grant)
+    for name in ("jane", "joe", "alice", "emily"):
+        session.add(Identity(provider="local", subject=name, user_id=user.id))
+    session.flush()
+    return grant
+
+
+@pytest.mark.story("US-DES-01")
+def test_versions(session: Session, designer: GroupMembership) -> None:
+    actor, key = designer.user_id, uuid4()
+    raw = _bundle()
+    first = deploy(session, actor, raw, key, _AT, _TTL)
+    assert (first.name, first.version) == ("Team sign-off", 1)
+    assert (first.start_kind, first.start_ref) == ("person", "jane")
+    assert first.actors["finance"] == "group"
+    assert (
+        session.exec(select(DefinitionActor).where(DefinitionActor.name == "jane"))
+        .one()
+        .ref
+        == actor
+    )
+    files = {
+        f.path: f.content
+        for f in session.exec(select(DefinitionAsset))
+        if f.sha256 == sha256(f.content).hexdigest()
+    }
+    assert files == {"process.bpmn": _XML, "templates/message.txt": b"Done"}
+    assert deploy(session, actor, raw, uuid4(), _AT, _TTL) == first
+    changed = _bundle(content=b"Finished")
+    with pytest.raises(RequestConflict):
+        deploy(session, actor, changed, key, _AT, _TTL)
+    second = deploy(session, actor, changed, uuid4(), _AT + _TTL / 2, _TTL)
+    assert second.version == 2
+    assert deploy(session, actor, raw, key, _AT + _TTL / 2, _TTL) == first
+    assert deploy(session, actor, changed, key, _AT + _TTL, _TTL) == second
+    session.expire_all()
+    assert show(session, first.id) == first
+    events = session.exec(
+        select(SystemEvent).where(
+            SystemEvent.type == SystemEventType.DefinitionDeployed
+        )
+    ).all()
+    assert len(events) == 2
+    assert all(event.actor == str(actor) for event in events)
+    result = page(session, 1, None)
+    assert result.items == [second]
+    assert result.next_cursor == second.id
+    last = page(session, 1, result.next_cursor)
+    assert last.items == [first]
+    assert last.next_cursor is None
+
+
+def test_access(session: Session, designer: GroupMembership) -> None:
+    actor, key = designer.user_id, uuid4()
+    raw = _bundle(_XML.replace(b' name="Team sign-off"', b""))
+    assert deploy(session, actor, raw, key, _AT, _TTL).name == "team_signoff"
+    session.delete(designer)
+    session.flush()
+    with pytest.raises(PermissionError):
+        deploy(session, actor, raw, key, _AT, _TTL)
+    with pytest.raises(PermissionError):
+        deploy(session, actor, b"invalid", uuid4(), _AT, _TTL)
+
+
+def test_invalid(session: Session, designer: GroupMembership) -> None:
+    for raw in (
+        b"invalid",
+        _bundle(_XML.replace(b'group="Finance"', b'group="Missing"')),
+    ):
+        with pytest.raises(ValueError):
+            deploy(session, designer.user_id, raw, uuid4(), _AT, _TTL)
+    assert page(session, 1, None).items == []
+    with pytest.raises(ValueError):
+        page(session, 1, uuid4())
+    with pytest.raises(ValueError):
+        page(session, 0, None)
+    with pytest.raises(LookupError):
+        show(session, uuid4())

@@ -27,6 +27,9 @@ rewriting the model.
 
 ## History
 
+- 2026-12-16: `prozesswerk.processes.deployment` uses a transaction advisory
+  lock to serialise assignment of version numbers and retry keys.
+
 - 2026-12-16: `prozesswerk.db.definitions` uses `NULLS NOT DISTINCT` to prevent
   duplicate start rules with a null reference (migration `0012`).
 

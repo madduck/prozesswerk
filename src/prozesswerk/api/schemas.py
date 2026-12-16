@@ -1,12 +1,34 @@
 """Wire models shared by the API and command-line client."""
 
 from datetime import UTC, datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
 from ..auth.fields import StoredText
 from ..config.oidc import Endpoint
+
+StartKind = Literal["any_authenticated", "group", "person"]
+
+
+class DefinitionView(BaseModel):
+    """One immutable version, its start rule and declared actor kinds."""
+
+    id: UUID
+    name: str
+    version: int
+    bundle_hash: str
+    start_kind: StartKind
+    start_ref: str | None
+    actors: dict[str, str]
+
+
+class DefinitionPage(BaseModel):
+    """A page of deployed versions, newest first."""
+
+    items: list[DefinitionView]
+    next_cursor: UUID | None
 
 
 class AuditEntry(BaseModel):

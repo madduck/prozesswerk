@@ -67,6 +67,18 @@ attempts return 429.
 
 ## Definitions (`processes`)
 
+The first release path supports deploy, list and show for checklists. Send the
+ZIP as the request body with `Content-Type: application/zip`, a UUID in
+`Idempotency-Key` and `X-Prozesswerk-Request: 1`. The archive and its expanded
+contents must each fit in 5 MiB. The BPMN declares the start rule. For example,
+`prozesswerk definitions deploy draft.zip` reads the rule from `process.bpmn`.
+
+Deploy and show return `id`, `name`, `version`, `bundle_hash`, `start_kind`,
+`start_ref` (the slot name) and `actors` (slot names mapped to kinds). List
+returns these records in `items` with `next_cursor`. Repacking the same files
+returns the existing version. Reusing an unexpired key for different files
+returns 409. The server checks `Designers` membership on every upload.
+
 | Method and path                 | Purpose                                                                                                       | Who                    | CLI                      |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------- | ------------------------ |
 | `POST /definitions`             | Deploys a bundle (zip): BPMN, templates and assets (ADR-0048). Includes the start rule (ADR-0035).            | `Designers`            | `definitions deploy`     |

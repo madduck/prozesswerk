@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime
 from gettext import gettext as _
+from pathlib import Path
 from typing import Annotated
 from uuid import UUID, uuid4
 
@@ -12,12 +13,15 @@ from sqlmodel import Session
 
 from ..api.schemas import LocalCredentials
 from ..auth.bootstrap import AdministratorExists, UsernameTaken, bootstrap
+from ..config.bundle import BundleConfig
 from ..db.engine import database_engine
 from . import client
 
 app = typer.Typer(no_args_is_help=True)
 admin = typer.Typer(no_args_is_help=True)
 app.add_typer(admin, name="admin")
+definitions = typer.Typer(no_args_is_help=True)
+app.add_typer(definitions, name="definitions")
 sessions = typer.Typer(no_args_is_help=True)
 app.add_typer(sessions, name="sessions")
 system_events = typer.Typer(no_args_is_help=True)
@@ -48,6 +52,40 @@ def whoami(server: Server = None) -> None:
 def logout(server: Server = None) -> None:
     """Revoke the current session over HTTP."""
     client.run("logout", server)
+
+
+@definitions.command(help=_("Deploy a definition bundle."))
+def deploy(
+    bundle: Path,
+    idempotency_key: UUID | None = None,
+    server: Server = None,
+) -> None:
+    """Upload a ZIP bundle with the start rule embedded in the BPMN."""
+    limit = BundleConfig().max_bundle_bytes
+    try:
+        with bundle.open("rb") as stream:
+            data = stream.read(limit + 1)
+    except OSError:
+        raise typer.BadParameter(_("Cannot read the bundle.")) from None
+    if len(data) > limit:
+        raise typer.BadParameter(_("The bundle exceeds 5 MiB."))
+    client.run(client.Deploy(data, idempotency_key or uuid4()), server)
+
+
+@definitions.command("list", help=_("List deployed definitions, newest first."))
+def list_definitions(
+    limit: Annotated[int, typer.Option(min=1, max=200)] = 50,
+    cursor: UUID | None = None,
+    server: Server = None,
+) -> None:
+    """Show one page of deployed versions."""
+    client.run(client.ListDefinitions(limit, cursor), server)
+
+
+@definitions.command("show", help=_("Show a deployed definition."))
+def show_definition(definition_id: UUID, server: Server = None) -> None:
+    """Show one version with its start rule and actors."""
+    client.run(client.ShowDefinition(definition_id), server)
 
 
 @system_events.command("list", help=_("List privileged actions, newest first."))

@@ -159,6 +159,8 @@ the outcome in the relevant ADR or spec.
 - `prozesswerk.auth.sessions` relies on PostgreSQL `READ COMMITTED` and row
   locks for refresh rotation. It uses `pg_advisory_xact_lock` to serialise
   provisioning for a provider and subject.
+- `prozesswerk.processes.deployment` takes a PostgreSQL advisory lock after
+  validation. Revisit serialisation across names if deployment rates warrant it.
 - `prozesswerk.db.definitions` uses `UNIQUE NULLS NOT DISTINCT` for start rules
   in migration `0012`. The runtime role can read and insert definition records
   but cannot update or delete them.

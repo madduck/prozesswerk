@@ -26,6 +26,8 @@ from pydantic_settings import (
 
 from ..api.schemas import (
     CurrentUser,
+    DefinitionPage,
+    DefinitionView,
     DevicePoll,
     DeviceStart,
     LocalCredentials,
@@ -55,7 +57,37 @@ class ListEvents:
     cursor: UUID | None
 
 
-Action = Literal["login", "whoami", "logout"] | Revoke | ListEvents
+@dataclass(frozen=True)
+class Deploy:
+    """Upload a definition with a retry key."""
+
+    bundle: bytes
+    key: UUID
+
+
+@dataclass(frozen=True)
+class ListDefinitions:
+    """Page through deployed versions."""
+
+    limit: int
+    cursor: UUID | None
+
+
+@dataclass(frozen=True)
+class ShowDefinition:
+    """Fetch one deployed version."""
+
+    definition_id: UUID
+
+
+Action = (
+    Literal["login", "whoami", "logout"]
+    | Revoke
+    | ListEvents
+    | Deploy
+    | ListDefinitions
+    | ShowDefinition
+)
 
 
 class ClientSettings(BaseSettings):
@@ -169,15 +201,33 @@ async def _request(
             response = await http.post("auth/logout", headers=headers)
             response.raise_for_status()
             path.unlink()
-        elif isinstance(action, ListEvents):
+        elif isinstance(action, (Deploy, ShowDefinition)):
+            if isinstance(action, Deploy):
+                headers["Content-Type"] = "application/zip"
+                headers["Idempotency-Key"] = str(action.key)
+                response = await http.post(
+                    "definitions", content=action.bundle, headers=headers
+                )
+            else:
+                response = await http.get(
+                    f"definitions/{action.definition_id}", headers=headers
+                )
+            response.raise_for_status()
+            typer.echo(
+                DefinitionView.model_validate_json(response.content).model_dump_json()
+            )
+        elif isinstance(action, (ListEvents, ListDefinitions)):
             params = {"limit": str(action.limit)}
             if action.cursor is not None:
                 params["cursor"] = str(action.cursor)
-            response = await http.get("system-events", headers=headers, params=params)
+            page: type[SystemEvents | DefinitionPage]
+            if isinstance(action, ListEvents):
+                endpoint, page = "system-events", SystemEvents
+            else:
+                endpoint, page = "definitions", DefinitionPage
+            response = await http.get(endpoint, headers=headers, params=params)
             response.raise_for_status()
-            typer.echo(
-                SystemEvents.model_validate_json(response.content).model_dump_json()
-            )
+            typer.echo(page.model_validate_json(response.content).model_dump_json())
         elif isinstance(action, Revoke):
             headers["Idempotency-Key"] = action.key
             request = RevokeRequest(reason=action.reason)

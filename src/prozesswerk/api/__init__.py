@@ -30,6 +30,7 @@ from ..auth.sessions import (
 )
 from ..auth.tokens import Access
 from ..config.auth import AuthConfig
+from ..config.bundle import BundleConfig
 from ..config.cleanup import CleanupConfig
 from ..config.session import SessionConfig
 from ..db.audit import system_events
@@ -37,6 +38,7 @@ from ..db.engine import database_ready
 from ..db.identity import User
 from .authentication import ACCESS_COOKIE, Authentication
 from .browser import register_browser
+from .definitions import register_definitions
 from .schemas import (
     AuditEntry,
     CurrentUser,
@@ -65,7 +67,11 @@ class AuthRoute(APIRoute):
                 and request.headers.get("X-Prozesswerk-Request") != "1"
             ):
                 raise HTTPException(403)
-            remaining = 64 * 1024
+            remaining = (
+                BundleConfig().max_bundle_bytes
+                if self.path == "/api/v1/definitions" and request.method == "POST"
+                else 64 * 1024
+            )
 
             async def receive() -> Message:
                 nonlocal remaining
@@ -180,6 +186,7 @@ def create_app(
 
     authentication = Authentication(sessions, clock, auth.websocket_origins)
     app.state.authentication = authentication
+    register_definitions(app, engine, authentication, clock, retention)
     current_user = authentication.current_user
 
     if login is not None:
