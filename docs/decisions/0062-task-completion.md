@@ -26,13 +26,21 @@ knowledge of Finance or any other example group.
 ## Consequences
 
 Use task, submission, activation and completion in general requirements. The
-same counting machinery can support several completion rules. Existing names
-such as `ApprovalSubmitted`, `RoundClosed` and `/tasks/{id}/votes` do not
-require a ballot. This decision changes neither stored events nor wire formats.
-Review the definition syntax and the fixture separately before implementing
-deployment. Test the checklist without voting rules.
+same counting machinery can support several completion rules. Ordinary steps use
+`pw:completion` (default `one`). Only `pw:quorum` declares a voting step. They
+are mutually exclusive. A missing choice on ordinary work means `count`. Never
+infer a vote from a missing choice.
+
+Use `POST /tasks/{id}/submissions` and `tasks submit` for both kinds of work.
+`TaskSubmitted` records one actor’s response. `ActivationClosed` ends input for
+that activation. Its automatic close reason is `completion` for ordinary work
+and `quorum` for voting. `StepCompleted` records the resulting output and
+successors. The task status is `submitted` and `submitted_seq` identifies its
+event. Use these names from the first implementation, without aliases.
 
 ## History
 
 - 2026-12-16: Accepted. Clarifies the scope of ADR-0017, ADR-0037, ADR-0040,
   ADR-0044 and ADR-0051.
+- 2026-12-16: Replace voting-specific names in the planned submission contract
+  and both checklist snapshots before implementing process persistence.

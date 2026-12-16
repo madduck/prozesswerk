@@ -76,7 +76,8 @@ mistakes before any run runs.
 - Deploying changed content creates a new version.
 - An element outside the supported subset is rejected, and the error names the
   element and its location.
-- A `count(0)` or `percent(101)` quorum is rejected at deploy time.
+- A completion or quorum rule of `count(0)` or `percent(101)` is rejected at
+  deploy time.
 
 **US-DES-02. Designing a form.** As a designer, I describe the data an actor
 submits in JSON Schema, so the form and its validation come from one source.
@@ -168,8 +169,9 @@ moves on.
   submission was already received (ADR-0037).
 - A submission that fails validation is returned with the failing fields and is
   not recorded.
-- A valid submission records `ApprovalSubmitted`. That event name does not imply
-  a vote. The step advances when its completion rule is met.
+- A valid submission records `TaskSubmitted` and marks the task `submitted`.
+  When the work is done, `ActivationClosed` records `completion` and the step
+  advances.
 - The designer can require one assigned person, any group member, everyone or a
   specified number of distinct actors. Finishing one step cannot satisfy a
   different branch’s requirement.
@@ -391,8 +393,8 @@ and get the same state as the live run.
 
 - Replay uses the pinned definition version.
 - Replay does not read the wall clock or call services.
-- Recorded quorum results and service results are used as recorded. A
-  re-evaluation mismatch is reported.
+- Recorded completion thresholds, voting quorums and service results are used as
+  recorded. A re-evaluation mismatch is reported.
 
 **US-AUD-03. Protecting sensitive data.** As an auditor without access to form
 values, I see that a field was submitted and its hash, but not its value.

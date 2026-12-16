@@ -21,10 +21,7 @@
       <extensionElements>
         <pw:actor source="slot" ref="jane"/>
         <pw:label action="Draft done" done="Drafted"/>
-        <pw:choices>
-          <pw:choice code="count" label="Draft done"/>
-        </pw:choices>
-        <pw:quorum expr="one"/>
+        <pw:completion expr="one"/>
         <pw:form>{"type": "object", "required": ["summary"],
           "properties": {"summary": {"type": "string"}}}</pw:form>
       </extensionElements>
@@ -35,12 +32,7 @@
       <extensionElements>
         <pw:actor source="slot" ref="finance"/>
         <pw:label action="Sign off" done="Signed off"/>
-        <pw:choices>
-          <pw:choice code="count" label="Sign off"/>
-          <pw:choice code="note" label="Raise a concern"/>
-          <pw:choice code="veto" label="Reject"/>
-        </pw:choices>
-        <pw:quorum expr="one"/>
+        <pw:completion expr="one"/>
       </extensionElements>
     </userTask>
     <sequenceFlow id="f2" sourceRef="signoff" targetRef="fork"/>
@@ -53,16 +45,14 @@
       <extensionElements>
         <pw:actor source="slot" ref="joe"/>
         <pw:label action="Done" done="Done"/>
-        <pw:choices><pw:choice code="count" label="Done"/></pw:choices>
-        <pw:quorum expr="one"/>
+        <pw:completion expr="one"/>
       </extensionElements>
     </userTask>
     <userTask id="alice_task" name="Alice's task">
       <extensionElements>
         <pw:actor source="slot" ref="alice"/>
         <pw:label action="Done" done="Done"/>
-        <pw:choices><pw:choice code="count" label="Done"/></pw:choices>
-        <pw:quorum expr="one"/>
+        <pw:completion expr="one"/>
       </extensionElements>
     </userTask>
     <sequenceFlow id="f5" sourceRef="joe_task" targetRef="join"/>
@@ -75,8 +65,7 @@
       <extensionElements>
         <pw:actor source="slot" ref="emily"/>
         <pw:label action="Submit" done="Submitted"/>
-        <pw:choices><pw:choice code="count" label="Submit"/></pw:choices>
-        <pw:quorum expr="one"/>
+        <pw:completion expr="one"/>
         <pw:form>{"type": "object", "required": ["deliverable"],
           "properties": {"deliverable": {"type": "string"}}}</pw:form>
       </extensionElements>

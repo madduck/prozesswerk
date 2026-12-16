@@ -52,8 +52,8 @@ are in `docs/decisions/`, indexed in its README.
   definition asks people to vote (ADR-0062).
 - Keep names and business rules in definitions and fixtures. Finance is an
   example group, never a built-in role, permission, default or code path.
-- Keep existing API and event identifiers stable. Do not copy their historical
-  voting terms into ordinary task labels, requirements or new concepts. Test a
+- Use `tasks submit`, `TaskSubmitted` and `ActivationClosed` for submissions.
+  Use `pw:completion` for work and reserve `pw:quorum` for voting. Test a
   process without votes before testing voting-specific cases.
 
 ## Engine rules

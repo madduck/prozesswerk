@@ -7,8 +7,8 @@ The scenario and its expected behaviour are in
 `tests/golden/test_team_signoff.py`, next to the test that checks them.
 
 Finance is an example group. Mary and Ben share responsibility for one sign-off.
-Either can do it. They do not vote on the draft. The current BPMN fixture still
-lists extra choices under review (see `docs/notes-to-future-self.md`).
+Either can do it. All five steps use `pw:completion` with `one`. The parallel
+join still waits for both Joe’s task and Alice’s task. Nobody votes.
 
 Notes on the process:
 

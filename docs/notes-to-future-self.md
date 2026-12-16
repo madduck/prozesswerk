@@ -215,9 +215,8 @@ the outcome in the relevant ADR or spec.
   differ. An actor can return to the previous step as a normal outcome. Only the
   owner may terminate a run unless a step explicitly offers termination. A
   missed deadline can trigger escalation, or a step can offer it explicitly.
-  Reconcile return with ADR-0038, especially after parallel work. The sample
-  offers rejection without a permitted veto or route. Do not infer what the
-  group meant by rejection or change the golden traces.
+  Reconcile return with ADR-0038, especially after parallel work. Keep rejection
+  separate from the checklist’s shared sign-off (ADR-0062).
 - **Worker fairness.** If long chains of automatic transitions delay other runs,
   measure the delay and evaluate a replenishing per-run budget at committed
   transition boundaries (ADR-0056).

@@ -27,8 +27,8 @@ vote. The round closes when a named actor closes it manually (`pw:close`), or
 its deadline passes. A block does not close the round. Closing with quorum and
 no block gives `ok`. Closing without quorum gives `expired`, unless the process
 owner forces it (ADR-0041 covers owner overrides), which gives `forced`. Manual
-close is an engine command recorded as `RoundClosed`, not a BPMN message event,
-which keeps the subset small.
+close is an engine command recorded as `ActivationClosed`, not a BPMN message
+event, which keeps the subset small.
 
 ## Consequences
 
@@ -39,6 +39,8 @@ spike, because the engine cancels outstanding runs itself in auto mode. Blocking
 default is not allowed, so a step that must allow blocking says so.
 
 ## History
+
+- 2026-12-16: Record voting closure with the shared activation event (ADR-0062).
 
 - 2026-12-16: Scope voting rules to explicit voting steps (ADR-0062).
 

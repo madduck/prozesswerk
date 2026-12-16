@@ -24,11 +24,15 @@ whose submissions met the threshold.
 ## Consequences
 
 The worklist is a single indexed read on actor and state. Deep links map to
-exactly one row. Quorum is never stored as state on a row. Literal quorum
+exactly one row. Store `completion_expr` and `completion_result` on the
+activation, not each task. Check both completion and quorum rules. Literal
 arguments are checked at deploy time, and runtime results are checked at
 activation.
 
 ## History
+
+- 2026-12-16: Share completion fields between ordinary work and voting
+  (ADR-0062).
 
 - 2026-12-16: Distinguish completing work from voting (ADR-0062).
 

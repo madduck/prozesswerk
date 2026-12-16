@@ -212,20 +212,21 @@ The panel, tool and retry policy belong to this example.
 </serviceTask>
 ```
 
-| Element          | Applies to     | Required                          | Meaning                                                                                                                                                              |
-| ---------------- | -------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pw:actor`       | User task      | Yes                               | Who may act. See Actor resolution.                                                                                                                                   |
-| `pw:form`        | User task      | Yes                               | JSON Schema for each actor's submission.                                                                                                                             |
-| `pw:quorum`      | User task      | No, default `one`                 | Number of submissions needed. On voting steps only `count` votes qualify.                                                                                            |
-| `pw:veto`        | User task      | No, default not allowed           | Whether any actor may block the round.                                                                                                                               |
-| `pw:close`       | User task      | No                                | Actors who may close the round early.                                                                                                                                |
-| `pw:proxy`       | User task      | No, default not allowed           | Whether the process owner may complete a task for its actors. Option `ownerAsActor` (default `forbid`) controls whether the owner may also do so for their own task. |
-| `pw:advance`     | User task      | No, default `belowQuorum="false"` | Whether the process owner may close without quorum.                                                                                                                  |
-| `pw:escalation`  | Boundary timer | No, repeatable                    | Strategy that fires when the timer does. See Escalation.                                                                                                             |
-| `pw:call`        | Service task   | Yes                               | Tool name and input expressions.                                                                                                                                     |
-| `pw:retry`       | Service task   | No, default `standard`            | Named retry policy. See Retry policies.                                                                                                                              |
-| `pw:onExhausted` | Service task   | No, default `park`                | Where to go when retries run out.                                                                                                                                    |
-| `pw:reversible`  | Service task   | No, default `true`                | Set `false` to refuse any revert that would pass this task (ADR-0039).                                                                                               |
+| Element          | Applies to         | Required                          | Meaning                                                                                                                                                              |
+| ---------------- | ------------------ | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pw:actor`       | User task          | Yes                               | Who may act. See Actor resolution.                                                                                                                                   |
+| `pw:form`        | User task          | Yes                               | JSON Schema for each actor's submission.                                                                                                                             |
+| `pw:completion`  | Ordinary user task | No, default `one`                 | Number of distinct actors who must submit work.                                                                                                                      |
+| `pw:quorum`      | Voting task        | Yes                               | Number of `count` votes needed.                                                                                                                                      |
+| `pw:veto`        | User task          | No, default not allowed           | Whether any actor may block the round.                                                                                                                               |
+| `pw:close`       | User task          | No                                | Actors who may close the round early.                                                                                                                                |
+| `pw:proxy`       | User task          | No, default not allowed           | Whether the process owner may complete a task for its actors. Option `ownerAsActor` (default `forbid`) controls whether the owner may also do so for their own task. |
+| `pw:advance`     | User task          | No, default `belowQuorum="false"` | Whether the process owner may close without quorum.                                                                                                                  |
+| `pw:escalation`  | Boundary timer     | No, repeatable                    | Strategy that fires when the timer does. See Escalation.                                                                                                             |
+| `pw:call`        | Service task       | Yes                               | Tool name and input expressions.                                                                                                                                     |
+| `pw:retry`       | Service task       | No, default `standard`            | Named retry policy. See Retry policies.                                                                                                                              |
+| `pw:onExhausted` | Service task       | No, default `park`                | Where to go when retries run out.                                                                                                                                    |
+| `pw:reversible`  | Service task       | No, default `true`                | Set `false` to refuse any revert that would pass this task (ADR-0039).                                                                                               |
 
 Sequence flow conditions are CEL. CEL is deterministic and not Turing-complete.
 
@@ -277,9 +278,11 @@ one eligible person can finish it. A team can also require everyone or a
 specified number of different people to submit. Once the rule is met, the engine
 cancels any remaining tasks for that step, not other branches.
 
-The existing `pw:quorum` expression calculates the required number once per
-activation. It uses CEL. An ordinary submission counts as one completion. On a
-voting step, only `count` votes contribute to quorum.
+Use `<pw:completion expr="one"/>` for ordinary work and `pw:quorum` instead for
+voting. Reject a step that declares both. Without either, one submission
+finishes the work. Evaluate the CEL expression once per activation. Ordinary
+work records `count` without asking the actor to choose. A voting step requires
+an explicit choice. Only `count` votes contribute to quorum.
 
 | Expression   | Meaning                                                         |
 | ------------ | --------------------------------------------------------------- |
@@ -293,7 +296,7 @@ voting step, only `count` votes contribute to quorum.
 - Literal arguments are checked at deploy time. `count(0)`, `percent(0)`,
   `percent(101)` and negative counts are rejected.
 - The result must be an integer from 1 to the number of actors. Otherwise the
-  run parks with reason `InvalidQuorum`.
+  run parks with `InvalidCompletion` for work or `InvalidQuorum` for voting.
 - `StepActivated` records the actor list, the expression and the result.
 
 ## Voting steps
@@ -319,14 +322,14 @@ one vote in that round.
   recorded as submitter.
 - The round closes on quorum (auto-advance), by manual close, at a deadline or
   by forced advance. A block does not close the round. Closing emits
-  `RoundClosed` with its reason and outcome. A round with any block closes as
-  `veto`.
+  `ActivationClosed` with its reason and outcome. A round with any block closes
+  as `veto`.
 
 **Proxy votes.** Allowed only where `pw:proxy` is set. Only the process owner
 may cast one, only for an actor in the open round who has not yet voted, and it
-requires a reason. It is an `ApprovalSubmitted` event with `submitted_by` set to
-the owner, `on_behalf_of` set to the actor, and a source of `proxy`. The actor
-is notified.
+requires a reason. It is a `TaskSubmitted` event with `submitted_by` set to the
+owner, `on_behalf_of` set to the actor, and a source of `proxy`. The actor is
+notified.
 
 **Forced advance.** `pw:advance belowQuorum="true"` lets the process owner close
 a round without quorum. The outcome is `forced`.
@@ -370,8 +373,7 @@ by the interface that owns the page, never by the engine (ADR-0047).
 
 - An interface reads `GET /api/v1/tasks/<task-id>`, which returns the form
   schema, data policy, run version and deadline.
-- The existing submission route is `POST /api/v1/tasks/<task-id>/votes`. The
-  route name does not make the action a vote (ADR-0062). It carries the run
+- Submit work with `POST /api/v1/tasks/<task-id>/submissions`. Include the run
   version the form was rendered against, for optimistic concurrency, and an
   idempotency key.
 - Assignment is re-checked at submit time, so reassignment takes effect on the
@@ -571,28 +573,28 @@ constraint on that pair guards concurrent writers.
 Each event records its type, payload, actor identity, session id, recorded time,
 and definition version. Payloads carry a schema version.
 
-| Event                    | Recorded when                                                                                                                              |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `DefinitionDeployed`     | A definition version is stored.                                                                                                            |
-| `RunStarted`             | A run starts. Records the starter.                                                                                                         |
-| `StepActivated`          | A step activates. Records its parent activation, the actor set, the quorum expression and result, and the escalation schedule.             |
-| `TaskCreated`            | A user task gets its id and URL.                                                                                                           |
-| `ApprovalSubmitted`      | An actor submits work (`count`) or casts a vote (`count`, `note` or `veto`). Records `submitted_by`, `on_behalf_of`, reason and source.    |
-| `TaskReassigned`         | An administrator changes the actors on an open task. Records who changed it, the actors removed and added.                                 |
-| `RoundClosed`            | A user step closes. Records reason (quorum, manual, deadline, forced) and outcome.                                                         |
-| `StepCompleted`          | A step completes. Records the activation id, the output, and the activations it caused.                                                    |
-| `EscalationFired`        | A scheduled escalation runs.                                                                                                               |
-| `ServiceAttemptStarted`  | Before each call. Records the attempt number and idempotency key.                                                                          |
-| `ServiceAttempted`       | A service attempt ends, with outcome and error class.                                                                                      |
-| `ServiceCompleted`       | A service call succeeds.                                                                                                                   |
-| `UnknownOutcomeResolved` | A reconciliation task is answered: the result is supplied, or the call is confirmed failed (ADR-0042). Records the actor and the decision. |
-| `RetryScheduled`         | A retry is queued, with its time.                                                                                                          |
-| `RunParked`              | A run parks. Records the reason.                                                                                                           |
-| `RunResumed`             | A parked run resumes.                                                                                                                      |
-| `NotificationSent`       | A notification is delivered. Records channel and delivery id.                                                                              |
-| `NotificationFailed`     | A notification exhausts its retries.                                                                                                       |
-| `RunReverted`            | A revert or reopen. Records target, actor, reason and whether the run had completed.                                                       |
-| `RunCompleted`           | An end event is reached.                                                                                                                   |
+| Event                    | Recorded when                                                                                                                                |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DefinitionDeployed`     | A definition version is stored.                                                                                                              |
+| `RunStarted`             | A run starts. Records the starter.                                                                                                           |
+| `StepActivated`          | A step activates. Records its parent activation, the actor set, the completion or quorum expression and result, and the escalation schedule. |
+| `TaskCreated`            | A user task gets its id and URL.                                                                                                             |
+| `TaskSubmitted`          | An actor submits work (`count`) or casts a vote (`count`, `note` or `veto`). Records `submitted_by`, `on_behalf_of`, reason and source.      |
+| `TaskReassigned`         | An administrator changes the actors on an open task. Records who changed it, the actors removed and added.                                   |
+| `ActivationClosed`       | A user step closes. Records reason (`completion`, `quorum`, `manual_close`, `deadline`, `forced`) and outcome.                               |
+| `StepCompleted`          | A step completes. Records the activation id, the output, and the activations it caused.                                                      |
+| `EscalationFired`        | A scheduled escalation runs.                                                                                                                 |
+| `ServiceAttemptStarted`  | Before each call. Records the attempt number and idempotency key.                                                                            |
+| `ServiceAttempted`       | A service attempt ends, with outcome and error class.                                                                                        |
+| `ServiceCompleted`       | A service call succeeds.                                                                                                                     |
+| `UnknownOutcomeResolved` | A reconciliation task is answered: the result is supplied, or the call is confirmed failed (ADR-0042). Records the actor and the decision.   |
+| `RetryScheduled`         | A retry is queued, with its time.                                                                                                            |
+| `RunParked`              | A run parks. Records the reason.                                                                                                             |
+| `RunResumed`             | A parked run resumes.                                                                                                                        |
+| `NotificationSent`       | A notification is delivered. Records channel and delivery id.                                                                                |
+| `NotificationFailed`     | A notification exhausts its retries.                                                                                                         |
+| `RunReverted`            | A revert or reopen. Records target, actor, reason and whether the run had completed.                                                         |
+| `RunCompleted`           | An end event is reached.                                                                                                                     |
 
 Current state is a fold over the log. Projections such as `task` and `run_state`
 may be materialised for queries. They are rebuildable and are never the source
@@ -625,8 +627,9 @@ while the data it needs still exists. If a replay needs a redacted value, it
 stops and reports the missing record. It does not guess.
 
 The audit trail is the event log itself. It stays complete and readable after
-redaction. Quorum results and resolved actor sets are recorded in their events,
-so the record of who was asked and who decided survives redaction.
+redaction. Completion thresholds, voting quorums and resolved actor sets are
+recorded in their events, so the record of who was asked and who decided
+survives redaction.
 
 Retention and erasure policy is deferred. The reference design is what lets it
 be added later without touching the event log.

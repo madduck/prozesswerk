@@ -25,7 +25,7 @@ or `veto`. Declared with `pw:choice`.
 **Closing.** Ending an activation. On a voting step, this ends the voting phase.
 A round closes by quorum (for auto-advancing steps), by a named actor
 (`pw:close`), by its deadline, or by a forced override. A veto does not close a
-round. Recorded as `RoundClosed`.
+round. Recorded as `ActivationClosed`.
 
 **Completion rule.** How much work the step requires: one person, anyone in a
 group, everyone or a specified number of people. Separate parallel steps have
@@ -94,8 +94,8 @@ status is `parked` and it records a reason. Parked runs are retried indefinitely
 (ADR-0021).
 
 **Park reason.** Why a run is parked: `ServiceExhausted`,
-`ActorResolutionFailed`, `InvalidQuorum`, `NoRouteAvailable` or
-`OutcomeUnknown`.
+`ActorResolutionFailed`, `InvalidCompletion`, `InvalidQuorum`,
+`NoRouteAvailable` or `OutcomeUnknown`.
 
 **Process.** A set of steps and rules that coordinate work. A step can depend on
 a deliverable or on several other steps. A vote is one possible activity, not a

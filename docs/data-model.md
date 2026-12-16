@@ -88,17 +88,17 @@ Primary key: `(definition_id, kind, ref)`.
 A run of one definition (ADR-0014). The current state is a projection,
 rebuildable from events.
 
-| Column          | Type                                     | Notes                                                                                                                                       |
-| --------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`            | uuid, primary key                        |                                                                                                                                             |
-| `definition_id` | uuid, references `definition`            | Pinned for life. Never updated.                                                                                                             |
-| `starter_id`    | uuid, references `user`                  | Set at start. Never updated.                                                                                                                |
-| `status`        | enum: `running`, `parked`, `completed`   | Projection.                                                                                                                                 |
-| `park_reason`   | enum, nullable                           | Set while `status` is `parked`. Values: `ServiceExhausted`, `ActorResolutionFailed`, `InvalidQuorum`, `NoRouteAvailable`, `OutcomeUnknown`. |
-| `head_seq`      | integer                                  | Sequence number of the last event. Used to order writes (see below).                                                                        |
-| `started_at`    | timestamptz                              |                                                                                                                                             |
-| `kickoff_ref`   | uuid, nullable, references `data_record` | Kickoff data, if the start form was used (ADR-0036). Set at start, never updated.                                                           |
-| `completed_at`  | timestamptz, nullable                    | Cleared when a completed run is reopened (ADR-0038). The history stays in the events.                                                       |
+| Column          | Type                                     | Notes                                                                                                                                                            |
+| --------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`            | uuid, primary key                        |                                                                                                                                                                  |
+| `definition_id` | uuid, references `definition`            | Pinned for life. Never updated.                                                                                                                                  |
+| `starter_id`    | uuid, references `user`                  | Set at start. Never updated.                                                                                                                                     |
+| `status`        | enum: `running`, `parked`, `completed`   | Projection.                                                                                                                                                      |
+| `park_reason`   | enum, nullable                           | Set while `status` is `parked`. Values: `ServiceExhausted`, `ActorResolutionFailed`, `InvalidCompletion`, `InvalidQuorum`, `NoRouteAvailable`, `OutcomeUnknown`. |
+| `head_seq`      | integer                                  | Sequence number of the last event. Used to order writes (see below).                                                                                             |
+| `started_at`    | timestamptz                              |                                                                                                                                                                  |
+| `kickoff_ref`   | uuid, nullable, references `data_record` | Kickoff data, if the start form was used (ADR-0036). Set at start, never updated.                                                                                |
+| `completed_at`  | timestamptz, nullable                    | Cleared when a completed run is reopened (ADR-0038). The history stays in the events.                                                                            |
 
 Constraints: `park_reason` is null unless `status = 'parked'`.
 
@@ -151,27 +151,27 @@ vote, the activation also holds its single voting round (ADR-0044, ADR-0062).
 One occurrence of a step within a run. Both user and service tasks have
 activations.
 
-| Column                 | Type                                                                                                                         | Notes                                                                                                                                                       |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                   | uuid, primary key                                                                                                            |                                                                                                                                                             |
-| `run_id`               | uuid, references `run`                                                                                                       |                                                                                                                                                             |
-| `step_id`              | text                                                                                                                         | The BPMN element id in the pinned definition.                                                                                                               |
-| `kind`                 | enum: `user_task`, `service_task`                                                                                            |                                                                                                                                                             |
-| `parent_activation_id` | uuid, nullable, references `activation`                                                                                      | The activation whose completion caused this one (causal link, ADR-0013). Null when the activation was opened by an event rather than by another activation. |
-| `caused_by_seq`        | integer, nullable                                                                                                            | Sequence number of the event that opened this activation when no parent activation exists: `RunStarted` for the first step, `RunReverted` for a revert.     |
-| `status`               | enum: `open`, `closed`                                                                                                       |                                                                                                                                                             |
-| `close_reason`         | enum, nullable: `quorum`, `manual_close`, `deadline`, `forced`, `veto`, `reverted`, `service_completed`, `service_exhausted` | How it closed. Set when `status` is `closed`. Matches the `RoundClosed` reason, or the service outcome.                                                     |
-| `outcome`              | enum, nullable: `ok`, `veto`, `expired`, `forced`, `ok`, `exhausted`                                                         | The routing outcome. Null only when `close_reason` is `reverted`.                                                                                           |
-| `next_attempt_at`      | timestamptz, nullable                                                                                                        | Service tasks only. The next scheduled attempt, set by `RetryScheduled`.                                                                                    |
-| `actor_source`         | enum: `slot`, `previous`, `starter`                                                                                          |                                                                                                                                                             |
-| `actor_slot`           | text, nullable                                                                                                               | The declared slot name, for `slot` (ADR-0052).                                                                                                              |
-| `quorum_expr`          | text, nullable                                                                                                               | CEL expression as written. User tasks only.                                                                                                                 |
-| `quorum_result`        | integer, nullable                                                                                                            | Evaluated at activation. Between 1 and the number of actors.                                                                                                |
-| `deadline_at`          | timestamptz, nullable                                                                                                        | Calendar instant, UTC (ADR-0028).                                                                                                                           |
-| `count_total`          | integer, default 0                                                                                                           | Number of `count` submissions.                                                                                                                              |
-| `vetoed`               | boolean, default false                                                                                                       | Projection. True once any actor has blocked, where the step allows it.                                                                                      |
-| `activated_at`         | timestamptz                                                                                                                  |                                                                                                                                                             |
-| `closed_at`            | timestamptz, nullable                                                                                                        |                                                                                                                                                             |
+| Column                 | Type                                                                                                                               | Notes                                                                                                                                                       |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                   | uuid, primary key                                                                                                                  |                                                                                                                                                             |
+| `run_id`               | uuid, references `run`                                                                                                             |                                                                                                                                                             |
+| `step_id`              | text                                                                                                                               | The BPMN element id in the pinned definition.                                                                                                               |
+| `kind`                 | enum: `user_task`, `service_task`                                                                                                  |                                                                                                                                                             |
+| `parent_activation_id` | uuid, nullable, references `activation`                                                                                            | The activation whose completion caused this one (causal link, ADR-0013). Null when the activation was opened by an event rather than by another activation. |
+| `caused_by_seq`        | integer, nullable                                                                                                                  | Sequence number of the event that opened this activation when no parent activation exists: `RunStarted` for the first step, `RunReverted` for a revert.     |
+| `status`               | enum: `open`, `closed`                                                                                                             |                                                                                                                                                             |
+| `close_reason`         | enum, nullable: `completion`, `quorum`, `manual_close`, `deadline`, `forced`, `reverted`, `service_completed`, `service_exhausted` | How it closed. Set when `status` is `closed`. Matches the `ActivationClosed` reason, or the service outcome.                                                |
+| `outcome`              | enum, nullable: `ok`, `veto`, `expired`, `forced`, `ok`, `exhausted`                                                               | The routing outcome. Null only when `close_reason` is `reverted`.                                                                                           |
+| `next_attempt_at`      | timestamptz, nullable                                                                                                              | Service tasks only. The next scheduled attempt, set by `RetryScheduled`.                                                                                    |
+| `actor_source`         | enum: `slot`, `previous`, `starter`                                                                                                |                                                                                                                                                             |
+| `actor_slot`           | text, nullable                                                                                                                     | The declared slot name, for `slot` (ADR-0052).                                                                                                              |
+| `completion_expr`      | text, nullable                                                                                                                     | CEL expression as written. User tasks only.                                                                                                                 |
+| `completion_result`    | integer, nullable                                                                                                                  | Evaluated at activation. Between 1 and the number of actors.                                                                                                |
+| `deadline_at`          | timestamptz, nullable                                                                                                              | Calendar instant, UTC (ADR-0028).                                                                                                                           |
+| `count_total`          | integer, default 0                                                                                                                 | Number of `count` submissions.                                                                                                                              |
+| `vetoed`               | boolean, default false                                                                                                             | Projection. True once any actor has blocked, where the step allows it.                                                                                      |
+| `activated_at`         | timestamptz                                                                                                                        |                                                                                                                                                             |
+| `closed_at`            | timestamptz, nullable                                                                                                              |                                                                                                                                                             |
 
 Constraints (partial unique index: PostgreSQL-specific, isolated per ADR-0053):
 
@@ -217,8 +217,8 @@ One row per call attempt (ADR-0021, ADR-0042).
   attach to the activation.
 - **`close_reason` is kept separate from `outcome`.** A revert is not a routing
   outcome, so the closed routing vocabulary (ADR-0029) does not gain a value for
-  it. The close reasons also record how a user task closed, so `RoundClosed` has
-  a column to live in.
+  it. The close reasons also record how a user task closed, so
+  `ActivationClosed` has a column to live in.
 - **Reverts open new activations,** and `caused_by_seq` links each one to the
   revert event.
 - **Projections are marked.** `count_total` and `vetoed` can be rebuilt from
@@ -241,28 +241,28 @@ and task views.
 
 ### task
 
-| Column            | Type                                                | Notes                                                                                                                |
-| ----------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `id`              | uuid, primary key                                   | The public id, used in the API (ADR-0047). Random, not guessable.                                                    |
-| `activation_id`   | uuid, references `activation`                       |                                                                                                                      |
-| `actor_id`        | uuid, references `user`                             | The one actor this row is for.                                                                                       |
-| `status`          | enum: `waiting`, `voted`, `cancelled`, `reassigned` |                                                                                                                      |
-| `vote`            | enum, nullable: `count`, `note`, `veto`             | Set when `status = 'voted'`.                                                                                         |
-| `source`          | enum, nullable: `self`, `proxy`                     | Set on submission.                                                                                                   |
-| `submitted_by_id` | uuid, nullable, references `user`                   | Set on submission. Equals `actor_id` for the actor’s own submission; the process owner for a proxy vote.             |
-| `reason`          | text, nullable                                      | Required for a proxy vote (ADR-0041).                                                                                |
-| `data_ref`        | uuid, nullable, references `data_record`            | The data submitted with the task, if the step asked for any.                                                         |
-| `voted_seq`       | integer, nullable                                   | Sequence number of the `ApprovalSubmitted` event.                                                                    |
-| `created_seq`     | integer                                             | Sequence number of the `StepActivated` or `TaskReassigned` event that created the row.                               |
-| `closed_seq`      | integer, nullable                                   | Sequence number of the event that closed the row: `StepCompleted`, `TaskReassigned`, or the close that cancelled it. |
+| Column            | Type                                                    | Notes                                                                                                                |
+| ----------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `id`              | uuid, primary key                                       | The public id, used in the API (ADR-0047). Random, not guessable.                                                    |
+| `activation_id`   | uuid, references `activation`                           |                                                                                                                      |
+| `actor_id`        | uuid, references `user`                                 | The one actor this row is for.                                                                                       |
+| `status`          | enum: `waiting`, `submitted`, `cancelled`, `reassigned` |                                                                                                                      |
+| `choice`          | enum, nullable: `count`, `note`, `veto`                 | Set when `status = 'submitted'`.                                                                                     |
+| `source`          | enum, nullable: `self`, `proxy`                         | Set on submission.                                                                                                   |
+| `submitted_by_id` | uuid, nullable, references `user`                       | Set on submission. Equals `actor_id` for the actor’s own submission; the process owner for a proxy vote.             |
+| `reason`          | text, nullable                                          | Required for a proxy vote (ADR-0041).                                                                                |
+| `data_ref`        | uuid, nullable, references `data_record`                | The data submitted with the task, if the step asked for any.                                                         |
+| `submitted_seq`   | integer, nullable                                       | Sequence number of the `TaskSubmitted` event.                                                                        |
+| `created_seq`     | integer                                                 | Sequence number of the `StepActivated` or `TaskReassigned` event that created the row.                               |
+| `closed_seq`      | integer, nullable                                       | Sequence number of the event that closed the row: `StepCompleted`, `TaskReassigned`, or the close that cancelled it. |
 
 Constraints:
 
-- `vote` and `voted_seq` are set if and only if `status = 'voted'`.
+- `choice` and `submitted_seq` are set if and only if `status = 'submitted'`.
 - `source = 'proxy'` if and only if `submitted_by_id` differs from `actor_id`.
 - `reason` is set when `source = 'proxy'`.
 - **One live row per actor per activation.** A partial unique index on
-  `(activation_id, actor_id)` where `status in ('waiting', 'voted')`. A row
+  `(activation_id, actor_id)` where `status in ('waiting', 'submitted')`. A row
   closed as `reassigned` or `cancelled` does not block a later row for the same
   actor.
 - **Worklist.** An index on `(actor_id, status)` serves "my open tasks".
@@ -270,8 +270,8 @@ Constraints:
 ### Rules that use these rows
 
 - **Completion.** `count_total` on the activation counts rows with
-  `vote = 'count'`. `vetoed` is true if any row has `vote = 'veto'` where the
-  step allows it (ADR-0040).
+  `choice = 'count'`. `vetoed` is true if any row has `choice = 'veto'` where
+  the step allows it (ADR-0040).
 - **Settling.** When an activation settles, its rows still `waiting` become
   `cancelled`, with `closed_seq` set to the settling event. This is a projection
   rule, not a separate event. Replay applies it at the same point, so no
@@ -284,9 +284,9 @@ Constraints:
 
 ## Decisions made in this section
 
-- **The submission lives on the task row.** The names `vote`, `voted` and
-  `voted_seq` also cover ordinary submissions. A `count` can record delivery of
-  work without implying a vote.
+- **The submission lives on the task row.** `submitted_seq` links it to
+  `TaskSubmitted`. The activation stores the expression and result for either
+  completion or voting quorum. A veto changes the outcome, not the close reason.
 - **Reassignment never reuses a row.** Each change creates history. The partial
   unique index is what allows an actor to be removed and later re-added.
 - **Cancellation is derived, not recorded as an event.** It follows from

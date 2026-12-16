@@ -95,23 +95,24 @@ the task (ADR-0039).
 
 ## Tasks and submissions (`processes`)
 
-The planned API uses `/votes` and `tasks vote` for historical reasons. For
-ordinary work, `count` records completion. For example, a writer submits a draft
-without voting on it. Only a voting step offers voting choices (ADR-0062).
+Use `tasks submit` for both ordinary work and votes. For ordinary work the
+client can omit `choice`. The engine records `count` for the submission. On a
+voting step, supply an explicit choice allowed by the definition (ADR-0062).
 
 | Method and path                                                    | Purpose                                                                 | Who                                                             | CLI                    |
 | ------------------------------------------------------------------ | ----------------------------------------------------------------------- | --------------------------------------------------------------- | ---------------------- |
 | `GET /tasks?run=&definition=&step=&status=&due_before=&due_after=` | My tasks (US-DIS-04). Defaults to `status=waiting`, sorted by deadline. | The caller                                                      | `tasks list`           |
 | `GET /tasks/{id}`                                                  | The task: form schema, prefill, deadline, the run `head_seq`.           | The actor, or the process owner where proxy is allowed          | `tasks show`           |
-| `POST /tasks/{id}/votes`                                           | Submits work or casts a vote, with data if asked.                       | The actor; the process owner for a proxy vote where allowed     | `tasks vote`           |
+| `POST /tasks/{id}/submissions`                                     | Submits work or casts a vote, with data if asked.                       | The actor; the process owner for a proxy vote where allowed     | `tasks submit`         |
 | `POST /activations/{id}/close`                                     | Closes a round: `{ "mode": "manual" }` or `{ "mode": "forced" }`.       | `pw:close` actors, or the owner for forced (ADR-0040, ADR-0041) | `activations close`    |
 | `POST /activations/{id}/reassignments`                             | Adds and removes actors on an open activation (ADR-0043).               | `Administrators`                                                | `activations reassign` |
 
-Submission body: `{ "vote": "count", "data": {...}, "reason": "..." }`. `reason`
-is required for a proxy vote. The response is the task row, with `status` and
-the activation's `count_total` and `vetoed` flag.
+For example, submit `{ "data": { "summary": "Draft ready" } }` for a draft or
+`{ "choice": "note", "reason": "Needs revision" }` for a vote. `reason` is
+required for a proxy vote. The response is the task row, with `status` and the
+activation's `count_total` and `vetoed` flag.
 
-Submission errors: `already_voted` (`409`), `activation_closed` (`409`),
+Submission errors: `already_submitted` (`409`), `activation_closed` (`409`),
 `not_an_actor` (`403`), `invalid_submission` (`422`, with `fields`), and
 `proxy_not_allowed` (`403`).
 

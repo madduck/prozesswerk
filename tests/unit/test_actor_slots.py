@@ -17,6 +17,18 @@ def _example(declarations: str, assignment: str) -> bytes:
 </definitions>'''.encode()
 
 
+def test_team_tasks_use_completion_without_ballots() -> None:
+    process = parse_bpmn(
+        Path("examples/team-signoff/bundle/process.bpmn").read_bytes()
+    ).process
+    tasks = process.findall(f"{{{BPMN}}}userTask")
+    assert len(tasks) == 5
+    for task in tasks:
+        assert task.find(f".//{{{PW}}}completion[@expr='one']") is not None
+        assert task.find(f".//{{{PW}}}quorum") is None
+        assert task.find(f".//{{{PW}}}choices") is None
+
+
 def test_team_slots() -> None:
     doc = parse_bpmn(Path("examples/team-signoff/bundle/process.bpmn").read_bytes())
     slots = actor_slots(doc)
