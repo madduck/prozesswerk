@@ -70,6 +70,11 @@ replay.
 
 ## History
 
+- 2026-12-16: The checklist adapter rebuilds the checked topology for
+  SpiffWorkflow. It replays completed step IDs in order, rejects steps that were
+  not ready and returns the ready IDs in lexical order. This checks control
+  flow, not the contents of the event log.
+
 - 2026-12-15: All four CEL and prefix replay probes passed with SpiffWorkflow
   3.2.0.
 
