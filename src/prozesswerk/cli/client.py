@@ -35,6 +35,7 @@ from ..api.schemas import (
     LocalCredentials,
     Pending,
     RefreshRequest,
+    ReplayReport,
     RevokeRequest,
     RevokeResult,
     RunPage,
@@ -93,7 +94,7 @@ class Get:
     """Fetch a run, its events or a task."""
 
     endpoint: str
-    model: type[RunView | EventPage | TaskView]
+    model: type[RunView | EventPage | TaskView | ReplayReport]
     params: dict[str, str] | None = None
 
 

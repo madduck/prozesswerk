@@ -14,6 +14,7 @@ from sqlmodel import Session
 from ..api.schemas import (
     EventPage,
     LocalCredentials,
+    ReplayReport,
     RunView,
     StartRun,
     Submission,
@@ -123,6 +124,12 @@ def list_runs(
 def show_run(run_id: UUID, server: Server = None) -> None:
     """Show the current state of a run."""
     client.run(client.Get(f"runs/{run_id}", RunView), server)
+
+
+@runs.command("replay", help=_("Compare a run with its recorded events."))
+def replay_run(run_id: UUID, server: Server = None) -> None:
+    """Report differences without modifying the run."""
+    client.run(client.Get(f"runs/{run_id}/replay", ReplayReport), server)
 
 
 @runs.command("events", help=_("List events for a run."))

@@ -127,6 +127,14 @@ The checklist path uses one submission per step, including steps assigned to a
 group. It does not yet support kickoff fields, worklist filters, prefill,
 notifications, live updates or a separate reader for the final deliverable.
 
+Auditors and administrators can call `GET /runs/{id}/replay` or use
+`runs replay RUN_ID`. The response contains `run_id`, `head_seq` (the number of
+recorded events) and `mismatches`. An empty list means the checklist projections
+match. `run`, `activations` and `tasks` name the projections that differ.
+`completion` indicates a recorded threshold that differs from the definition.
+`events` means the engine could not reconstruct a consistent history. Replay
+neither repairs rows nor reads submitted values.
+
 ## Runs (`processes`)
 
 | Method and path              | Purpose                                                                                                       | Who                                                       | CLI                |

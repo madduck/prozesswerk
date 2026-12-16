@@ -73,6 +73,14 @@ class Submission(BaseModel):
         return data
 
 
+class ReplayReport(BaseModel):
+    """Event count and divergent parts of a checklist run."""
+
+    run_id: UUID
+    head_seq: int
+    mismatches: list[str]
+
+
 class RunView(BaseModel):
     """Current progress of one checklist."""
 

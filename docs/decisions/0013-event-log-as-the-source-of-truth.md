@@ -31,6 +31,10 @@ each routing decision. Routing is deterministic from the recorded output, so the
 
 ## History
 
+- 2026-12-16: Compare checklist projections under a shared lock on the run. This
+  prevents a submission from changing the state between reads. Use recorded
+  assignments and thresholds, and report differences without repairing them.
+
 - 2026-12-16: Name the activation, which also identifies any voting round
   (ADR-0044, ADR-0062).
 

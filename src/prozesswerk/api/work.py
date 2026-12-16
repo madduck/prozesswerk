@@ -19,6 +19,7 @@ from ..processes import execution, queries
 from .authentication import Authentication
 from .schemas import (
     EventPage,
+    ReplayReport,
     RunPage,
     RunView,
     StartRun,
@@ -116,6 +117,10 @@ def register_work(
     @app.get("/api/v1/runs/{id}")
     def show_run(id: UUID, access: Principal, db: Database) -> RunView:
         return queries.run_detail(db, access.user_id, id)
+
+    @app.get("/api/v1/runs/{id}/replay")
+    def replay_run(id: UUID, access: Principal, db: Database) -> ReplayReport:
+        return queries.verify_run(db, access.user_id, id)
 
     @app.get("/api/v1/runs/{id}/events")
     def events(

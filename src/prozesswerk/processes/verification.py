@@ -1,0 +1,177 @@
+"""Rebuild checklist projections from pinned topology and recorded decisions."""
+
+from collections.abc import Sequence
+from uuid import UUID
+
+from ..db.runs import Activation, Event, Run, Task
+from .bpmn import BPMN, PW, parse_bpmn
+from .director import replay
+
+
+def compare(
+    xml: bytes,
+    version: int,
+    events: Sequence[Event],
+    run: Run,
+    activations: Sequence[Activation],
+    tasks: Sequence[Task],
+) -> list[str]:
+    """Report divergent projections without reading live actors or form values."""
+    slots = {
+        step.attrib["id"]: actor.attrib["ref"]
+        for step in parse_bpmn(xml).process.findall(f"{{{BPMN}}}userTask")
+        for actor in step.findall(f"{{{BPMN}}}extensionElements/{{{PW}}}actor")
+    }
+    problems: set[str] = set()
+    opened: dict[UUID, Activation] = {}
+    assigned: dict[UUID, Task] = {}
+    completed: list[str] = []
+    stream = iter(events)
+    seq = 0
+
+    def take(kind: str) -> Event:
+        nonlocal seq
+        event = next(stream)
+        seq += 1
+        if (
+            event.seq,
+            event.type,
+            event.definition_id,
+            event.payload["schema_version"],
+        ) != (seq, kind, run.definition_id, 1):
+            raise ValueError
+        return event
+
+    try:
+        first = take("RunStarted")
+        if first.payload["version"] != version or first.actor_id is None:
+            raise ValueError
+        rebuilt = Run(
+            id=run.id,
+            definition_id=first.definition_id,
+            starter_id=first.actor_id,
+            status="running",
+            started_at=first.recorded_at,
+            head_seq=len(events),
+        )
+        cause = first
+        parent = None
+        while True:
+            progress = replay(xml, completed)
+            active = {a.step_id for a in opened.values() if a.status == "open"}
+            pending = set(progress.ready) - active
+            new: dict[str, UUID] = {}
+            waiting: set[tuple[UUID, UUID]] = set()
+            for _ in range(len(pending)):
+                event = take("StepActivated")
+                p = event.payload
+                step = str(p["step"])
+                pending.remove(step)
+                aid = UUID(str(p["activation_id"]))
+                new[step] = aid
+                if (p["completion_expr"], p["completion_result"]) != ("one", 1):
+                    problems.add("completion")
+                members = p["actors"]
+                if (
+                    not isinstance(members, list)
+                    or not members
+                    or aid in opened
+                    or len(set(members)) != len(members)
+                    or p["parent_activation_id"] != (str(parent) if parent else None)
+                ):
+                    raise ValueError
+                waiting.update((aid, UUID(member)) for member in members)
+                opened[aid] = Activation(
+                    id=aid,
+                    run_id=run.id,
+                    step_id=step,
+                    actor_slot=slots[step],
+                    status="open",
+                    completion_expr=str(p["completion_expr"]),
+                    completion_result=int(str(p["completion_result"])),
+                    activated_at=event.recorded_at,
+                    caused_by_seq=cause.seq,
+                    parent_activation_id=parent,
+                )
+            if parent and cause.payload["successors"] != [
+                str(new[s]) for s in sorted(new)
+            ]:
+                raise ValueError
+            while waiting:
+                event = take("TaskCreated")
+                p = event.payload
+                tid = UUID(str(p["task_id"]))
+                aid = UUID(str(p["activation_id"]))
+                actor = UUID(str(p["actor"]))
+                waiting.remove((aid, actor))
+                if tid in assigned or p["step"] != opened[aid].step_id:
+                    raise ValueError
+                assigned[tid] = Task(
+                    id=tid,
+                    activation_id=aid,
+                    actor_id=actor,
+                    status="waiting",
+                    created_seq=seq,
+                )
+            if progress.finished:
+                rebuilt.status = "completed"
+                rebuilt.completed_at = take("RunCompleted").recorded_at
+                if seq != len(events):
+                    raise ValueError
+                break
+            if seq == len(events):
+                break
+            event = take("TaskSubmitted")
+            p = event.payload
+            task = assigned[UUID(str(p["task_id"]))]
+            parent = task.activation_id
+            activation = opened[parent]
+            if (
+                task.status != "waiting"
+                or task.actor_id != event.actor_id
+                or p["submitted_by"] != str(event.actor_id)
+            ):
+                raise ValueError
+            task.status = "submitted"
+            task.submitted_by_id = event.actor_id
+            task.submitted_seq = seq
+            task.source = str(p["source"])
+            task.choice = str(p["choice"])
+            task.data_ref = UUID(str(p["data_ref"])) if p["data_ref"] else None
+            close = take("ActivationClosed")
+            activation.status = "closed"
+            activation.close_reason = str(close.payload["reason"])
+            activation.outcome = str(close.payload["outcome"])
+            activation.closed_at = close.recorded_at
+            activation.count_total = 1
+            for other in assigned.values():
+                if other.activation_id == parent:
+                    other.closed_seq = seq
+                    if other.status == "waiting":
+                        other.status = "cancelled"
+            cause = take("StepCompleted")
+            if cause.payload["output"] != {
+                "outcome": activation.outcome,
+                "data_ref": p["data_ref"],
+            }:
+                raise ValueError
+            for item in (event, close, cause):
+                if (item.payload["activation_id"], item.payload["step"]) != (
+                    str(parent),
+                    activation.step_id,
+                ):
+                    raise ValueError
+            completed.append(activation.step_id)
+    except (StopIteration, KeyError, ValueError, TypeError, AttributeError):
+        return ["events"]
+    if rebuilt.model_dump() != run.model_dump():
+        problems.add("run")
+    if {a.id: a.model_dump() for a in activations} != {
+        a.id: a.model_dump() for a in opened.values()
+    }:
+        problems.add("activations")
+    if {t.id: t.model_dump() for t in tasks} != {
+        t.id: t.model_dump() for t in assigned.values()
+    }:
+        problems.add("tasks")
+    return sorted(problems)

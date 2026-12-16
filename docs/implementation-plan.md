@@ -74,9 +74,9 @@ for the tests. This plan proposes an order of work. The decisions in
 4. **Complete team sign-off.** US-RUN-13 runs against the migrated database. The
    API and CLI exercise starts, worklists, submissions and event history. Tests
    cover both parallel orders, concurrent signers and repeated requests. Finish
-   US-RUN-01–02 and US-DIS-04. Add required jobs to the transaction. Rebuild the
-   projection from the pinned definition and log after each step. Compare it
-   with stored state. Prohibit clock, network and directory reads during replay.
+   US-RUN-01–02 and US-DIS-04. Add required jobs to the transaction. Checklist
+   replay now compares run, activation and task rows with the pinned definition
+   and recorded events. Keep clock, network and directory reads out of replay.
    Test redaction and database grants here (US-AUD-01–05).
 5. **Extend rounds and recovery.** Write golden runs 2–8 and 13–16 from
    `testing.md` before implementing each behaviour. Include confirmation, proxy

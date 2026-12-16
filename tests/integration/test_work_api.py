@@ -9,14 +9,17 @@ from zipfile import ZipFile
 import httpx2
 import pytest
 from sqlalchemy import Engine
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from prozesswerk.auth.tokens import issue_access
 from prozesswerk.db.identity import Group, GroupMembership, Identity, Source, User
+from prozesswerk.db.runs import Activation, Run, Task
 
 from .test_api import HEADERS, NOW, SESSIONS, _transport
 
 
+@pytest.mark.story("US-AUD-01")
+@pytest.mark.story("US-AUD-02")
 @pytest.mark.story("US-DES-03")
 def test_restart_and_parallel_work(app_database: Engine) -> None:
     names = ["jane", "mary", "ben", "joe", "alice", "emily"]
@@ -106,6 +109,17 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
         assert second["version"] == 2
         await request("jane", "runs", 409, body=start)
         await request("joe", run, 403)
+        await request("jane", run + "/replay", 403)
+        with Session(app_database) as db, db.begin():
+            auditors = Group(name="Auditors")
+            db.add(auditors)
+            db.flush()
+            db.add(
+                GroupMembership(
+                    group_id=auditors.id, user_id=users["ben"].id, source=Source.local
+                )
+            )
+        await request("ben", f"runs/{uuid4()}/replay", 404)
         await request(
             "jane", "runs", 409, body={"definition_id": str(uuid4())}, key=key
         )
@@ -176,6 +190,7 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
                 payload["data"] = {"deliverable": "Private result"}
             updated = await request(name, target, body=payload)
             assert updated["active_steps"] == expected
+            assert (await request("ben", run + "/replay"))["mismatches"] == []
             if name == "alice":
                 assert (await request("emily", "tasks"))["items"] == []
         finished = await request("jane", run)
@@ -185,7 +200,25 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
         assert newest["definition_id"] == second["id"]
         await request("mary", run + "/events", 403)
         history = await request("jane", run + "/events")
+        assert await request("ben", run + "/events") == history
         assert "Private" not in str(history)
+        with Session(app_database) as db, db.begin():
+            stored = db.get_one(Run, UUID(initial["id"]))
+            stored.head_seq += 1
+            activation = db.exec(
+                select(Activation).where(
+                    Activation.run_id == stored.id, Activation.step_id == "draft"
+                )
+            ).one()
+            activation.count_total = 0
+            task = db.exec(
+                select(Task).where(Task.activation_id == activation.id)
+            ).one()
+            task.closed_seq = 1
+        report = await request("ben", run + "/replay")
+        assert report["head_seq"] == finished["head_seq"]
+        assert report["mismatches"] == ["activations", "run", "tasks"]
+        assert await request("ben", run + "/replay") == report
         assert all(event["definition_version"] == 1 for event in history["items"])
         assert history["items"][-1]["type"] == "RunCompleted"
         assert [event["seq"] for event in history["items"]] == list(

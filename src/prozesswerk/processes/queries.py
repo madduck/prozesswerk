@@ -14,6 +14,32 @@ from ..db.definitions import Definition, DefinitionAsset
 from ..db.runs import Activation, Event, Run, Task
 from .bpmn import BPMN, PW, parse_bpmn
 from .forms import task_forms
+from .verification import compare
+
+
+def verify_run(db: Session, user_id: UUID, run_id: UUID) -> schemas.ReplayReport:
+    """Hold a shared run lock so all reads see the same command boundary."""
+    if not _oversight(db, user_id):
+        raise PermissionError
+    run = db.exec(
+        select(Run).where(Run.id == run_id).with_for_update(read=True)
+    ).one_or_none()
+    if run is None:
+        raise LookupError
+    history = db.exec(
+        select(Event).where(Event.run_id == run_id).order_by(col(Event.seq))
+    ).all()
+    xml = db.get_one(DefinitionAsset, (run.definition_id, "process.bpmn")).content
+    version = db.get_one(Definition, run.definition_id).version
+    activations = db.exec(select(Activation).where(Activation.run_id == run_id)).all()
+    tasks = db.exec(
+        select(Task).join(Activation).where(Activation.run_id == run_id)
+    ).all()
+    return schemas.ReplayReport(
+        run_id=run_id,
+        head_seq=len(history),
+        mismatches=compare(xml, version, history, run, activations, tasks),
+    )
 
 
 def _oversight(db: Session, user_id: UUID) -> bool:
