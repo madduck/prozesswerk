@@ -1,0 +1,279 @@
+"""Transactional execution of deployed, slot-assigned checklists."""
+
+from datetime import datetime
+from uuid import UUID, uuid4
+
+from sqlalchemy import func
+from sqlmodel import Session, col, select
+
+from ..auth.sessions import RequestConflict
+from ..auth.tokens import Access
+from ..db.definitions import (
+    Definition,
+    DefinitionActor,
+    DefinitionAsset,
+    DefinitionStartRule,
+)
+from ..db.identity import GroupMembership, User
+from ..db.runs import Activation, DataRecord, Event, Run, Task
+from .bpmn import BPMN, PW, parse_bpmn
+from .director import replay
+from .forms import form_errors, task_forms
+
+
+class InvalidSubmission(ValueError):
+    """Field errors safe for the API to return to the actor."""
+
+    def __init__(self, fields: dict[str, str]) -> None:
+        self.fields = fields
+
+
+def _members(db: Session, definition_id: UUID, slot: str) -> list[UUID]:
+    binding = db.get_one(DefinitionActor, (definition_id, slot))
+    users = select(User.id).where(col(User.is_active).is_(True))
+    if binding.kind == "person":
+        users = users.where(User.id == binding.ref)
+    else:
+        users = (
+            users.join(GroupMembership)
+            .where(GroupMembership.group_id == binding.ref)
+            .distinct()
+        )
+    return list(db.exec(users.order_by(col(User.id))))
+
+
+def _event(
+    db: Session,
+    run: Run,
+    at: datetime,
+    kind: str,
+    access: Access | None = None,
+    /,
+    **payload: object,
+) -> None:
+    run.head_seq += 1
+    db.add(
+        Event(
+            run_id=run.id,
+            seq=run.head_seq,
+            definition_id=run.definition_id,
+            type=kind,
+            recorded_at=at,
+            actor_id=access.user_id if access else None,
+            session_id=access.session_id if access else None,
+            payload={"schema_version": 1, **payload},
+        )
+    )
+
+
+def _advance(
+    db: Session,
+    run: Run,
+    at: datetime,
+    xml: bytes,
+    finished: Activation | None = None,
+    output: UUID | None = None,
+) -> None:
+    completed = db.exec(
+        select(Event)
+        .where(Event.run_id == run.id, Event.type == "StepCompleted")
+        .order_by(col(Event.seq))
+    )
+    history = [str(event.payload["step"]) for event in completed]
+    if finished is not None:
+        history.append(finished.step_id)
+    progress = replay(xml, history)
+    opened = set(
+        db.exec(
+            select(Activation.step_id).where(
+                Activation.run_id == run.id, Activation.status == "open"
+            )
+        )
+    )
+    pending = {step: uuid4() for step in progress.ready if step not in opened}
+    parent = None
+    if finished is not None:
+        parent = finished.id
+        _event(
+            db,
+            run,
+            at,
+            "StepCompleted",
+            step=finished.step_id,
+            activation_id=str(parent),
+            output={"outcome": "ok", "data_ref": str(output) if output else None},
+            successors=list(map(str, pending.values())),
+        )
+    if progress.finished:
+        run.status = "completed"
+        run.completed_at = at
+        _event(db, run, at, "RunCompleted")
+        return
+    cause = run.head_seq
+    assignments: list[tuple[Activation, UUID]] = []
+    for node in parse_bpmn(xml).process.findall(f"{{{BPMN}}}userTask"):
+        step = node.attrib["id"]
+        if step not in pending:
+            continue
+        actor = node.find(f"{{{BPMN}}}extensionElements/{{{PW}}}actor")
+        assert actor is not None
+        slot = actor.attrib["ref"]
+        members = _members(db, run.definition_id, slot)
+        if not members:
+            raise ValueError("actor_resolution_failed")
+        activation = Activation(
+            id=pending[step],
+            run_id=run.id,
+            step_id=step,
+            status="open",
+            actor_slot=slot,
+            completion_expr="one",
+            completion_result=1,
+            activated_at=at,
+            caused_by_seq=cause,
+            parent_activation_id=parent,
+        )
+        db.add(activation)
+        _event(
+            db,
+            run,
+            at,
+            "StepActivated",
+            step=step,
+            activation_id=str(activation.id),
+            actors=list(map(str, members)),
+            completion_expr="one",
+            completion_result=1,
+            parent_activation_id=str(parent) if parent else None,
+        )
+        assignments.extend((activation, member) for member in members)
+    db.flush()
+    for activation, member in assignments:
+        task = Task(
+            activation_id=activation.id,
+            actor_id=member,
+            status="waiting",
+            created_seq=run.head_seq + 1,
+        )
+        db.add(task)
+        _event(
+            db,
+            run,
+            at,
+            "TaskCreated",
+            step=activation.step_id,
+            activation_id=str(activation.id),
+            actor=str(member),
+            task_id=str(task.id),
+        )
+
+
+def start(db: Session, definition_id: UUID, access: Access, at: datetime) -> Run:
+    """Check the pinned start rule and open the first assignments."""
+    definition = db.get(Definition, definition_id)
+    if definition is None:
+        raise LookupError
+    rule = db.exec(
+        select(DefinitionStartRule).where(
+            DefinitionStartRule.definition_id == definition_id
+        )
+    ).one()
+    assert rule.ref is not None
+    if access.user_id not in _members(db, definition_id, rule.ref):
+        raise PermissionError
+    latest = db.exec(
+        select(func.max(Definition.version)).where(Definition.name == definition.name)
+    ).one()
+    if definition.version != latest:
+        raise RequestConflict
+    run = Run(
+        definition_id=definition_id,
+        starter_id=access.user_id,
+        status="running",
+        head_seq=0,
+        started_at=at,
+    )
+    db.add(run)
+    db.flush()
+    _event(db, run, at, "RunStarted", access, version=definition.version)
+    xml = db.get_one(DefinitionAsset, (definition_id, "process.bpmn")).content
+    _advance(db, run, at, xml, None)
+    return run
+
+
+def submit(
+    db: Session,
+    task_id: UUID,
+    access: Access,
+    head_seq: int,
+    data: dict[str, object],
+    at: datetime,
+) -> Run:
+    """Serialise competing submissions on the run before reading task state."""
+    run = db.exec(
+        select(Run)
+        .join(Activation)
+        .join(Task)
+        .where(Task.id == task_id)
+        .with_for_update(of=Run)
+        .execution_options(populate_existing=True)
+    ).one_or_none()
+    if run is None:
+        raise LookupError
+    task = db.get_one(Task, task_id, populate_existing=True)
+    if task.actor_id != access.user_id:
+        raise PermissionError
+    if task.status != "waiting" or run.head_seq != head_seq:
+        raise RequestConflict
+    activation = db.get_one(Activation, task.activation_id, populate_existing=True)
+    xml = db.get_one(DefinitionAsset, (run.definition_id, "process.bpmn")).content
+    errors = form_errors(task_forms(parse_bpmn(xml)).get(activation.step_id), data)
+    if errors:
+        raise InvalidSubmission(errors)
+    if data:
+        record = DataRecord(
+            run_id=run.id,
+            kind="form_submission",
+            body=data,
+            schema_version=1,
+            created_seq=run.head_seq + 1,
+            created_at=at,
+        )
+        db.add(record)
+        db.flush()
+        task.data_ref = record.id
+    common = {"step": activation.step_id, "activation_id": str(activation.id)}
+    _event(
+        db,
+        run,
+        at,
+        "TaskSubmitted",
+        access,
+        **common,
+        task_id=str(task.id),
+        choice="count",
+        data_ref=str(task.data_ref) if task.data_ref else None,
+        submitted_by=str(access.user_id),
+        source="self",
+    )
+    task.status = "submitted"
+    task.submitted_by_id = access.user_id
+    task.submitted_seq = run.head_seq
+    task.choice = "count"
+    task.source = "self"
+    activation.status = "closed"
+    activation.closed_at = at
+    activation.close_reason = "completion"
+    activation.outcome = "ok"
+    activation.count_total = 1
+    _event(db, run, at, "ActivationClosed", **common, reason="completion", outcome="ok")
+    task.closed_seq = run.head_seq
+    for other in db.exec(
+        select(Task).where(
+            Task.activation_id == activation.id, Task.status == "waiting"
+        )
+    ):
+        other.status = "cancelled"
+        other.closed_seq = run.head_seq
+    _advance(db, run, at, xml, activation, task.data_ref)
+    return run

@@ -11,10 +11,11 @@ person gets their task when it's their turn, and it keeps a record of what
 happened. Finance is just the group this example names. A publishing team could
 ask any editor to check a draft before a designer lays it out.
 
-**Status:** the local bearer API and CLI support administrator bootstrap,
-password login, `whoami` and logout. See `docs/operations.md` for setup. The
-process engine and browser login are still under development. The rest of this
-page describes the intended product.
+**Status:** the API and CLI can deploy and run ordinary checklists with parallel
+work, shared tasks and optional forms. The team sign-off example runs against
+PostgreSQL in the test suite. For setup see `docs/operations.md`. For the
+supported requests see `docs/api.md` and the running server’s `/openapi.json`.
+The remaining features below describe the intended product.
 
 ## What it does
 

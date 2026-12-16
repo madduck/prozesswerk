@@ -10,7 +10,6 @@ from inline_snapshot import snapshot
 
 
 @pytest.mark.story("US-RUN-13")
-@pytest.mark.skip(reason="US-RUN-13 awaits the process fixture and engine (ADR-0059)")
 def test_team_signoff_runs_to_completion(process) -> None:
     run = process.deploy("team-signoff", groups={"Finance": ["mary", "ben"]})
 

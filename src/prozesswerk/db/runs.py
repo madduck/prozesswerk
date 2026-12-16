@@ -29,13 +29,25 @@ class Run(SQLModel, table=True):
     )
 
 
+class CommandReceipt(SQLModel, table=True):
+    """The original run view for one actor’s retry key, without form data."""
+
+    __tablename__ = "command_receipt"
+    actor_id: UUID = Field(foreign_key="user.id", primary_key=True)
+    operation: str = Field(sa_type=sa.Text, primary_key=True)
+    key: UUID = Field(primary_key=True)
+    fingerprint: bytes
+    result: dict[str, object] = Field(sa_type=sa.JSON)
+    expires_at: datetime = Field(sa_type=sa.DateTime(timezone=True))
+
+
 class Event(SQLModel, table=True):
     """One position in a run’s event log."""
 
     __table_args__ = (
         sa.CheckConstraint("seq > 0", name="event_seq"),
         sa.CheckConstraint(
-            "type IN ('RunStarted', 'StepActivated', 'TaskSubmitted', 'ActivationClosed', 'StepCompleted', 'RunCompleted')",
+            "type IN ('RunStarted', 'StepActivated', 'TaskCreated', 'TaskSubmitted', 'ActivationClosed', 'StepCompleted', 'RunCompleted')",
             name="event_type",
         ),
         sa.CheckConstraint(

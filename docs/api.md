@@ -88,6 +88,38 @@ returns 409. The server checks `Designers` membership on every upload.
 | `GET /definitions/{id}/xml`     | The deployed BPMN.                                                                                            | Any authenticated user | `definitions show --xml` |
 | `POST /definitions/validate`    | Validates a bundle without deploying: BPMN subset, templates, variables. Used by the modeler (ADR-0033).      | `Designers`            | `definitions validate`   |
 
+## Running a checklist today
+
+Use `/openapi.json` on the running server for the implemented routes and models.
+The reference tables also include planned features. For a checklist, use the
+following sequence after login:
+
+1. `GET /definitions` lists deployed versions. `POST /runs` takes
+   `{"definition_id":"<uuid>"}`. Choose the latest version. The caller must
+   match the start slot. A superseded version returns 409. An existing run keeps
+   its original version.
+2. `GET /runs` lists runs visible to you. `GET /runs/{id}` returns the current
+   `status`, `head_seq` and `active_steps`. Poll it to track progress.
+3. `GET /tasks` lists your waiting assignments. `GET /tasks/{id}` returns
+   `step_id`, `form` (null if absent) and `head_seq`. Use that revision when
+   submitting work.
+4. `POST /tasks/{id}/submissions` takes `{"head_seq":3}` for a task without a
+   form or, for example, `{"head_seq":3,"data":{"summary":"Draft ready"}}`. The
+   response is the updated run. A 422 response can identify invalid fields in
+   `fields`. On 409, fetch the task again before asking the actor to retry.
+5. The starter, auditors and administrators can use `GET /runs/{id}/events`.
+   Pass `next_seq` as `after_seq` for the next page. A null `next_seq` ends the
+   page sequence. Events contain references, not submitted values.
+
+For both commands send `X-Prozesswerk-Request: 1` and a unique UUID in
+`Idempotency-Key`. Retry an interrupted request with its original key and body.
+The server returns the original run view while the key is valid. Changing the
+request under that key returns 409.
+
+The checklist path uses one submission per step, including steps assigned to a
+group. It does not yet support kickoff fields, worklist filters, prefill,
+notifications, live updates or a separate reader for the final deliverable.
+
 ## Runs (`processes`)
 
 | Method and path              | Purpose                                                                                                       | Who                                                       | CLI                |
@@ -274,10 +306,4 @@ resolved, it is `422` and no run is created (ADR-0036).
 
 - Idempotency receipts expire after the configured retention period (ADR-0045).
 
-## Open conflicts
-
-None at present.
-
-- **Event payload.** `GET /runs/{id}/events` must include each event's
-  definition id and version, as US-AUD-01 requires. Stated here so the response
-  shape is fixed.
+Each run event includes `definition_id` and `definition_version` (US-AUD-01).

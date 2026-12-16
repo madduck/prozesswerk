@@ -161,6 +161,9 @@ the outcome in the relevant ADR or spec.
   provisioning for a provider and subject.
 - `prozesswerk.processes.deployment` takes a PostgreSQL advisory lock after
   validation. Revisit serialisation across names if deployment rates warrant it.
+- `prozesswerk.api.work` takes a transaction advisory lock for each command key.
+  `prozesswerk.processes.execution` uses `FOR UPDATE OF run` and reads task
+  state after acquiring the lock under `READ COMMITTED`.
 - `prozesswerk.db.runs` uses PostgreSQL JSONB and partial unique indexes for
   open activations and live tasks. Migration `0014` locks the run table before
   checking that a downgrade can safely remove it.
@@ -217,6 +220,10 @@ the outcome in the relevant ADR or spec.
 - **Story baseline.** Remove the US-RUN-13 skip with the engine fixture. Remove
   the temporary baseline once every active story has a test (ADR-0059).
 
+- **Checklist limits.** Before production use, add parking for an empty
+  downstream actor set. The current command rolls back instead. Finish the
+  separate authorised reader for form values and full projection replay. Include
+  deployment and command receipts in scheduled cleanup.
 - **Form safety.** Before accepting untrusted bundles, bound schema evaluation
   cost, including regular expressions and repeated references. Before exposing
   submissions, set request limits (T-07) and check date and time zone formats

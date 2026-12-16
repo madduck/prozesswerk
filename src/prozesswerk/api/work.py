@@ -1,0 +1,144 @@
+"""Checklist commands and authorised views."""
+
+import json
+from collections.abc import Callable, Iterator
+from datetime import datetime, timedelta
+from hashlib import sha256
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
+from fastapi.exceptions import RequestValidationError
+from sqlalchemy import Engine, func
+from sqlmodel import Session, select
+
+from ..auth.sessions import RequestConflict
+from ..auth.tokens import Access
+from ..db.runs import CommandReceipt
+from ..processes import execution, queries
+from .authentication import Authentication
+from .schemas import (
+    EventPage,
+    RunPage,
+    RunView,
+    StartRun,
+    Submission,
+    TaskPage,
+    TaskView,
+)
+
+Limit = Annotated[int, Query(ge=1, le=200)]
+Key = Annotated[UUID, Header(alias="Idempotency-Key")]
+
+
+def _command(
+    db: Session,
+    access: Access,
+    key: UUID,
+    body: StartRun | Submission,
+    at: datetime,
+    retention: timedelta,
+    task_id: UUID | None = None,
+) -> RunView:
+    operation = "start" if isinstance(body, StartRun) else "submit"
+    request = json.dumps(body.model_dump(mode="json"), sort_keys=True, allow_nan=False)
+    digest = sha256(f"{task_id}:{request}".encode()).digest()
+    identity = (access.user_id, operation, key)
+    db.exec(select(func.pg_advisory_xact_lock(func.hashtext(f"command:{identity}"))))
+    previous = db.get(CommandReceipt, identity)
+    if previous is not None and previous.expires_at > at:
+        if previous.fingerprint != digest:
+            raise RequestConflict
+        return RunView.model_validate(previous.result)
+    if isinstance(body, StartRun):
+        run = execution.start(db, body.definition_id, access, at)
+    else:
+        assert task_id is not None
+        run = execution.submit(db, task_id, access, body.head_seq, body.data, at)
+    db.flush()
+    view = queries.run_detail(db, access.user_id, run.id)
+    db.merge(
+        CommandReceipt(
+            actor_id=access.user_id,
+            operation=operation,
+            key=key,
+            fingerprint=digest,
+            result=view.model_dump(mode="json"),
+            expires_at=at + retention,
+        )
+    )
+    return view
+
+
+def register_work(
+    app: FastAPI,
+    engine: Engine,
+    authentication: Authentication,
+    clock: Callable[[], datetime],
+    retention: timedelta,
+) -> None:
+    """Use one transaction for each command and its retry result."""
+
+    def transaction(response: Response) -> Iterator[Session]:
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            with Session(engine) as db, db.begin():
+                yield db
+        except PermissionError:
+            raise HTTPException(403) from None
+        except LookupError:
+            raise HTTPException(404) from None
+        except RequestConflict:
+            raise HTTPException(409) from None
+        except execution.InvalidSubmission as error:
+            raise RequestValidationError(
+                [
+                    {"loc": ("body", field), "type": code}
+                    for field, code in error.fields.items()
+                ]
+            ) from None
+        except ValueError:
+            raise HTTPException(422) from None
+
+    Principal = Annotated[Access, Depends(authentication.current_user)]
+    Database = Annotated[Session, Depends(transaction, scope="function")]
+
+    @app.post("/api/v1/runs")
+    def start(body: StartRun, key: Key, access: Principal, db: Database) -> RunView:
+        return _command(db, access, key, body, clock(), retention)
+
+    @app.get("/api/v1/runs")
+    def runs(
+        access: Principal, db: Database, limit: Limit = 50, cursor: UUID | None = None
+    ) -> RunPage:
+        return queries.runs(db, access.user_id, limit, cursor)
+
+    @app.get("/api/v1/runs/{id}")
+    def show_run(id: UUID, access: Principal, db: Database) -> RunView:
+        return queries.run_detail(db, access.user_id, id)
+
+    @app.get("/api/v1/runs/{id}/events")
+    def events(
+        id: UUID,
+        access: Principal,
+        db: Database,
+        after_seq: Annotated[int, Query(ge=0)] = 0,
+        limit: Limit = 50,
+    ) -> EventPage:
+        return queries.events(db, access.user_id, id, after_seq, limit)
+
+    @app.get("/api/v1/tasks")
+    def tasks(
+        access: Principal, db: Database, limit: Limit = 50, cursor: UUID | None = None
+    ) -> TaskPage:
+        return queries.tasks(db, access.user_id, limit, cursor)
+
+    @app.get("/api/v1/tasks/{id}")
+    def show_task(id: UUID, access: Principal, db: Database) -> TaskView:
+        return queries.task_detail(db, access.user_id, id)
+
+    @app.post("/api/v1/tasks/{id}/submissions")
+    def submit(
+        id: UUID, body: Submission, key: Key, access: Principal, db: Database
+    ) -> RunView:
+        return _command(db, access, key, body, clock(), retention, id)

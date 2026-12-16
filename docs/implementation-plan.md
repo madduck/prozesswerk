@@ -68,20 +68,16 @@ for the tests. This plan proposes an order of work. The decisions in
    fallback (US-AUTH-05), administration, scheduled cleanup and a browser test
    of local form submission. Add production WebSocket subscriptions with the
    first live run view.
-3. **Deploy one immutable definition.** Begin with US-DES-01–03 and US-DES-08.
-   The archive, XML, graph, actor and mail template checks have isolated tests.
-   Connect these checks with extension, form, expression and outcome validation
-   before passing a checked graph to SpiffWorkflow. Add immutable storage and
-   the deployment API and CLI. Test invalid bundles as well as team sign-off. A
-   new deployment must not change a running instance.
-4. **Complete team sign-off.** Start with US-RUN-13, US-RUN-01–02 and US-DIS-04.
-   Write events, projections and required jobs in one transaction. Run both
-   parallel completion orders. Verify that only the assigned people see tasks,
-   Ben’s task closes, and Emily cannot submit early. Race the Finance actors and
-   repeat a request with the same idempotency key. Expect one transition.
-   Rebuild the projection from the pinned definition and log after each step.
-   Compare it with stored state. Prohibit clock, network and directory reads
-   during replay. Test redaction and database grants here (US-AUD-01–05).
+3. **Deploy one immutable definition.** The API and CLI support the checklist
+   subset. US-DES-03 checks version pinning. Extend diagnostics, CEL safety and
+   outcome validation before accepting more general definitions.
+4. **Complete team sign-off.** US-RUN-13 runs against the migrated database. The
+   API and CLI exercise starts, worklists, submissions and event history. Tests
+   cover both parallel orders, concurrent signers and repeated requests. Finish
+   US-RUN-01–02 and US-DIS-04. Add required jobs to the transaction. Rebuild the
+   projection from the pinned definition and log after each step. Compare it
+   with stored state. Prohibit clock, network and directory reads during replay.
+   Test redaction and database grants here (US-AUD-01–05).
 5. **Extend rounds and recovery.** Write golden runs 2–8 and 13–16 from
    `testing.md` before implementing each behaviour. Include confirmation, proxy
    restrictions, veto, forced advance, reassignment, late membership, timers,

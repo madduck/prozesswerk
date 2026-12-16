@@ -30,12 +30,19 @@ from ..api.schemas import (
     DefinitionView,
     DevicePoll,
     DeviceStart,
+    EventPage,
     LocalCredentials,
     Pending,
     RefreshRequest,
     RevokeRequest,
     RevokeResult,
+    RunPage,
+    RunView,
+    StartRun,
+    Submission,
     SystemEvents,
+    TaskPage,
+    TaskView,
     TokenPair,
 )
 
@@ -80,8 +87,38 @@ class ShowDefinition:
     definition_id: UUID
 
 
+@dataclass(frozen=True)
+class Get:
+    """Fetch a run, its events or a task."""
+
+    endpoint: str
+    model: type[RunView | EventPage | TaskView]
+    params: dict[str, str] | None = None
+
+
+@dataclass(frozen=True)
+class RunChange:
+    """Start a run or submit work with a retry key."""
+
+    endpoint: str
+    body: StartRun | Submission
+    key: UUID
+
+
+@dataclass(frozen=True)
+class ListWork:
+    """Page through visible runs or assigned tasks."""
+
+    endpoint: Literal["runs", "tasks"]
+    limit: int
+    cursor: UUID | None
+
+
 Action = (
-    Literal["login", "whoami", "logout"]
+    Get
+    | RunChange
+    | ListWork
+    | Literal["login", "whoami", "logout"]
     | Revoke
     | ListEvents
     | Deploy
@@ -216,12 +253,33 @@ async def _request(
             typer.echo(
                 DefinitionView.model_validate_json(response.content).model_dump_json()
             )
-        elif isinstance(action, (ListEvents, ListDefinitions)):
+        elif isinstance(action, Get):
+            response = await http.get(
+                action.endpoint, headers=headers, params=action.params
+            )
+            response.raise_for_status()
+            typer.echo(
+                action.model.model_validate_json(response.content).model_dump_json()
+            )
+        elif isinstance(action, RunChange):
+            headers["Idempotency-Key"] = str(action.key)
+            response = await http.post(
+                action.endpoint,
+                json=action.body.model_dump(mode="json"),
+                headers=headers,
+            )
+            response.raise_for_status()
+            typer.echo(RunView.model_validate_json(response.content).model_dump_json())
+        elif isinstance(action, (ListEvents, ListDefinitions, ListWork)):
             params = {"limit": str(action.limit)}
             if action.cursor is not None:
                 params["cursor"] = str(action.cursor)
-            page: type[SystemEvents | DefinitionPage]
-            if isinstance(action, ListEvents):
+            endpoint: str
+            page: type[SystemEvents | DefinitionPage | RunPage | TaskPage]
+            if isinstance(action, ListWork):
+                endpoint = action.endpoint
+                page = RunPage if endpoint == "runs" else TaskPage
+            elif isinstance(action, ListEvents):
                 endpoint, page = "system-events", SystemEvents
             else:
                 endpoint, page = "definitions", DefinitionPage

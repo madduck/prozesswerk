@@ -52,6 +52,7 @@ from .schemas import (
     SystemEvents,
     TokenPair,
 )
+from .work import register_work
 
 
 class AuthRoute(APIRoute):
@@ -187,6 +188,7 @@ def create_app(
     authentication = Authentication(sessions, clock, auth.websocket_origins)
     app.state.authentication = authentication
     register_definitions(app, engine, authentication, clock, retention)
+    register_work(app, engine, authentication, clock, retention)
     current_user = authentication.current_user
 
     if login is not None:

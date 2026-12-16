@@ -1,0 +1,181 @@
+"""Read checklist projections with the caller’s current permissions."""
+
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from uuid import UUID, uuid4
+
+import pytest
+from sqlmodel import Session, select
+
+from prozesswerk.db.definitions import Definition, DefinitionAsset
+from prozesswerk.db.identity import Group, GroupMembership, Source, User
+from prozesswerk.db.runs import Activation, Event, Run, Task
+from prozesswerk.processes import queries
+
+NOW = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+@pytest.fixture
+def work(session: Session) -> tuple[Run, Task, Task]:
+    """Store two assignments on one version and a second run for the starter."""
+    starter, actor = User(display_name="Starter"), User(display_name="Actor")
+    session.add_all([starter, actor])
+    session.flush()
+    definition = Definition(
+        name="checklist",
+        version=1,
+        bundle_hash="a" * 64,
+        deployed_by=starter.id,
+        deployed_at=NOW,
+    )
+    session.add(definition)
+    session.flush()
+    session.add(
+        DefinitionAsset(
+            definition_id=definition.id,
+            path="process.bpmn",
+            sha256="b" * 64,
+            content=Path("examples/team-signoff/bundle/process.bpmn").read_bytes(),
+        )
+    )
+    run = Run(
+        definition_id=definition.id,
+        starter_id=starter.id,
+        status="running",
+        head_seq=2,
+        started_at=NOW,
+    )
+    session.add_all(
+        [
+            run,
+            Run(
+                definition_id=definition.id,
+                starter_id=starter.id,
+                status="running",
+                head_seq=0,
+                started_at=NOW + timedelta(seconds=1),
+            ),
+        ]
+    )
+    session.flush()
+    for seq, name in enumerate(("RunStarted", "StepActivated"), 1):
+        session.add(
+            Event(
+                run_id=run.id,
+                definition_id=definition.id,
+                seq=seq,
+                type=name,
+                recorded_at=NOW + timedelta(seconds=seq),
+                payload={"schema_version": 1},
+            )
+        )
+    assignments = []
+    for index, step in enumerate(("draft", "signoff"), 1):
+        activation = Activation(
+            run_id=run.id,
+            step_id=step,
+            status="open",
+            actor_slot="author",
+            completion_expr="one",
+            completion_result=1,
+            activated_at=NOW,
+        )
+        session.add(activation)
+        session.flush()
+        task = Task(
+            id=UUID(int=index),
+            activation_id=activation.id,
+            actor_id=actor.id,
+            status="waiting",
+            created_seq=2,
+        )
+        session.add(task)
+        assignments.append(task)
+    session.flush()
+    return run, assignments[0], assignments[1]
+
+
+def test_run_visibility_and_paging(
+    session: Session, work: tuple[Run, Task, Task]
+) -> None:
+    run, first, second = work
+    page = queries.runs(session, run.starter_id, 1, None)
+    assert page.next_cursor == run.id
+    assert page.items[0].active_steps == ["draft", "signoff"]
+    other = queries.runs(session, run.starter_id, 1, page.next_cursor)
+    assert other.next_cursor is None
+    assert other.items[0].active_steps == []
+    first.status = second.status = "cancelled"
+    session.flush()
+    assert queries.runs(session, first.actor_id, 10, None).items == page.items
+    assert queries.run_detail(session, first.actor_id, run.id) == page.items[0]
+    with pytest.raises(ValueError):
+        queries.runs(session, first.actor_id, 1, other.items[0].id)
+    with pytest.raises(PermissionError):
+        queries.run_detail(session, first.actor_id, other.items[0].id)
+    with pytest.raises(LookupError):
+        queries.run_detail(session, first.actor_id, uuid4())
+
+
+def test_waiting_assignments_and_forms(
+    session: Session, work: tuple[Run, Task, Task]
+) -> None:
+    run, first, second = work
+    actor = first.actor_id
+    page = queries.tasks(session, actor, 1, None)
+    assert page.next_cursor == first.id
+    view = queries.task_detail(session, actor, first.id)
+    assert page.items == [view]
+    assert (view.run_id, view.step_id, view.head_seq) == (run.id, "draft", 2)
+    assert view.form and view.form["required"] == ["summary"]
+    last = queries.tasks(session, actor, 1, page.next_cursor)
+    assert last.next_cursor is None
+    assert last.items[0].id == second.id
+    assert last.items[0].form is None
+    first.status = "cancelled"
+    session.flush()
+    assert queries.tasks(session, actor, 10, None) == last
+    assert not queries.tasks(session, run.starter_id, 10, None).items
+    with pytest.raises(ValueError):
+        queries.tasks(session, actor, 1, first.id)
+    with pytest.raises(ValueError):
+        queries.tasks(session, run.starter_id, 1, second.id)
+    with pytest.raises(PermissionError):
+        queries.task_detail(session, run.starter_id, second.id)
+    with pytest.raises(LookupError):
+        queries.task_detail(session, actor, uuid4())
+
+
+def test_events(session: Session, work: tuple[Run, Task, Task]) -> None:
+    run, task, _ = work
+    with pytest.raises(PermissionError):
+        queries.events(session, task.actor_id, run.id, 0, 1)
+    with pytest.raises(LookupError):
+        queries.events(session, run.starter_id, uuid4(), 0, 1)
+    page = queries.events(session, run.starter_id, run.id, 0, 1)
+    assert page.next_seq == 1
+    assert page.items[0].payload == {"schema_version": 1}
+    last = queries.events(session, run.starter_id, run.id, page.next_seq, 1)
+    assert [event.seq for event in last.items] == [2]
+    assert last.next_seq is None
+
+
+@pytest.mark.parametrize("name", ["Administrators", "Auditors"])
+def test_oversight(session: Session, work: tuple[Run, Task, Task], name: str) -> None:
+    run, task, _ = work
+    user = User(display_name="Observer")
+    group = session.exec(select(Group).where(Group.name == name)).one_or_none()
+    if group is None:
+        group = Group(name=name)
+        session.add(group)
+    session.add(user)
+    session.flush()
+    session.add(
+        GroupMembership(user_id=user.id, group_id=group.id, source=Source.local)
+    )
+    session.flush()
+    assert len(queries.runs(session, user.id, 10, None).items) == 2
+    assert queries.run_detail(session, user.id, run.id).id == run.id
+    assert len(queries.events(session, user.id, run.id, 0, 10).items) == 2
+    with pytest.raises(PermissionError):
+        queries.task_detail(session, user.id, task.id)

@@ -55,23 +55,23 @@ def test_t14_cli_covers_api_and_rotates(
     transport = issuer.app_transport(app_database)
     factory = httpx2.AsyncClient
     calls = set()
-    definition_id = "not-yet-deployed"
+    resource_ids: set[str] = set()
 
     async def record(request: httpx2.Request) -> None:
-        calls.add(
-            (
-                request.method.lower(),
-                request.url.path.replace(str(target_id), "{user_id}").replace(
-                    definition_id, "{id}"
-                ),
-            )
-        )
+        path = request.url.path.replace(str(target_id), "{user_id}")
+        for resource_id in resource_ids:
+            path = path.replace(resource_id, "{id}")
+        calls.add((request.method.lower(), path))
         assert request.url.host == "example.org"
         if request.method == "GET" and request.url.path in {
             "/api/v1/system-events",
             "/api/v1/definitions",
+            "/api/v1/runs",
+            "/api/v1/tasks",
         }:
             assert set(request.url.params) <= {"limit", "cursor"}
+        elif path == "/api/v1/runs/{id}/events":
+            assert set(request.url.params) <= {"limit", "after_seq"}
         else:
             assert not request.url.query
 
@@ -160,6 +160,7 @@ def test_t14_cli_covers_api_and_rotates(
     assert deployed.exit_code == 0, deployed.output
     view = json.loads(deployed.stdout)
     definition_id = view["id"]
+    resource_ids.add(definition_id)
     assert view["version"] == 1 and view["start_ref"] == "author"
     shown = runner.invoke(
         app, ["definitions", "show", definition_id], catch_exceptions=False
@@ -167,6 +168,34 @@ def test_t14_cli_covers_api_and_rotates(
     assert json.loads(shown.stdout) == view
     listed = runner.invoke(app, ["definitions", "list"], catch_exceptions=False)
     assert json.loads(listed.stdout) == {"items": [view], "next_cursor": None}
+
+    def command(*args: str) -> dict[str, object]:
+        result = runner.invoke(app, list(args), catch_exceptions=False)
+        assert result.exit_code == 0, result.output
+        return json.loads(result.stdout)
+
+    started = command("runs", "start", definition_id)
+    run_id = str(started["id"])
+    resource_ids.add(run_id)
+    assert started["active_steps"] == ["write"]
+    assert command("runs", "list")["items"] == [started]
+    assert command("runs", "show", run_id) == started
+    (task,) = command("tasks", "list")["items"]
+    resource_ids.add(task["id"])
+    assert command("tasks", "show", task["id"]) == task
+    done = command("tasks", "submit", task["id"], "--head-seq", str(task["head_seq"]))
+    assert done["status"] == "completed"
+    assert command("tasks", "list")["items"] == []
+    events = command("runs", "events", run_id)["items"]
+    assert [event["type"] for event in events] == [
+        "RunStarted",
+        "StepActivated",
+        "TaskCreated",
+        "TaskSubmitted",
+        "ActivationClosed",
+        "StepCompleted",
+        "RunCompleted",
+    ]
     assert runner.invoke(app, ["logout"], catch_exceptions=False).exit_code == 0
     assert not token_file.exists()
     with Session(app_database) as db:

@@ -31,6 +31,98 @@ class DefinitionPage(BaseModel):
     next_cursor: UUID | None
 
 
+class StartRun(BaseModel):
+    """Start a checklist pinned to one version."""
+
+    model_config = ConfigDict(extra="forbid")
+    definition_id: UUID
+
+
+class Submission(BaseModel):
+    """Submit form values against the run revision the actor saw."""
+
+    model_config = ConfigDict(extra="forbid")
+    head_seq: int = Field(strict=True, ge=1)
+    data: dict[str, object] = Field(default_factory=dict)
+
+    @field_validator("data")
+    @classmethod
+    def storable(cls, data: dict[str, object]) -> dict[str, object]:
+        """Reject NUL in JSONB keys and strings, including nested values."""
+        pending: list[object] = [data]
+        while pending:
+            item = pending.pop()
+            if isinstance(item, dict):
+                pending.extend(item.keys())
+                pending.extend(item.values())
+            elif isinstance(item, list):
+                pending.extend(item)
+            elif isinstance(item, str) and "\x00" in item:
+                raise ValueError("nul_in_text")
+        return data
+
+
+class RunView(BaseModel):
+    """Current progress of one checklist."""
+
+    id: UUID
+    definition_id: UUID
+    starter_id: UUID
+    status: str
+    head_seq: int
+    started_at: AwareDatetime
+    completed_at: AwareDatetime | None
+    active_steps: list[str]
+
+
+class RunPage(BaseModel):
+    """A page of visible runs."""
+
+    items: list[RunView]
+    next_cursor: UUID | None
+
+
+class TaskView(BaseModel):
+    """An assigned task and the schema for its input, if any."""
+
+    id: UUID
+    run_id: UUID
+    activation_id: UUID
+    step_id: str
+    status: str
+    head_seq: int
+    form: dict[str, object] | None
+
+
+class TaskPage(BaseModel):
+    """A page of the caller’s waiting tasks."""
+
+    items: list[TaskView]
+    next_cursor: UUID | None
+
+
+class EventView(BaseModel):
+    """One event with references rather than submitted form values."""
+
+    model_config = ConfigDict(from_attributes=True)
+    run_id: UUID
+    seq: int
+    type: str
+    payload: dict[str, object]
+    definition_id: UUID
+    definition_version: int
+    actor_id: UUID | None
+    session_id: UUID | None
+    recorded_at: AwareDatetime
+
+
+class EventPage(BaseModel):
+    """Events in sequence order and the next after_seq value, if any."""
+
+    items: list[EventView]
+    next_seq: int | None
+
+
 class AuditEntry(BaseModel):
     """One privileged action outside a process run."""
 

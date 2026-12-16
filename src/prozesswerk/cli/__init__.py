@@ -7,11 +7,18 @@ from typing import Annotated
 from uuid import UUID, uuid4
 
 import typer
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session
 
-from ..api.schemas import LocalCredentials
+from ..api.schemas import (
+    EventPage,
+    LocalCredentials,
+    RunView,
+    StartRun,
+    Submission,
+    TaskView,
+)
 from ..auth.bootstrap import AdministratorExists, UsernameTaken, bootstrap
 from ..config.bundle import BundleConfig
 from ..db.engine import database_engine
@@ -22,6 +29,10 @@ admin = typer.Typer(no_args_is_help=True)
 app.add_typer(admin, name="admin")
 definitions = typer.Typer(no_args_is_help=True)
 app.add_typer(definitions, name="definitions")
+runs = typer.Typer(no_args_is_help=True)
+app.add_typer(runs, name="runs")
+tasks = typer.Typer(no_args_is_help=True)
+app.add_typer(tasks, name="tasks")
 sessions = typer.Typer(no_args_is_help=True)
 app.add_typer(sessions, name="sessions")
 system_events = typer.Typer(no_args_is_help=True)
@@ -86,6 +97,82 @@ def list_definitions(
 def show_definition(definition_id: UUID, server: Server = None) -> None:
     """Show one version with its start rule and actors."""
     client.run(client.ShowDefinition(definition_id), server)
+
+
+Limit = Annotated[int, typer.Option(min=1, max=200)]
+
+
+@runs.command("start", help=_("Start a run from a deployed definition."))
+def start_run(
+    definition_id: UUID, idempotency_key: UUID | None = None, server: Server = None
+) -> None:
+    """Start a run and show its progress."""
+    body = StartRun(definition_id=definition_id)
+    client.run(client.RunChange("runs", body, idempotency_key or uuid4()), server)
+
+
+@runs.command("list", help=_("List visible runs."))
+def list_runs(
+    limit: Limit = 50, cursor: UUID | None = None, server: Server = None
+) -> None:
+    """Show one page of runs."""
+    client.run(client.ListWork("runs", limit, cursor), server)
+
+
+@runs.command("show", help=_("Show a run’s progress."))
+def show_run(run_id: UUID, server: Server = None) -> None:
+    """Show the current state of a run."""
+    client.run(client.Get(f"runs/{run_id}", RunView), server)
+
+
+@runs.command("events", help=_("List events for a run."))
+def run_events(
+    run_id: UUID,
+    after_seq: Annotated[int, typer.Option(min=0)] = 0,
+    limit: Limit = 50,
+    server: Server = None,
+) -> None:
+    """Show one page of events in sequence order."""
+    params = {"after_seq": str(after_seq), "limit": str(limit)}
+    client.run(client.Get(f"runs/{run_id}/events", EventPage, params), server)
+
+
+@tasks.command("list", help=_("List your waiting tasks."))
+def list_tasks(
+    limit: Limit = 50, cursor: UUID | None = None, server: Server = None
+) -> None:
+    """Show one page of assigned tasks."""
+    client.run(client.ListWork("tasks", limit, cursor), server)
+
+
+@tasks.command("show", help=_("Show a task and its form."))
+def show_task(task_id: UUID, server: Server = None) -> None:
+    """Show the task and the current run revision."""
+    client.run(client.Get(f"tasks/{task_id}", TaskView), server)
+
+
+@tasks.command("submit", help=_("Submit work for a task."))
+def submit_task(
+    task_id: UUID,
+    head_seq: Annotated[int, typer.Option(min=1)],
+    data: str = "{}",
+    idempotency_key: UUID | None = None,
+    server: Server = None,
+) -> None:
+    """Submit form values against the revision shown by tasks show."""
+    try:
+        values = TypeAdapter(dict[str, object]).validate_json(data)
+    except ValidationError:
+        raise typer.BadParameter(
+            _("Enter a JSON object."), param_hint="--data"
+        ) from None
+    body = Submission(head_seq=head_seq, data=values)
+    client.run(
+        client.RunChange(
+            f"tasks/{task_id}/submissions", body, idempotency_key or uuid4()
+        ),
+        server,
+    )
 
 
 @system_events.command("list", help=_("List privileged actions, newest first."))

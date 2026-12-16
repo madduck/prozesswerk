@@ -202,8 +202,12 @@ cover:
 Each user story has an identifier (`US-RUN-02`). Tests that cover a story carry
 it as a marker. During development, remove its ID from
 `tests/pending-stories.txt` in the same commit as the first test. Never add IDs.
-The check rejects new gaps, unknown markers and obsolete entries. Remove the
-temporary skip on US-RUN-13 when the process fixture works.
+The check rejects new gaps, unknown markers and obsolete entries.
+`tests/golden/conftest.py` deploys the actual example and reads the event log,
+assignments and stored form values in fresh sessions. The HTTP test in
+`tests/integration/test_work_api.py` uses a new app per request, the reverse
+parallel order and a different group name. It races both signers, retries a
+submission concurrently and checks that a new version cannot move a live run.
 
 Before release, run `uv run python scripts/check_stories.py --release` and the
 full suite. The release check rejects missing markers and explicitly skipped

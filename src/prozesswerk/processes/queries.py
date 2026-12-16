@@ -1,0 +1,168 @@
+"""Read checklist projections and event metadata without loading form values."""
+
+from collections import defaultdict
+from collections.abc import Sequence
+from uuid import UUID
+
+from sqlalchemy import func, tuple_
+from sqlmodel import Session, col, select
+from sqlmodel.sql.expression import SelectOfScalar
+
+from ..api import schemas
+from ..auth.groups import effective_groups
+from ..db.definitions import Definition, DefinitionAsset
+from ..db.runs import Activation, Event, Run, Task
+from .bpmn import parse_bpmn
+from .forms import task_forms
+
+
+def _oversight(db: Session, user_id: UUID) -> bool:
+    return bool(effective_groups(db, user_id) & {"Administrators", "Auditors"})
+
+
+def _assignments(user_id: UUID) -> SelectOfScalar[UUID]:
+    return select(Activation.run_id).join(Task).where(Task.actor_id == user_id)
+
+
+def _run_views(db: Session, rows: Sequence[Run]) -> list[schemas.RunView]:
+    steps: dict[UUID, list[str]] = defaultdict(list)
+    for run_id, step in db.exec(
+        select(Activation.run_id, Activation.step_id)
+        .where(
+            col(Activation.run_id).in_([row.id for row in rows]),
+            Activation.status == "open",
+        )
+        .order_by(Activation.step_id)
+    ):
+        steps[run_id].append(step)
+    return [
+        schemas.RunView(**row.model_dump(), active_steps=steps[row.id]) for row in rows
+    ]
+
+
+def runs(
+    db: Session, user_id: UUID, limit: int, cursor: UUID | None
+) -> schemas.RunPage:
+    """List visible runs by most recent event, newest first."""
+    activity = func.coalesce(
+        select(Event.recorded_at)
+        .where(Event.run_id == Run.id, Event.seq == Run.head_seq)
+        .scalar_subquery(),
+        Run.started_at,
+    )
+    query = select(Run, activity)
+    if not _oversight(db, user_id):
+        query = query.where(
+            (col(Run.starter_id) == user_id) | col(Run.id).in_(_assignments(user_id))
+        )
+    if cursor is not None:
+        previous = db.exec(query.where(Run.id == cursor)).one_or_none()
+        if previous is None:
+            raise ValueError("invalid_cursor")
+        query = query.where(tuple_(activity, col(Run.id)) < (previous[1], cursor))
+    rows = db.exec(
+        query.order_by(activity.desc(), col(Run.id).desc()).limit(limit + 1)
+    ).all()
+    return schemas.RunPage(
+        items=_run_views(db, [row for row, _ in rows[:limit]]),
+        next_cursor=rows[limit - 1][0].id if len(rows) > limit else None,
+    )
+
+
+def _run(db: Session, run_id: UUID) -> Run:
+    row = db.get(Run, run_id)
+    if row is None:
+        raise LookupError
+    return row
+
+
+def run_detail(db: Session, user_id: UUID, run_id: UUID) -> schemas.RunView:
+    """Show a run to its starter, past or present actors, and oversight groups."""
+    row = _run(db, run_id)
+    if (
+        row.starter_id != user_id
+        and not _oversight(db, user_id)
+        and db.exec(_assignments(user_id).where(Activation.run_id == run_id)).first()
+        is None
+    ):
+        raise PermissionError
+    return _run_views(db, [row])[0]
+
+
+def events(
+    db: Session, user_id: UUID, run_id: UUID, after_seq: int, limit: int
+) -> schemas.EventPage:
+    """Return events strictly after the supplied sequence number."""
+    if _run(db, run_id).starter_id != user_id and not _oversight(db, user_id):
+        raise PermissionError
+    rows = db.exec(
+        select(Event, Definition.version)
+        .join(Definition)
+        .where(Event.run_id == run_id, Event.seq > after_seq)
+        .order_by(col(Event.seq))
+        .limit(limit + 1)
+    ).all()
+    return schemas.EventPage(
+        items=[
+            schemas.EventView(**row.model_dump(), definition_version=version)
+            for row, version in rows[:limit]
+        ],
+        next_seq=rows[limit - 1][0].seq if len(rows) > limit else None,
+    )
+
+
+def _task_views(
+    db: Session, rows: Sequence[tuple[Task, Activation, Run]]
+) -> list[schemas.TaskView]:
+    forms = {
+        definition_id: task_forms(parse_bpmn(content))
+        for definition_id, content in db.exec(
+            select(DefinitionAsset.definition_id, DefinitionAsset.content).where(
+                DefinitionAsset.path == "process.bpmn",
+                col(DefinitionAsset.definition_id).in_(
+                    {run.definition_id for _, _, run in rows}
+                ),
+            )
+        )
+    }
+    return [
+        schemas.TaskView(
+            id=task.id,
+            run_id=run.id,
+            activation_id=activation.id,
+            step_id=activation.step_id,
+            status=task.status,
+            head_seq=run.head_seq,
+            form=forms[run.definition_id].get(activation.step_id),
+        )
+        for task, activation, run in rows
+    ]
+
+
+_TASKS = select(Task, Activation, Run).select_from(Task).join(Activation).join(Run)
+
+
+def tasks(
+    db: Session, user_id: UUID, limit: int, cursor: UUID | None
+) -> schemas.TaskPage:
+    """List only the caller’s waiting tasks."""
+    query = _TASKS.where(Task.actor_id == user_id, Task.status == "waiting")
+    if cursor is not None:
+        if db.exec(query.where(Task.id == cursor)).first() is None:
+            raise ValueError("invalid_cursor")
+        query = query.where(Task.id > cursor)
+    rows = db.exec(query.order_by(col(Task.id)).limit(limit + 1)).all()
+    return schemas.TaskPage(
+        items=_task_views(db, rows[:limit]),
+        next_cursor=rows[limit - 1][0].id if len(rows) > limit else None,
+    )
+
+
+def task_detail(db: Session, user_id: UUID, task_id: UUID) -> schemas.TaskView:
+    """Show an assignment and its pinned form to the assigned actor."""
+    row = db.exec(_TASKS.where(Task.id == task_id)).one_or_none()
+    if row is None:
+        raise LookupError
+    if row[0].actor_id != user_id:
+        raise PermissionError
+    return _task_views(db, [row])[0]

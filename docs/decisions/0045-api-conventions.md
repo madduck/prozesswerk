@@ -44,6 +44,10 @@ next pass.
 
 ## History
 
+- 2026-12-16: Checklist starts and submissions use UUID keys. Migration `0015`
+  stores the original run view and request digest by caller, operation and key,
+  in the same transaction as the events. The task ID is part of the digest.
+
 - 2026-12-16: Definition uploads take a ZIP body and a UUID retry key. Migration
   `0013` links the designer and key to the immutable version until the receipt
   expires. Only new versions produce `DefinitionDeployed`.

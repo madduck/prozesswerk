@@ -27,6 +27,9 @@ rewriting the model.
 
 ## History
 
+- 2026-12-16: `prozesswerk.api.work` locks each command key until commit.
+  `prozesswerk.processes.execution` locks the run before reading task state.
+
 - 2026-12-16: `prozesswerk.db.runs` uses JSONB and partial unique indexes.
   Migration `0014` locks the run table during its downgrade check.
 
