@@ -20,9 +20,13 @@ from sqlmodel import Session
 
 from ..auth.sessions import RequestConflict
 from ..auth.tokens import Access
+from ..notifications.templates import TemplateError
 from ..processes import deployment
+from ..processes.actors import UnknownSlot
+from ..processes.bpmn import DefinitionError
+from ..processes.bundle import BundleError
 from .authentication import Authentication
-from .schemas import DefinitionPage, DefinitionView
+from .schemas import DefinitionPage, DefinitionProblem, DefinitionView
 
 
 def register_definitions(
@@ -35,7 +39,7 @@ def register_definitions(
     """Register versioned definitions with the same credentials as other endpoints."""
     current = authentication.current_user
 
-    @app.post("/api/v1/definitions")
+    @app.post("/api/v1/definitions", responses={422: {"model": DefinitionProblem}})
     def upload(
         request: Request,
         response: Response,
@@ -55,8 +59,30 @@ def register_definitions(
             raise HTTPException(403) from None
         except RequestConflict:
             raise HTTPException(409) from None
-        except ValueError:
-            raise HTTPException(422) from None
+        except DefinitionError as error:
+            raise HTTPException(
+                422,
+                detail={
+                    "code": error.code,
+                    "path": "process.bpmn",
+                    "element": error.element,
+                    "line": error.line,
+                    "column": error.column,
+                },
+            ) from None
+        except (BundleError, TemplateError) as error:
+            raise HTTPException(
+                422, detail={"code": error.code, "path": error.path}
+            ) from None
+        except UnknownSlot as error:
+            raise HTTPException(
+                422,
+                detail={
+                    "code": "unknown_actor_slot",
+                    "path": "process.bpmn",
+                    "slot": error.slot,
+                },
+            ) from None
 
     @app.get("/api/v1/definitions")
     def catalogue(

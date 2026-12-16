@@ -178,6 +178,8 @@ def create_app(
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+        if exc.status_code == 422 and isinstance(exc.detail, dict):
+            return _problem(422, **exc.detail)
         return _problem(exc.status_code)
 
     @app.exception_handler(RequestValidationError)

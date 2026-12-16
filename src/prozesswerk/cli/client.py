@@ -27,6 +27,7 @@ from pydantic_settings import (
 from ..api.schemas import (
     CurrentUser,
     DefinitionPage,
+    DefinitionProblem,
     DefinitionView,
     DevicePoll,
     DeviceStart,
@@ -245,6 +246,10 @@ async def _request(
                 response = await http.post(
                     "definitions", content=action.bundle, headers=headers
                 )
+                if response.status_code == 422:
+                    error = DefinitionProblem.model_validate_json(response.content)
+                    typer.echo(error.model_dump_json(exclude_unset=True), err=True)
+                    raise typer.Exit(1)
             else:
                 response = await http.get(
                     f"definitions/{action.definition_id}", headers=headers

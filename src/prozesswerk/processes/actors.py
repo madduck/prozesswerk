@@ -21,6 +21,14 @@ class Slot:
     provider: str | None = None
 
 
+class UnknownSlot(ValueError):
+    """An unresolved declaration, identified by slot rather than identity."""
+
+    def __init__(self, slot: str) -> None:
+        super().__init__(f"unknown_actor_slot:{slot}")
+        self.slot = slot
+
+
 def bind_slots(session: Session, slots: Mapping[str, Slot]) -> dict[str, UUID]:
     """Resolve each declaration to a stable ID, leaving membership to activation.
 
@@ -40,7 +48,7 @@ def bind_slots(session: Session, slots: Mapping[str, Slot]) -> dict[str, UUID]:
                 select(Group.id).where(Group.name == slot.ref)
             ).one_or_none()
         if target is None:
-            raise ValueError(f"unknown_actor_slot:{name}")
+            raise UnknownSlot(name)
         bindings[name] = target
     return bindings
 

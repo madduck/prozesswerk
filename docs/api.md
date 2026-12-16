@@ -79,6 +79,12 @@ returns these records in `items` with `next_cursor`. Repacking the same files
 returns the existing version. Reusing an unexpired key for different files
 returns 409. The server checks `Designers` membership on every upload.
 
+For an invalid bundle, the 422 problem includes `code` and `path` (null if there
+is no file). BPMN errors include `element`, `line` and `column`. Locations start
+at 1. If a person or group cannot be resolved, `slot` names its declaration.
+`definitions deploy` writes these diagnostic fields as JSON to standard error
+and exits with status 1.
+
 | Method and path                 | Purpose                                                                                                       | Who                    | CLI                      |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------- | ------------------------ |
 | `POST /definitions`             | Deploys a bundle (zip): BPMN, templates and assets (ADR-0048). Includes the start rule (ADR-0035).            | `Designers`            | `definitions deploy`     |

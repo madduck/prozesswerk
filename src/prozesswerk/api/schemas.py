@@ -12,6 +12,17 @@ from ..config.oidc import Endpoint
 StartKind = Literal["any_authenticated", "group", "person"]
 
 
+class DefinitionProblem(BaseModel):
+    """Public diagnostic fields for a rejected definition."""
+
+    code: str
+    path: str | None
+    element: str | None = None
+    line: int | None = None
+    column: int | None = None
+    slot: str | None = None
+
+
 class DefinitionView(BaseModel):
     """One immutable version, its start rule and declared actor kinds."""
 

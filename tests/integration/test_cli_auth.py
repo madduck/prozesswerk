@@ -151,6 +151,12 @@ def test_t14_cli_covers_api_and_rotates(
         db.flush()
         db.add(GroupMembership(group_id=designers.id, user_id=uid, source=Source.local))
     archive = tmp_path / "draft.zip"
+    archive.write_bytes(b"not an archive")
+    rejected = runner.invoke(
+        app, ["definitions", "deploy", str(archive)], catch_exceptions=False
+    )
+    assert rejected.exit_code == 1 and not rejected.stdout
+    assert json.loads(rejected.stderr)["code"] == "invalid_archive"
     with ZipFile(archive, "w") as bundle:
         bundle.writestr("process.bpmn", DRAFT)
         bundle.writestr("assets/example", b"x" * 70000)

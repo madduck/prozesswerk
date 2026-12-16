@@ -44,6 +44,9 @@ next pass.
 
 ## History
 
+- 2026-12-16: Expose deployment diagnostics as structured problem fields. Name
+  the unresolved slot rather than returning directory records or exception text.
+
 - 2026-12-16: Checklist starts and submissions use UUID keys. Migration `0015`
   stores the original run view and request digest by caller, operation and key,
   in the same transaction as the events. The task ID is part of the digest.

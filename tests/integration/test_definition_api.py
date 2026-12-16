@@ -49,7 +49,29 @@ def test_deployment_boundaries(app_database: Engine) -> None:
                     "definitions", content=b"x", headers={"Content-Type": "text/plain"}
                 )
             ).status_code == 415
-            assert (await client.post("definitions", content=b"x")).status_code == 422
+            bad = await client.post("definitions", content=b"x")
+            assert bad.status_code == 422
+            assert bad.json()["code"] == "invalid_archive"
+            for xml, code in [
+                (DRAFT.replace(b"userTask", b"scriptTask"), "unsupported_element"),
+                (
+                    DRAFT.replace(b'person="jane"', b'person="unknown"'),
+                    "unknown_actor_slot",
+                ),
+            ]:
+                archive = BytesIO()
+                with ZipFile(archive, "w") as bundle:
+                    bundle.writestr("process.bpmn", xml)
+                failed = await client.post("definitions", content=archive.getvalue())
+                assert failed.status_code == 422
+                problem = failed.json()
+                assert problem["code"] == code
+                assert problem["path"] == "process.bpmn"
+                if code == "unsupported_element":
+                    assert problem["element"] == "scriptTask"
+                    assert problem["line"] == 10 and problem["column"] == 5
+                else:
+                    assert problem["slot"] == "author"
             assert (
                 await client.post("definitions", content=b"x" * (5 * 1024 * 1024 + 1))
             ).status_code == 413
