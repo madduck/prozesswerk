@@ -37,7 +37,7 @@ from ..db.audit import system_events
 from ..db.engine import database_ready
 from ..db.identity import User
 from .authentication import ACCESS_COOKIE, Authentication
-from .browser import register_browser
+from .browser import BrowserCORS, register_browser
 from .definitions import register_definitions
 from .schemas import (
     AuditEntry,
@@ -154,6 +154,20 @@ def create_app(
     retention = (cleanup or CleanupConfig()).idempotency_retention
     app = FastAPI(title="prozesswerk", docs_url=None, redoc_url=None)
     app.router.route_class = AuthRoute
+    if auth.browser_origins:
+        app.add_middleware(
+            BrowserCORS,
+            allow_origins=tuple(auth.browser_origins),
+            allow_credentials=True,
+            allow_methods=("GET", "POST"),
+            allow_headers=(
+                "Content-Type",
+                "Idempotency-Key",
+                "X-Prozesswerk-Request",
+                "X-Prozesswerk-Session",
+                "Authorization",
+            ),
+        )
     oidc = FederatedLogin(federation, provider_transport) if federation else None
     register_browser(
         app,
@@ -161,6 +175,7 @@ def create_app(
         sessions,
         clock,
         auth.local_enabled,
+        auth.browser_origins,
         oidc,
         _set_cookies,
     )
@@ -187,7 +202,9 @@ def create_app(
         fields = {str(error["loc"][-1]): error["type"] for error in exc.errors()}
         return _problem(422, fields=fields)
 
-    authentication = Authentication(sessions, clock, auth.websocket_origins)
+    authentication = Authentication(
+        sessions, clock, auth.websocket_origins | auth.browser_origins
+    )
     app.state.authentication = authentication
     register_definitions(app, engine, authentication, clock, retention)
     register_work(app, engine, authentication, clock, retention)

@@ -98,7 +98,9 @@ def test_discovery_outage_keeps_local_chooser_available(app_database: Engine) ->
 
 
 @pytest.mark.story("US-AUTH-01")
-def test_oidc_browser(app_database: Engine) -> None:
+@pytest.mark.parametrize("origin", ["", "https://ui.example.org"])
+def test_oidc_browser(app_database: Engine, origin: str) -> None:
+    target = origin + "/tasks/1?view=full"
     private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     public = jwt.algorithms.RSAAlgorithm.to_jwk(private.public_key(), as_dict=True)
     now = NOW
@@ -141,7 +143,7 @@ def test_oidc_browser(app_database: Engine) -> None:
 
     app = create_app(
         app_database,
-        AuthConfig(),
+        AuthConfig(browser_origins=frozenset({origin}) if origin else frozenset()),
         SESSIONS,
         clock=lambda: now,
         federation=Federation(provider=CONFIG, keys=KEYS),
@@ -156,9 +158,7 @@ def test_oidc_browser(app_database: Engine) -> None:
 
             async def begin() -> str:
                 nonlocal query
-                response = await client.get(
-                    "login", params={"return_to": "/tasks/1?view=full"}
-                )
+                response = await client.get("login", params={"return_to": target})
                 assert response.status_code == 303
                 assert response.headers["location"].startswith(
                     METADATA["authorization_endpoint"] + "?"
@@ -195,7 +195,7 @@ def test_oidc_browser(app_database: Engine) -> None:
             params = {"state": state, "code": "success"}
             response = await client.get("callback", params=params)
             assert response.status_code == 303
-            assert response.headers["location"] == "/tasks/1?view=full"
+            assert response.headers["location"] == target
             assert "provider-secret" not in str(response.headers)
             assert set(client.cookies) == {"__Host-pw-access", "__Host-pw-refresh"}
             assert (await client.get("me")).json()["display_name"] == "Jane"

@@ -23,10 +23,10 @@ ID token and a provider refresh token before starting a session.
 
 Keep the verifier in a secure, host-only, HTTP-only browser cookie for ten
 minutes. Store only a digest binding it to state, issuer and client ID, plus the
-nonce, same-origin destination and expiry. Consume the matching request in its
-own transaction before contacting the provider. This prevents a second exchange
-even if the first fails. Discover the provider on demand so the local chooser
-remains available during an outage.
+nonce, validated destination (ADR-0064) and expiry. Consume the matching request
+in its own transaction before contacting the provider. This prevents a second
+exchange even if the first fails. Discover the provider on demand so the local
+chooser remains available during an outage.
 
 ## Consequences
 
@@ -34,6 +34,8 @@ Any future query parameter that changes authentication behaviour requires a new
 ADR.
 
 ## History
+
+- 2026-12-17: Allow configured HTTPS browser destinations (ADR-0064).
 
 - 2026-12-15: Validate explicit ports on all provider URLs without normalising
   the issuer used for exact comparison.

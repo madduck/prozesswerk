@@ -13,10 +13,10 @@ is a credential, and credentials need revoking.
 ## Decision
 
 A task URL carries a random id, not a token. Following it requires login, and
-access is checked at each request against the current activation’s actors.
-Redirects to login use a relative `return_to`. Submission carries the form
-version and an idempotency key. The task API accepts only JSON with a custom
-header.
+access is checked at each request against the current activation’s actors. Use a
+relative `return_to` or a trusted browser origin (ADR-0064). Submission carries
+the form version and an idempotency key. The task API accepts only JSON with a
+custom header.
 
 ## Consequences
 
@@ -24,6 +24,8 @@ Reassignment takes effect on the next request, so links never need revoking. A
 leaked link gives only a login prompt.
 
 ## History
+
+- 2026-12-17: Allow configured HTTPS browser destinations (ADR-0064).
 
 - 2026-12-16: Access checks apply to all tasks, including those without a vote
   (ADR-0062).

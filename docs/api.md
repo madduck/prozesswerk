@@ -28,8 +28,13 @@ an `Idempotency-Key`.
 
 Open `GET /auth/login` to sign in with OIDC. Use `?all=1` to choose between
 enabled methods. With only local login, both show the local form. `return_to`
-accepts a path on the same origin and defaults to `/`. The callback sets engine
-cookies and redirects to that path. Start again if the login attempt expires.
+defaults to `/`. Use a path on the engine origin or an absolute HTTPS URL on an
+explicitly allowed browser origin (ADR-0064). The callback sets host-only
+cookies and redirects to that target. Start again if the login attempt expires.
+
+For a sibling UI, send requests to the engine with `credentials: "include"`.
+Keep the request headers below. Coordinate refresh across tabs. Two attempts
+with the same refresh token revoke the session.
 
 `POST /auth/cli/device` takes no body. It returns `verification_uri`,
 `user_code`, `expires_in`, `interval` and a private `ticket`. Times are in

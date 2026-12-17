@@ -185,25 +185,25 @@ refusal names the task.
 jobs carry ids only, and re-read state on execution (data model, queue section).
 _Test:_ a job for a closed activation does nothing.
 
-**T-34. Cookie injection from a sibling host.** A host under the cookie domain
-sets `pw-access` or `pw-refresh` to fix or plant a session. _Control:_ the
-hosts under the cookie domain are inventoried in the deployment checklist;
-sibling hosts serve no user-generated content; the engine rejects refresh tokens
-it did not issue (ADR-0064). _Test:_ cookies from the old `__Host-` names are
-ignored. _Residual:_ accepted pending session binding (ADR-0064, open question).
+**T-34. Cookie injection from a sibling host.** _Control:_ browsers reject
+`__Host-` cookies with a `Domain` attribute. A sibling cannot set the engine’s
+cookies (ADR-0064). _Test:_ access and refresh cookies retain the prefix, use
+`Secure` and `Path=/`, and omit `Domain`.
 
-**T-35. Subdomain takeover.** A dangling sibling host is taken over. It cannot
-read API responses, because it is not on the allow-list. Credentialed state
-changes still fail the custom-header and preflight rules. _Residual:_ T-34.
+**T-35. Subdomain takeover.** _Control:_ remove an origin before giving up the
+host. _Test:_ an unlisted sibling gets no CORS headers on preflight or API
+responses. A POST without the custom header fails even from a listed origin.
+_Residual:_ an attacker who controls a listed browser origin can read responses
+and act as the user.
 
 **T-36. CORS misconfiguration.** Reflecting arbitrary origins, accepting `null`,
 or matching by suffix lets other origins read responses. _Control:_ exact-match
 comparison; a startup check rejects wildcard and suffix entries (ADR-0064).
 _Test:_ `null`, suffix and unlisted-subdomain origins receive no CORS headers.
 
-**T-37. Open redirect through `return_to`.** _Control:_ exact origin match on the
-allow-list; `https` only in production; path checks unchanged (ADR-0064).
-_Test:_ `//evil`, userinfo, backslash and suffix forms are refused.
+**T-37. Open redirect through `return_to`.** _Control:_ exact origin match on
+the browser allow-list; HTTPS only for absolute URLs; path checks unchanged
+(ADR-0064). _Test:_ `//evil`, userinfo, backslash and suffix forms are refused.
 
 ## Decisions
 

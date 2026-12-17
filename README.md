@@ -60,6 +60,11 @@ administrator, not the example team.
   checkout and run the tests.
 - [Contributor instructions](AGENTS.md) describe how to change the project.
 
+For a browser client, serve the UI and API under one HTTPS origin by default. A
+development proxy can forward `/api/v1/` to the engine. For a sibling host,
+configure [trusted browser origins](docs/operations.md). Session cookies stay on
+the engine host.
+
 ## Design and plans
 
 The [glossary](docs/glossary.md) defines the terms in the

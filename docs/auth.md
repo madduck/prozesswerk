@@ -66,11 +66,15 @@ Local auth is off by default and enabled with `AuthConfig.local_enabled`.
   enabled. With local auth disabled, the chooser offers OIDC only.
 - `?all=1` changes what is shown and nothing else. No other query parameter may
   change authentication behaviour.
+- `return_to` defaults to `/`. Use a path starting with one slash, or an
+  absolute URL whose exact HTTPS origin is in `AuthConfig.browser_origins`. Both
+  login methods reject paths that start with `//`, contain a backslash or
+  contain control characters, including after percent decoding.
 - The OIDC redirect uses PKCE, plus `state` and `nonce`, all verified on the
   callback. The `__Host-pw-login` cookie holds the verifier. Migration `0008`
-  stores a digest of the request and its browser binding, the nonce, return path
-  and expiry. Login attempts expire after ten minutes. A new login in the same
-  browser replaces the previous verifier. Starting login removes expired
+  stores a digest of the request and its browser binding, the nonce, return
+  target and expiry. Login attempts expire after ten minutes. A new login in the
+  same browser replaces the previous verifier. Starting login removes expired
   attempts. The callback consumes the attempt before code exchange.
 
 Use HTTPS URLs without embedded credentials, whitespace, control characters or
@@ -199,9 +203,14 @@ both login and refresh.
 - Other clients send `Authorization: Bearer <token>`.
 - Validation checks signature, `aud` and `exp`. It does not contact the IdP and
   does not query the session table.
-- Cookie-authenticated WebSocket upgrades must pass an `Origin` allow-list
-  check. Browsers send cookies on cross-origin WebSocket requests, so without
-  this check a malicious site can open an authenticated socket.
+- By default the API sends no CORS headers. For a trusted sibling in
+  `AuthConfig.browser_origins`, `/api/v1/` allows credentialed `GET` and `POST`
+  requests (ADR-0064). Preflight needs no session. Every POST still requires
+  `X-Prozesswerk-Request: 1`. Cookies stay on the engine host.
+- Cookie-authenticated WebSocket upgrades must match an exact `Origin` in
+  `browser_origins` or `websocket_origins`. Browsers send cookies on
+  cross-origin WebSocket requests, so without this check a malicious site can
+  open an authenticated socket.
 - Tokens never go in query strings. They leak into logs and proxies.
 - Reject before accepting the socket if validation fails.
 - WebSocket upgrades do not accept query strings. The shared dependency closes

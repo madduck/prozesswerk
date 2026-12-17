@@ -1,5 +1,6 @@
 """Browser-only login redirects and the authentication chooser."""
 
+import re
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from gettext import gettext as _
@@ -15,6 +16,9 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import Engine, delete
 from sqlmodel import Session, col
+from starlette.datastructures import Headers
+from starlette.middleware.cors import CORSMiddleware
+from starlette.types import Receive, Scope, Send
 
 from ..auth.provider import FederatedLogin, Federation
 from ..auth.sessions import Tokens, issue_oidc
@@ -23,6 +27,18 @@ from ..db.login import LoginAttempt
 
 _COOKIE = "__Host-pw-login"
 _HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
+
+
+class BrowserCORS(CORSMiddleware):
+    """Keep even preflight headers off other routes and untrusted origins."""
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope["path"].startswith("/api/v1/"):
+            origins = Headers(scope=scope).getlist("origin")
+            if len(origins) == 1 and origins[0] in self.allow_origins:
+                await super().__call__(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
 
 
 def _chooser(local: bool, oidc: bool, target: str) -> HTMLResponse:
@@ -77,6 +93,7 @@ def register_browser(
     sessions: SessionConfig,
     clock: Callable[[], datetime],
     local: bool,
+    origins: frozenset[str],
     login: FederatedLogin | None,
     set_cookies: Callable[[Tokens, Response], None],
 ) -> None:
@@ -84,10 +101,17 @@ def register_browser(
 
     @app.get("/api/v1/auth/login")
     def begin(return_to: str = "/", all: str = "") -> Response:
-        decoded = unquote(return_to)
+        path = return_to
+        # Compare the raw authority before any URL parser can normalise it.
+        if origin := re.match(r"https://[^/?#]*", return_to):
+            if origin[0] not in origins:
+                raise HTTPException(400)
+            path = return_to[origin.end() :]
+        elif not path.startswith("/"):
+            raise HTTPException(400)
+        decoded = unquote(path)
         if (
-            not return_to.startswith("/")
-            or decoded.startswith("//")
+            decoded.startswith("//")
             or "\\" in decoded
             or any(ord(c) < 32 for c in decoded)
         ):

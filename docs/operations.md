@@ -277,10 +277,21 @@ Only trust forwarded client addresses from the proxy. The API uses this address
 for login rate limits. Strip query strings from proxy logs and never log cookies
 or authorisation headers.
 
-For cookie-authenticated WebSockets, set `PROZESSWERK_AUTH__WEBSOCKET_ORIGINS`
-to a JSON list of exact HTTPS origins, for example `["https://example.org"]`.
-Include a non-default port if used. Omit the trailing slash. The default empty
-list rejects all cookie upgrades.
+For a browser client on a sibling host, set `PROZESSWERK_AUTH__BROWSER_ORIGINS`
+to a JSON list of exact HTTPS origins, for example `["https://ui.example.org"]`
+for an engine at `https://api.example.org`. Use lower-case host names. Include a
+non-default port but omit the trailing slash. Choose only trusted hosts on the
+same registrable domain. Remove each entry before you give up control of the
+host.
+
+Each listed origin can read API responses with the user’s credentials, open
+cookie-authenticated WebSockets and receive login redirects. Set
+`credentials: "include"` on browser requests. Keep the `__Host-` cookies on the
+engine host. Do not add a cookie domain or CORS headers at the proxy.
+
+For socket access alone, use `PROZESSWERK_AUTH__WEBSOCKET_ORIGINS` in the same
+format. Both lists default to empty. This disables CORS, restricts login returns
+to local paths and rejects all cookie-authenticated socket upgrades.
 
 On the client, set the HTTPS origin in `config.toml` under the platform’s
 `prozesswerk` configuration directory (`server = "https://example.org"`), set
