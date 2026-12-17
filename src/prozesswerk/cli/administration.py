@@ -1,0 +1,90 @@
+"""Manage users and groups through the authenticated API."""
+
+from gettext import gettext as _
+from typing import Annotated
+from urllib.parse import quote
+from uuid import UUID, uuid4
+
+import typer
+from pydantic import ValidationError
+
+from ..api.admin_schemas import CreateGroup, GroupPage, UserPage
+from ..api.schemas import LocalCredentials
+from . import client
+
+users = typer.Typer(no_args_is_help=True)
+groups = typer.Typer(no_args_is_help=True)
+Server = Annotated[str | None, typer.Option("--server", help=_("HTTPS server origin"))]
+Limit = Annotated[int, typer.Option(min=1, max=200)]
+
+
+@users.command("create", help=_("Create a local account."))
+def create_user(
+    username: str, idempotency_key: UUID | None = None, server: Server = None
+) -> None:
+    """Prompt twice without displaying the password."""
+    password = typer.prompt(
+        _("Password"),
+        hide_input=True,
+        confirmation_prompt=_("Repeat password"),
+        err=True,
+    )
+    try:
+        body = LocalCredentials(username=username, password=password)
+    except ValidationError:
+        raise typer.BadParameter(_("Invalid username or password.")) from None
+    client.run(client.Create(body, idempotency_key or uuid4()), server)
+
+
+def _group(name: str) -> CreateGroup:
+    try:
+        return CreateGroup(name=name)
+    except ValidationError:
+        raise typer.BadParameter(_("Invalid group name.")) from None
+
+
+@groups.command("create", help=_("Create a group."))
+def create_group(
+    name: str, idempotency_key: UUID | None = None, server: Server = None
+) -> None:
+    """Create a named group."""
+    client.run(client.Create(_group(name), idempotency_key or uuid4()), server)
+
+
+def _params(limit: int, cursor: UUID | None) -> dict[str, str]:
+    params = {"limit": str(limit)}
+    if cursor is not None:
+        params["cursor"] = str(cursor)
+    return params
+
+
+@users.command("list", help=_("List users."))
+def list_users(
+    limit: Limit = 50, cursor: UUID | None = None, server: Server = None
+) -> None:
+    """Show one page of accounts."""
+    client.run(client.Get("users", UserPage, _params(limit, cursor)), server)
+
+
+@groups.command("list", help=_("List groups."))
+def list_groups(
+    limit: Limit = 50, cursor: UUID | None = None, server: Server = None
+) -> None:
+    """Show one page of groups."""
+    client.run(client.Get("groups", GroupPage, _params(limit, cursor)), server)
+
+
+def _membership(user_id: UUID, group: str) -> str:
+    return f"users/{user_id}/local-groups/{quote(_group(group).name, safe='')}"
+
+
+@groups.command(help=_("Add a user to a group locally."))
+def add(user_id: UUID, group: str, server: Server = None) -> None:
+    """Grant local membership."""
+    client.run(client.Membership("PUT", _membership(user_id, group)), server)
+
+
+@groups.command(help=_("Remove a user’s local group membership."))
+def remove(user_id: UUID, group: str, server: Server = None) -> None:
+    """Remove only local membership."""
+    client.run(client.Membership("DELETE", _membership(user_id, group)), server)

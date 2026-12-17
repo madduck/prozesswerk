@@ -1,0 +1,222 @@
+"""Administrator-only user and group routes."""
+
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from datetime import datetime, timedelta
+from hashlib import sha256
+from typing import Annotated, TypeVar
+from uuid import UUID
+
+from argon2 import PasswordHasher
+from argon2.exceptions import VerificationError
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
+from sqlalchemy import Engine, func
+from sqlalchemy.exc import NoResultFound
+from sqlmodel import Session, select
+
+from ..auth import administration
+from ..auth.tokens import Access
+from ..db.identity import Group, LocalCredential, User
+from ..db.runs import CommandReceipt
+from .admin_schemas import (
+    CreateGroup,
+    GroupName,
+    GroupPage,
+    GroupView,
+    MembershipResult,
+    UserPage,
+    UserView,
+)
+from .authentication import Authentication
+from .schemas import LocalCredentials
+
+Limit = Annotated[int, Query(ge=1, le=200)]
+Key = Annotated[UUID, Header(alias="Idempotency-Key")]
+View = TypeVar("View", UserView, GroupView)
+Row = TypeVar("Row", User, Group)
+
+
+def _page(
+    rows: list[Row], limit: int, cursor: UUID | None
+) -> tuple[list[Row], UUID | None]:
+    start = 0
+    if cursor is not None:
+        try:
+            start = next(i for i, row in enumerate(rows, 1) if row.id == cursor)
+        except StopIteration:
+            raise HTTPException(422) from None
+    items = rows[start : start + limit]
+    return items, items[-1].id if start + limit < len(rows) else None
+
+
+def register_administration(
+    app: FastAPI,
+    engine: Engine,
+    authentication: Authentication,
+    clock: Callable[[], datetime],
+    enabled_providers: frozenset[str],
+    retention: timedelta,
+) -> None:
+    """Register account, group and local membership operations."""
+    current = authentication.current_user
+
+    @contextmanager
+    def transaction(response: Response) -> Iterator[Session]:
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            with Session(engine) as db, db.begin():
+                yield db
+        except PermissionError:
+            raise HTTPException(403) from None
+        except LookupError:
+            raise HTTPException(404) from None
+        except ValueError:
+            raise HTTPException(409) from None
+
+    def create(
+        db: Session,
+        actor_id: UUID,
+        operation: str,
+        key: UUID,
+        name: str,
+        model: type[View],
+        execute: Callable[[datetime], User | Group],
+        password: str | None = None,
+    ) -> View:
+        identity = (actor_id, operation, key)
+        db.exec(
+            select(func.pg_advisory_xact_lock(func.hashtext(f"command:{identity}")))
+        )
+        at = clock()
+        digest = sha256(name.encode()).digest()
+        previous = db.get(CommandReceipt, identity)
+        if previous is not None and previous.expires_at > at:
+            administration.require_admin(db, actor_id)
+            if previous.fingerprint != digest:
+                raise ValueError
+            view = model.model_validate(previous.result)
+            if password is not None:
+                try:
+                    credential = db.get_one(LocalCredential, view.id)
+                    PasswordHasher().verify(credential.password_hash, password)
+                except (NoResultFound, VerificationError):
+                    raise ValueError from None
+            return view
+        view = model.model_validate(execute(at))
+        db.merge(
+            CommandReceipt(
+                actor_id=actor_id,
+                operation=operation,
+                key=key,
+                fingerprint=digest,
+                result=view.model_dump(mode="json"),
+                expires_at=at + retention,
+            )
+        )
+        return view
+
+    @app.post("/api/v1/users", status_code=201)
+    def create_user(
+        body: LocalCredentials,
+        key: Key,
+        response: Response,
+        access: Annotated[Access, Depends(current)],
+    ) -> UserView:
+        with transaction(response) as db:
+            return create(
+                db,
+                access.user_id,
+                "create_user",
+                key,
+                body.username,
+                UserView,
+                lambda at: administration.create_local_user(
+                    db, access.user_id, body.username, body.password, at=at
+                ),
+                password=body.password,
+            )
+
+    @app.post("/api/v1/groups", status_code=201)
+    def create_group(
+        body: CreateGroup,
+        key: Key,
+        response: Response,
+        access: Annotated[Access, Depends(current)],
+    ) -> GroupView:
+        with transaction(response) as db:
+            return create(
+                db,
+                access.user_id,
+                "create_group",
+                key,
+                body.name,
+                GroupView,
+                lambda at: administration.create_group(
+                    db, access.user_id, body.name, at=at
+                ),
+            )
+
+    @app.get("/api/v1/users")
+    def users(
+        response: Response,
+        access: Annotated[Access, Depends(current)],
+        limit: Limit = 50,
+        cursor: UUID | None = None,
+    ) -> UserPage:
+        with transaction(response) as db:
+            rows, following = _page(
+                administration.list_users(db, access.user_id), limit, cursor
+            )
+            return UserPage(
+                items=[UserView.model_validate(row) for row in rows],
+                next_cursor=following,
+            )
+
+    @app.get("/api/v1/groups")
+    def groups(
+        response: Response,
+        access: Annotated[Access, Depends(current)],
+        limit: Limit = 50,
+        cursor: UUID | None = None,
+    ) -> GroupPage:
+        with transaction(response) as db:
+            rows, following = _page(
+                administration.list_groups(db, access.user_id), limit, cursor
+            )
+            return GroupPage(
+                items=[GroupView.model_validate(row) for row in rows],
+                next_cursor=following,
+            )
+
+    @app.put("/api/v1/users/{user_id}/local-groups/{group}")
+    def add(
+        user_id: UUID,
+        group: GroupName,
+        response: Response,
+        access: Annotated[Access, Depends(current)],
+    ) -> MembershipResult:
+        with transaction(response) as db:
+            return MembershipResult(
+                changed=administration.add_local_membership(
+                    db, access.user_id, user_id, group, at=clock()
+                )
+            )
+
+    @app.delete("/api/v1/users/{user_id}/local-groups/{group}")
+    def remove(
+        user_id: UUID,
+        group: GroupName,
+        response: Response,
+        access: Annotated[Access, Depends(current)],
+    ) -> MembershipResult:
+        with transaction(response) as db:
+            return MembershipResult(
+                changed=administration.remove_local_membership(
+                    db,
+                    access.user_id,
+                    user_id,
+                    group,
+                    at=clock(),
+                    enabled_providers=enabled_providers,
+                )
+            )

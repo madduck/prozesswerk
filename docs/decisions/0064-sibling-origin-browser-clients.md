@@ -22,9 +22,9 @@ the client includes credentials. The client never needs the cookie values.
 - On `/api/v1/` routes, allow credentialed cross-origin resource sharing (CORS)
   for listed origins only. Return the matching `Access-Control-Allow-Origin`,
   `Access-Control-Allow-Credentials: true` and `Vary: Origin`. Answer preflights
-  before authentication. Allow `GET`, `POST`, `Content-Type`, `Idempotency-Key`,
-  `X-Prozesswerk-Request`, `X-Prozesswerk-Session` and `Authorization`. Keep the
-  custom header check on every POST.
+  before authentication. Allow `GET`, `POST`, `PUT`, `DELETE`, `Content-Type`,
+  `Idempotency-Key`, `X-Prozesswerk-Request`, `X-Prozesswerk-Session` and
+  `Authorization`. Keep the custom header check on POST, PUT and DELETE.
 - Extend ADR-0005: `return_to` can also be an absolute URL on a listed origin.
   Apply the same path checks as for a local target.
 - Allow these origins on cookie-authenticated WebSockets too. Existing
@@ -37,6 +37,8 @@ Remove its origin before retiring or transferring the host. A site outside the
 list cannot pass the preflight for the required request header.
 
 ## History
+
+- 2026-12-17: Include membership changes (ADR-0067).
 
 - 2026-12-16: Proposed.
 - 2026-12-17: Accepted with host-only cookies and explicit browser origins.

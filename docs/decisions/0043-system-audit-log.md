@@ -17,9 +17,9 @@ A separate append-only `system_event` table records these actions. Each row has
 a type, the actor's identity, the time, a payload with the subject and the
 reason where one is given, and a schema version. Its application role has no
 update or delete rights, as for the run event log. Recorded actions include:
-`DefinitionDeployed`, `AdminBootstrapped`, `MembershipChanged` (local source
-only), `SessionRevoked`, `QueuePruned`, `DataRedacted`, and
-`NotificationsPruned`.
+`DefinitionDeployed`, `AdminBootstrapped`, `LocalUserCreated`, `GroupCreated`,
+`MembershipAdded`, `MembershipRemoved` (local source only), `SessionRevoked`,
+`QueuePruned`, `DataRedacted`, and `NotificationsPruned`.
 
 Reads of the system log need the `Administrators` group. Its payloads contain no
 form data.
@@ -36,6 +36,9 @@ and ADR-0034. The system log is a second append-only table to migrate and back
 up.
 
 ## History
+
+- 2026-12-17: Migration `0016` records account and group creation and
+  distinguishes local grants from removals (ADR-0067).
 
 - 2026-12-15: Add administrator reads and the pagination index in migration
   `0010`.

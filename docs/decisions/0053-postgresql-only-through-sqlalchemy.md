@@ -27,6 +27,9 @@ rewriting the model.
 
 ## History
 
+- 2026-12-17: Administration uses conflict-safe inserts, transaction advisory
+  locks for retries and a table lock for membership changes (ADR-0067).
+
 - 2026-12-16: `prozesswerk.api.work` locks each command key until commit.
   `prozesswerk.processes.execution` locks the run before reading task state.
 

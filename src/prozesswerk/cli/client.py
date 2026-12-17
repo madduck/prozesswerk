@@ -24,6 +24,14 @@ from pydantic_settings import (
     TomlConfigSettingsSource,
 )
 
+from ..api.admin_schemas import (
+    CreateGroup,
+    GroupPage,
+    GroupView,
+    MembershipResult,
+    UserPage,
+    UserView,
+)
 from ..api.schemas import (
     CurrentUser,
     DefinitionPage,
@@ -92,10 +100,18 @@ class ShowDefinition:
 
 @dataclass(frozen=True)
 class Get:
-    """Fetch a run, its events or a task."""
+    """Fetch a resource or page and validate its response."""
 
     endpoint: str
-    model: type[RunView | EventPage | TaskView | ReplayReport | Deliverables]
+    model: type[
+        RunView
+        | EventPage
+        | TaskView
+        | ReplayReport
+        | Deliverables
+        | UserPage
+        | GroupPage
+    ]
     params: dict[str, str] | None = None
 
 
@@ -117,8 +133,26 @@ class ListWork:
     cursor: UUID | None
 
 
+@dataclass(frozen=True)
+class Create:
+    """Create a local account or group with a retry key."""
+
+    body: CreateGroup | LocalCredentials
+    key: UUID
+
+
+@dataclass(frozen=True)
+class Membership:
+    """Change one local membership."""
+
+    method: Literal["PUT", "DELETE"]
+    endpoint: str
+
+
 Action = (
     Get
+    | Create
+    | Membership
     | RunChange
     | ListWork
     | Literal["login", "whoami", "logout"]
@@ -267,6 +301,26 @@ async def _request(
             response.raise_for_status()
             typer.echo(
                 action.model.model_validate_json(response.content).model_dump_json()
+            )
+        elif isinstance(action, Create):
+            headers["Idempotency-Key"] = str(action.key)
+            endpoint_name, view = (
+                ("groups", GroupView)
+                if isinstance(action.body, CreateGroup)
+                else ("users", UserView)
+            )
+            response = await http.post(
+                endpoint_name, json=action.body.model_dump(), headers=headers
+            )
+            response.raise_for_status()
+            typer.echo(view.model_validate_json(response.content).model_dump_json())
+        elif isinstance(action, Membership):
+            response = await http.request(
+                action.method, action.endpoint, headers=headers
+            )
+            response.raise_for_status()
+            typer.echo(
+                MembershipResult.model_validate_json(response.content).model_dump_json()
             )
         elif isinstance(action, RunChange):
             headers["Idempotency-Key"] = str(action.key)

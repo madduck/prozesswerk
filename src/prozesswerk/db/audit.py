@@ -14,6 +14,10 @@ class SystemEventType(StrEnum):
     AdminBootstrapped = "AdminBootstrapped"
     SessionRevoked = "SessionRevoked"
     DefinitionDeployed = "DefinitionDeployed"
+    GroupCreated = "GroupCreated"
+    LocalUserCreated = "LocalUserCreated"
+    MembershipAdded = "MembershipAdded"
+    MembershipRemoved = "MembershipRemoved"
 
 
 class SystemEvent(SQLModel, table=True):

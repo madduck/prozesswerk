@@ -242,8 +242,23 @@ every notification and its status. The owner's view is
 
 ## Administration (`admin`)
 
+Active administrators can create and list users and groups and change local
+memberships. Password changes and account deactivation are planned. Use
+`X-Prozesswerk-Request: 1` for POST, PUT and DELETE. On creation, send a UUID
+`Idempotency-Key` and either `username` and `password` for a user or `name` for
+a group. Creation returns 201. Reuse the key only with identical input. A
+conflict returns 409. Both lists accept `limit` and `cursor` and return `items`
+and `next_cursor`.
+
+Use the user UUID and group name to change a local membership. Repeating the
+change returns `{"changed":false}`. A missing target returns 404. Removing the
+last administrator with an enabled login method returns 409 (ADR-0067).
+
 | Method and path                           | Purpose                                                                 | Who              | CLI                  |
 | ----------------------------------------- | ----------------------------------------------------------------------- | ---------------- | -------------------- |
+| `GET /users`                              | Lists accounts.                                                         | `Administrators` | `users list`         |
+| `GET /groups`                             | Lists groups.                                                           | `Administrators` | `groups list`        |
+| `POST /groups`                            | Creates an empty group.                                                 | `Administrators` | `groups create`      |
 | `POST /users`                             | Creates a local account (ADR-0004).                                     | `Administrators` | `users create`       |
 | `POST /users/{id}/password`               | Sets a local password. No email reset exists.                           | `Administrators` | `users set-password` |
 | `POST /users/{id}/deactivate`             | Sets `is_active` false. Refresh then fails (ADR-0006).                  | `Administrators` | `users deactivate`   |

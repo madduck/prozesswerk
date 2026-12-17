@@ -1,0 +1,206 @@
+"""Exercise administrator commands against the application over HTTP."""
+
+import asyncio
+import json
+from pathlib import Path
+from uuid import uuid4
+
+import httpx2
+import pytest
+from sqlalchemy import Engine
+from sqlmodel import Session, select
+from typer.testing import CliRunner
+
+from prozesswerk.auth.bootstrap import bootstrap
+from prozesswerk.cli import app, client
+from prozesswerk.db.runs import CommandReceipt
+
+from .test_api import CREDS, HEADERS, NOW, _transport
+
+ADMIN_ROUTES = {
+    ("get", "/api/v1/users"),
+    ("post", "/api/v1/users"),
+    ("get", "/api/v1/groups"),
+    ("post", "/api/v1/groups"),
+    ("put", "/api/v1/users/{user_id}/local-groups/{group}"),
+    ("delete", "/api/v1/users/{user_id}/local-groups/{group}"),
+}
+
+
+@pytest.mark.story("US-OPS-01")
+def test_administration_commands(
+    app_database: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with Session(app_database) as db, db.begin():
+        bootstrap(db, "jane", CREDS["password"], at=NOW)
+    transport = _transport(app_database)
+    factory = httpx2.AsyncClient
+    keys: dict[str, str] = {}
+    calls: set[tuple[str, str]] = set()
+    name = "Review #1?"
+    user_id = "pending"
+
+    async def record(request: httpx2.Request) -> None:
+        path = request.url.path
+        if not path.startswith("/api/v1/auth/"):
+            assert request.headers["X-Prozesswerk-Request"] == "1"
+            assert request.headers["Authorization"].startswith("Bearer ")
+            path = path.replace(user_id, "{user_id}").replace(name, "{group}")
+            if request.method == "POST":
+                keys.setdefault(path, request.headers["Idempotency-Key"])
+            calls.add((request.method.lower(), path))
+
+    monkeypatch.setattr(
+        client,
+        "AsyncClient",
+        lambda **kwargs: factory(
+            transport=transport, event_hooks={"request": [record]}, **kwargs
+        ),
+    )
+    monkeypatch.setattr(client, "user_state_path", lambda _: tmp_path / "state")
+    monkeypatch.setattr(client, "user_config_path", lambda _: tmp_path)
+    monkeypatch.setenv("PROZESSWERK_SERVER", "https://example.org")
+    runner = CliRunner()
+    password = "new-local-password"
+
+    def command(*args: str, stdin: str = "", code: int = 0) -> str:
+        result = runner.invoke(app, list(args), input=stdin, catch_exceptions=False)
+        assert password not in result.output and CREDS["password"] not in result.output
+        assert result.exit_code == code, result.output
+        return result.stdout
+
+    command("login", "--local", "jane", stdin=CREDS["password"] + "\n")
+    command("groups", "create", "..", code=2)
+    command("users", "create", "x" * 256, stdin=(password + "\n") * 2, code=2)
+    user = json.loads(command("users", "create", "joe", stdin=(password + "\n") * 2))
+    user_id = user["id"]
+    assert user == {"id": user_id, "display_name": "joe", "is_active": True}
+    group = json.loads(command("groups", "create", name))
+    assert group["name"] == name
+    assert (
+        json.loads(
+            command(
+                "users",
+                "create",
+                "joe",
+                "--idempotency-key",
+                keys["/api/v1/users"],
+                stdin=(password + "\n") * 2,
+            )
+        )
+        == user
+    )
+    assert (
+        json.loads(
+            command(
+                "groups", "create", name, "--idempotency-key", keys["/api/v1/groups"]
+            )
+        )
+        == group
+    )
+    assert group in json.loads(command("groups", "list"))["items"]
+    first = json.loads(command("users", "list", "--limit", "1"))
+    second = json.loads(command("users", "list", "--cursor", first["next_cursor"]))
+    assert second["next_cursor"] is None
+    assert user in first["items"] + second["items"]
+    for verb in ("add", "remove"):
+        for changed in (True, False):
+            assert json.loads(command("groups", verb, user_id, name)) == {
+                "changed": changed
+            }
+    assert calls == ADMIN_ROUTES
+    command("login", "--local", "joe", stdin=password + "\n")
+    assert name not in json.loads(command("whoami"))["groups"]
+    command("users", "list", code=1)
+
+
+def test_administration_errors(app_database: Engine) -> None:
+    with Session(app_database) as db, db.begin():
+        uid = bootstrap(db, "jane", CREDS["password"], at=NOW)
+
+    async def exercise() -> None:
+        async with httpx2.AsyncClient(
+            base_url="https://example.org/api/v1/",
+            transport=_transport(app_database),
+            headers=HEADERS,
+        ) as http:
+            assert (await http.get("groups")).status_code == 401
+            login = await http.post("auth/local/login", json=CREDS)
+            http.headers["Authorization"] = "Bearer " + login.json()["access_token"]
+            for route, payload in (("users", CREDS), ("groups", {"name": "Review"})):
+                for headers in ({}, {"Idempotency-Key": "invalid"}):
+                    assert (
+                        await http.post(route, json=payload, headers=headers)
+                    ).status_code == 422
+            http.headers["Idempotency-Key"] = str(uuid4())
+            for body, status in (
+                (CREDS, 409),
+                ({**CREDS, "username": "bad\x00name"}, 422),
+            ):
+                response = await http.post("users", json=body)
+                assert response.status_code == status
+                assert CREDS["password"] not in response.text
+            assert (await http.get(f"groups?cursor={uuid4()}")).status_code == 422
+            path = f"users/{uid}/local-groups/"
+            assert (await http.put(path + "missing")).status_code == 404
+            assert (await http.delete(path + "Administrators")).status_code == 409
+            local = {**CREDS, "username": "joe"}
+            assert (await http.post("users", json=local)).status_code == 201
+            login = await http.post("auth/local/login", json=local)
+            http.headers["Authorization"] = "Bearer " + login.json()["access_token"]
+            for method, route in ADMIN_ROUTES:
+                url = route.removeprefix("/api/v1/").format(
+                    user_id=uid, group="Administrators"
+                )
+                body = local if route.endswith("users") else {"name": "Review"}
+                response = await http.request(
+                    method, url, json=body if method == "post" else None
+                )
+                assert response.status_code == 403
+
+    asyncio.run(exercise())
+
+
+def test_administration_replay(app_database: Engine) -> None:
+    with Session(app_database) as db, db.begin():
+        uid = bootstrap(db, "jane", CREDS["password"], at=NOW)
+
+    async def exercise() -> None:
+        async with httpx2.AsyncClient(
+            base_url="https://example.org/api/v1/",
+            transport=_transport(app_database),
+            headers=HEADERS,
+        ) as http:
+            login = await http.post("auth/local/login", json=CREDS)
+            http.headers["Authorization"] = "Bearer " + login.json()["access_token"]
+            http.headers["Idempotency-Key"] = str(uuid4())
+            local = {**CREDS, "username": "joe"}
+            group = {"name": "Review"}
+            user = await http.post("users", json=local)
+            assert user.status_code == 201
+            assert (await http.post("groups", json=group)).status_code == 201
+            for route, changed in (
+                ("users", {**local, "password": "different"}),
+                ("users", {**local, "username": "mary"}),
+                ("groups", {"name": "Other"}),
+            ):
+                assert (await http.post(route, json=changed)).status_code == 409
+            with Session(app_database) as db, db.begin():
+                for receipt in db.exec(
+                    select(CommandReceipt).where(CommandReceipt.actor_id == uid)
+                ):
+                    receipt.expires_at = NOW
+            local["username"] = "mary"
+            group["name"] = "Other"
+            assert (await http.post("users", json=local)).status_code == 201
+            assert (await http.post("groups", json=group)).status_code == 201
+            assert (
+                await http.put(f"users/{user.json()['id']}/local-groups/Administrators")
+            ).status_code == 200
+            assert (
+                await http.delete(f"users/{uid}/local-groups/Administrators")
+            ).status_code == 200
+            assert (await http.post("users", json=local)).status_code == 403
+            assert (await http.post("groups", json=group)).status_code == 403
+
+    asyncio.run(exercise())

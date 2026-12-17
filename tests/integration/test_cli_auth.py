@@ -19,6 +19,7 @@ from prozesswerk.cli import app, client
 from prozesswerk.db.identity import Group, GroupMembership, Source, User
 from prozesswerk.db.sessions import LoginSession
 
+from .test_administration_api import ADMIN_ROUTES
 from .test_api import CREDS, NOW, SESSIONS
 from .test_device import DeviceIssuer
 
@@ -239,7 +240,7 @@ def test_t14_cli_covers_api_and_rotates(
     )
     assert "upstream" not in device.output + token_file.read_text()
     assert S_IMODE(token_file.stat().st_mode) == 0o600
-    assert calls == {
+    assert calls | ADMIN_ROUTES == {
         (method, path)
         for path, methods in transport.app.openapi()["paths"].items()
         for method in methods

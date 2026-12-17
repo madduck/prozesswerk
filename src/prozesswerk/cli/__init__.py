@@ -24,11 +24,13 @@ from ..api.schemas import (
 from ..auth.bootstrap import AdministratorExists, UsernameTaken, bootstrap
 from ..config.bundle import BundleConfig
 from ..db.engine import database_engine
-from . import client
+from . import administration, client
 
 app = typer.Typer(no_args_is_help=True)
 admin = typer.Typer(no_args_is_help=True)
 app.add_typer(admin, name="admin")
+app.add_typer(administration.users, name="users")
+app.add_typer(administration.groups, name="groups")
 definitions = typer.Typer(no_args_is_help=True)
 app.add_typer(definitions, name="definitions")
 runs = typer.Typer(no_args_is_help=True)

@@ -146,6 +146,12 @@ the outcome in the relevant ADR or spec.
 
 ## PostgreSQL-specific features to watch (ADR-0053)
 
+- `prozesswerk.auth.administration` uses `ON CONFLICT DO NOTHING` and locks
+  `group_membership` in `SHARE ROW EXCLUSIVE` mode.
+  `prozesswerk.api.administration` serialises retries with a transaction
+  advisory lock. Before adding password changes, review creation retries
+  (ADR-0067).
+
 - `prozesswerk.auth.local` inserts missing counters with
   `ON CONFLICT DO NOTHING` and locks them with `FOR UPDATE`.
 

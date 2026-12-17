@@ -54,7 +54,16 @@ escalation, webhooks and service retries are planned.
 Use Python 3.11 or later and PostgreSQL. Configure OpenID Connect, local login
 or both. Before deployment, the people and groups named in the definition must
 exist. The administrator bootstrap command creates the first local
-administrator, not the example team.
+administrator. Sign in as that administrator to create the example team. With
+local login enabled, run `prozesswerk users create jane` and repeat for `mary`,
+`ben`, `joe`, `alice` and `emily`. The CLI prompts for each password.
+
+Use `prozesswerk groups create Designers` and
+`prozesswerk groups create Finance` to create the two groups. Get the user IDs
+with `prozesswerk users list`. Run `prozesswerk groups add USER_ID Designers`
+for Jane and `prozesswerk groups add USER_ID Finance` for Mary and Ben
+separately. Jane can now deploy and start the example. If you bootstrapped Jane
+herself, skip creating her account.
 
 - [Operations](docs/operations.md) covers database roles, migrations, server
   configuration and login.

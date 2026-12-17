@@ -42,11 +42,8 @@ for the tests. This plan proposes an order of work. The decisions in
    against jobs, not checking every active run. Review US-SVC-05 before changing
    the command. The worker recovery probe verifies redelivery of an existing
    job, not whether a job should exist.
-3. **Administration.** Decide how to provision local groups such as `Designers`
-   and protect the final active administrator from removal or deactivation.
-   Prefer explicit group creation over creating a group on a spelling mistake.
-   Keep provider group creation off by default. Local changes must never delete
-   provider memberships.
+3. **Account deactivation.** Before adding this operation, apply the same
+   safeguard as for removing an administrator’s local membership (ADR-0067).
 4. **Maintenance.** Approve a separate cleanup role with narrow permissions to
    remove expired credentials, sessions, counters and receipts. Avoid giving the
    API unrestricted delete access to these tables.

@@ -64,6 +64,8 @@ def test_t35_t36_credentialed_cors() -> None:
     assert set(preflight.headers["access-control-allow-methods"].split(", ")) == {
         "GET",
         "POST",
+        "PUT",
+        "DELETE",
     }
     post = client.post(path, headers={"Origin": UI})
     assert post.status_code == 403
@@ -71,7 +73,7 @@ def test_t35_t36_credentialed_cors() -> None:
         assert response.headers["access-control-allow-origin"] == UI
         assert response.headers["access-control-allow-credentials"] == "true"
         assert "Origin" in response.headers["vary"]
-    for key, value in [("Method", "DELETE"), ("Headers", "X-Other")]:
+    for key, value in [("Method", "PATCH"), ("Headers", "X-Other")]:
         assert (
             client.options(
                 path, headers={**PREFLIGHT, f"Access-Control-Request-{key}": value}

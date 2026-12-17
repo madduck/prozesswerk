@@ -85,3 +85,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0064](0064-sibling-origin-browser-clients.md)                  | Credentialed CORS for sibling origins             | Accepted                                                                      |
 | [0065](0065-guest-assignments.md)                               | Invitations for one specific guest assignment     | Accepted                                                                      |
 | [0066](0066-deliverables.md)                                    | Share named fields, not whole runs                | Accepted                                                                      |
+| [0067](0067-local-administration.md)                            | Local account and group administration            | Accepted                                                                      |

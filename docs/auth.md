@@ -35,8 +35,8 @@ explicit admin action and is out of scope for now.
 Local auth is off by default and enabled with `AuthConfig.local_enabled`.
 
 - Accounts are created by `prozesswerk users create`. There is no
-  self-registration, and no self-service or email-based password reset. An admin
-  can set a new password through the CLI.
+  self-registration, and no self-service or email-based password reset.
+  Administrator password changes are planned.
 - Usernames, provider profile fields, group names and audit reasons must be
   valid UTF-8 text without NUL characters. Reject invalid claims before changing
   the profile or memberships.
@@ -159,6 +159,12 @@ has a UUID primary key and a unique name. The migration creates the empty
 - Authorisation reads this table. Group claims in any token are never trusted
   for authorisation.
 
+Active administrators can create groups and local accounts, list users and
+groups, and change local memberships (ADR-0067). A new account starts without
+groups. Removing a local administrator grant requires an active administrator
+with an enabled login method to remain. This cannot prevent an identity provider
+from withdrawing its own grants.
+
 ## Group sync
 
 The IdP is the source of truth for `oidc` rows only. Sync runs on initial OIDC
@@ -217,9 +223,10 @@ both login and refresh.
 - Validation checks signature, `aud` and `exp`. It does not contact the IdP and
   does not query the session table.
 - By default the API sends no CORS headers. For a trusted sibling in
-  `AuthConfig.browser_origins`, `/api/v1/` allows credentialed `GET` and `POST`
-  requests (ADR-0064). Preflight needs no session. Every POST still requires
-  `X-Prozesswerk-Request: 1`. Cookies stay on the engine host.
+  `AuthConfig.browser_origins`, `/api/v1/` allows credentialed `GET`, `POST`,
+  `PUT` and `DELETE` requests (ADR-0064). Preflight needs no session. Every
+  POST, PUT and DELETE requires `X-Prozesswerk-Request: 1`. Cookies stay on the
+  engine host.
 - Cookie-authenticated WebSocket upgrades must match an exact `Origin` in
   `browser_origins` or `websocket_origins`. Browsers send cookies on
   cross-origin WebSocket requests, so without this check a malicious site can
