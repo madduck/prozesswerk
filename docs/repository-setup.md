@@ -7,6 +7,48 @@ uv sync --locked
 uv run pre-commit run --all-files
 ```
 
+## Run the example team
+
+Use this setup only for local development on Linux. It needs rootless Podman,
+its user socket and the PostgreSQL 17 image. Keep the socket private. From one
+checkout, run:
+
+```sh
+systemctl --user start podman.socket
+podman pull docker.io/library/postgres:17
+./dev start
+```
+
+Skip the pull if you already have the image. Podman runs PostgreSQL on
+`127.0.0.1:15433`. The launcher creates separate migration, runtime and data
+reader accounts, runs the migrations and starts Uvicorn in the foreground on
+`127.0.0.1:8000`. Keep both ports free. The launcher ignores inherited
+`PROZESSWERK_` settings.
+
+In another terminal, wait until the API is ready. Seed an empty database once:
+
+```sh
+./dev status
+./dev seed
+```
+
+The installer bootstraps `admin`, creates the team through the API and deploys
+[team sign-off](../examples/team-signoff/README.md). Sign in as `jane` to start
+a run. Use `mary` or `ben`, then `joe` and `alice`, then `emily`. Use `auditor`
+to verify the history. All eight local accounts share the random password in
+`.dev/password`. Never use real data or reuse this password. Keep `.dev/`
+private. It contains credentials and the container ID.
+
+Run the UI separately. Proxy `/api/v1/` from its HTTPS development server to
+`http://127.0.0.1:8000` so the browser can use secure cookies.
+
+Use `./dev stop` to stop both processes. `./dev start` reuses the database.
+Ctrl+C stops only the foreground server. To discard all development data, run
+`./dev stop`, then `./dev reset` and type `reset` to confirm. This removes the
+container and its volume, generates new credentials and starts an empty
+installation. Run `./dev seed` again. Use the same procedure if setup failed
+partway through.
+
 ## Run the tests
 
 Testcontainers needs a Docker-compatible API and the PostgreSQL 17 image

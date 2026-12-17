@@ -17,3 +17,4 @@ wheels/
 .ruff_cache/
 
 .env.local
+/.dev/

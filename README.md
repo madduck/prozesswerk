@@ -68,7 +68,8 @@ herself, skip creating her account.
 - [Operations](docs/operations.md) covers database roles, migrations, server
   configuration and login.
 - [Repository setup](docs/repository-setup.md) explains how to prepare a
-  checkout and run the tests.
+  checkout and run the tests. For a disposable team on Linux, follow the
+  [rootless Podman instructions](docs/repository-setup.md#run-the-example-team).
 - [Contributor instructions](AGENTS.md) describe how to change the project.
 
 For a browser client, serve the UI and API under one HTTPS origin by default. A

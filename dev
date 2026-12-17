@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+umask 077
+unset VIRTUAL_ENV UV_PROJECT_ENVIRONMENT
+exec uv run --locked python -m scripts.dev "$@"
