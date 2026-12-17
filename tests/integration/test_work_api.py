@@ -1,6 +1,7 @@
 """Exercise checklist commands across fresh app instances and real commits."""
 
 import asyncio
+from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -276,7 +277,17 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
         assert report["mismatches"] == ["activations", "run", "tasks"]
         assert await request("ben", run + "/replay") == report
         assert all(event["definition_version"] == 1 for event in history["items"])
-        assert history["items"][-1]["type"] == "RunCompleted"
+        first, last = history["items"][0], history["items"][-1]
+        assert first["type"] == "RunStarted"
+        assert first["actor_id"] == str(users["jane"].id)
+        assert first["session_id"] is not None
+        assert last["type"] == "RunCompleted"
+        assert last["actor_id"] is None
+        assert last["session_id"] is None
+        assert all(
+            datetime.fromisoformat(event["recorded_at"]) == NOW
+            for event in history["items"]
+        )
         assert [event["seq"] for event in history["items"]] == list(
             range(1, updated["head_seq"] + 1)
         )
