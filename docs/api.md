@@ -99,6 +99,13 @@ and exits with status 1.
 | `GET /definitions/{id}/xml`     | The deployed BPMN.                                                                                            | Any authenticated user | `definitions show --xml` |
 | `POST /definitions/validate`    | Validates a bundle without deploying: BPMN subset, templates, variables. Used by the modeler (ADR-0033).      | `Designers`            | `definitions validate`   |
 
+## Guest tasks (planned)
+
+A guest can read and submit only the task named by the invitation (ADR-0065).
+Use the ordinary task form and submission format. Other task IDs return 404. The
+guest cannot list runs or tasks, browse history or use account endpoints. The
+invitation exchange and session transport are not available yet.
+
 ## Running a checklist today
 
 Use `/openapi.json` on the running server for the implemented routes and models.

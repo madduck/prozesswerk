@@ -205,6 +205,16 @@ _Test:_ `null`, suffix and unlisted-subdomain origins receive no CORS headers.
 the browser allow-list; HTTPS only for absolute URLs; path checks unchanged
 (ADR-0064). _Test:_ `//evil`, userinfo, backslash and suffix forms are refused.
 
+**T-38. Forwarded or replayed guest invitation (planned).** Possession can
+transfer to another person. Do not treat it as verified identity. Restrict it to
+the original assignment. Test concurrent exchanges, expiry, revocation,
+reassignment and a request for a different task (ADR-0065).
+
+**T-39. Invitation leakage or automatic consumption (planned).** Put the
+invitation in the UI fragment only. Clear it immediately. Exclude third-party
+scripts, analytics and requests. Test that logs omit credentials and that a link
+preview or GET cannot redeem an invitation. Require user action before POST.
+
 ## Decisions
 
 1. **T-04.** Decided: configurable per step, `forbid` by default.

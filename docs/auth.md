@@ -94,6 +94,19 @@ The verifier requires a non-empty subject and integer `iat` and `exp` values. It
 checks `nbf` if present. Login checks the nonce. Refresh checks the original
 subject instead. The API does not use this verifier for incoming requests.
 
+## Guest assignments (planned)
+
+[ADR-0065](decisions/0065-guest-assignments.md) permits invitations only for
+steps that explicitly allow named guests. An invitation identifies one specific
+assignment. It cannot grant access to another assignment, even for the same
+person or step. Possession of an invitation does not prove a person’s identity.
+Never link a guest to an account by email.
+
+The UI removes the invitation from the URL fragment before loading other
+resources. After an explicit user action, exchange it once by POST. Check the
+assignment on every request. Invalidate access when the assignment ends or
+changes. Guest sessions have no account privileges.
+
 ## Sessions and tokens
 
 Every successful login creates a row in `session` and returns a token pair. Set
