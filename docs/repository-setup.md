@@ -22,7 +22,7 @@ podman pull docker.io/library/postgres:17
 Skip the pull if you already have the image. Podman runs PostgreSQL on
 `127.0.0.1:15433`. The launcher creates separate migration, runtime and data
 reader accounts, runs the migrations and starts Uvicorn in the foreground on
-`127.0.0.1:8000`. Keep both ports free. The launcher ignores inherited
+`127.0.0.1:8001`. Keep both ports free. The launcher ignores inherited
 `PROZESSWERK_` settings.
 
 In another terminal, wait until the API is ready. Seed an empty database once:
@@ -40,7 +40,7 @@ to verify the history. All eight local accounts share the random password in
 private. It contains credentials and the container ID.
 
 Run the UI separately. Proxy `/api/v1/` from its HTTPS development server to
-`http://127.0.0.1:8000` so the browser can use secure cookies.
+`http://127.0.0.1:8001` so the browser can use secure cookies.
 
 Use `./dev stop` to stop both processes. `./dev start` reuses the database.
 Ctrl+C stops only the foreground server. To discard all development data, run

@@ -194,13 +194,13 @@ def _main() -> None:
         try:
             ready = (
                 httpx2.get(
-                    "http://127.0.0.1:8000/readyz", trust_env=False, timeout=2
+                    "http://127.0.0.1:8001/readyz", trust_env=False, timeout=2
                 ).status_code
                 == 200
             )
         except httpx2.HTTPError:
             ready = False
-        print("API 127.0.0.1:8000:", "ready" if ready else "unavailable")
+        print("API 127.0.0.1:8001:", "ready" if ready else "unavailable")
         return
     if action == "stop":
         STOP.touch()
@@ -259,7 +259,7 @@ def _main() -> None:
                 "--host",
                 "127.0.0.1",
                 "--port",
-                "8000",
+                "8001",
                 "--no-access-log",
             ]
         ) as server:
