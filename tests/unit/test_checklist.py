@@ -32,7 +32,7 @@ def test_team_signoff(completion: str) -> None:
     assert result.key == result.document.process.attrib["id"] == "team_signoff"
     assert result.bundle.files["process.bpmn"] == xml.encode()
     assert result.slots["finance"].ref == "Finance"
-    assert set(result.forms) == {"draft", "finalise"}
+    assert set(result.forms) == {"draft", "joe_task", "alice_task", "finalise"}
     assert result.forms["draft"]["required"] == ["summary"]
 
 

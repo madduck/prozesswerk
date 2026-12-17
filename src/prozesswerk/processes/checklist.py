@@ -1,6 +1,6 @@
 """Check ordinary, slot-assigned checklists before binding their actors."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -31,6 +31,8 @@ _ATTRIBUTES = {
     _P + "label": {"action", "done"},
     _P + "completion": {"expr"},
     _P + "form": set[str](),
+    _P + "input": {"step", "field"},
+    _P + "deliverable": {"field", "recipient"},
 }
 
 
@@ -80,6 +82,9 @@ def check_bundle(raw: bytes) -> Checklist:
     flows = process.findall(_B + "sequenceFlow")
     outgoing = Counter(flow.attrib["sourceRef"] for flow in flows)
     incoming = Counter(flow.attrib["targetRef"] for flow in flows)
+    predecessors: dict[str, set[str]] = defaultdict(set)
+    for flow in flows:
+        predecessors[flow.attrib["targetRef"]].add(flow.attrib["sourceRef"])
     for node in (process, *process):
         if node.tag in (_B + "startEvent", _B + "userTask") and (
             outgoing[node.attrib["id"]] != 1 or incoming[node.attrib["id"]] > 1
@@ -93,12 +98,47 @@ def check_bundle(raw: bytes) -> Checklist:
         allowed = (
             {"actors", "startRule"}
             if node is process
-            else {"actor", "label", "completion", "form"}
+            else {"actor", "label", "completion", "form", "input", "deliverable"}
         )
+        seen: set[tuple[str, str, str]] = set()
+        upstream: set[str] = set()
         for child in extensions[0]:
             name = child.tag.removeprefix(_P)
             if name not in allowed:
                 raise doc.error("unsupported_extension", child)
+            if name in ("input", "deliverable"):
+                task = node.attrib["id"]
+                field = child.get("field")
+                if name == "input":
+                    if not upstream:
+                        pending = predecessors[task].copy()
+                        while pending:
+                            parent = pending.pop()
+                            upstream.add(parent)
+                            pending.update(predecessors[parent] - upstream)
+                    source = child.get("step", "")
+                    if source not in upstream:
+                        raise doc.error("invalid_input", child)
+                    target = source
+                else:
+                    source = task
+                    target = child.get("recipient", "")
+                    if target == "starter" and target in slots:
+                        raise doc.error("invalid_deliverable", child)
+                    if target != "starter" and target not in slots:
+                        raise doc.error("invalid_deliverable", child)
+                properties = forms.get(source, {}).get("properties")
+                if (
+                    not field
+                    or not isinstance(properties, dict)
+                    or field not in properties
+                ):
+                    raise doc.error(f"invalid_{name}", child)
+                grant = (name, target, field)
+                if grant in seen:
+                    raise doc.error(f"duplicate_{name}", child)
+                seen.add(grant)
+                continue
             allowed.remove(name)
             if name == "completion" and child.get("expr") != "one":
                 raise doc.error("unsupported_completion", child)

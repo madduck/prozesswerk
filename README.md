@@ -42,10 +42,12 @@ Each checklist step needs one submission. Use separate parallel steps when
 several people must each complete their own task. Voting and rules that require
 multiple submissions on one step are planned.
 
-The engine stores submitted form values separately from the event history. The
-API does not yet let you retrieve a submitted deliverable. Poll the API for
-progress. Live updates, email notifications, deadlines, escalation, webhooks and
-service retries are planned.
+The engine stores form values separately from the event history. Configure a
+[separate reader](docs/operations.md#postgresql-roles) to retrieve your own
+submissions and fields shared with you using
+`prozesswerk runs deliverables RUN_ID`. The example uses text, not file uploads.
+Poll the API for progress. Live updates, email notifications, deadlines,
+escalation, webhooks and service retries are planned.
 
 ## Getting started
 

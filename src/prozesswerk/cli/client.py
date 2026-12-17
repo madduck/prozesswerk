@@ -29,6 +29,7 @@ from ..api.schemas import (
     DefinitionPage,
     DefinitionProblem,
     DefinitionView,
+    Deliverables,
     DevicePoll,
     DeviceStart,
     EventPage,
@@ -94,7 +95,7 @@ class Get:
     """Fetch a run, its events or a task."""
 
     endpoint: str
-    model: type[RunView | EventPage | TaskView | ReplayReport]
+    model: type[RunView | EventPage | TaskView | ReplayReport | Deliverables]
     params: dict[str, str] | None = None
 
 

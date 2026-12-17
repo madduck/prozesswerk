@@ -16,8 +16,10 @@ from ..auth.sessions import RequestConflict
 from ..auth.tokens import Access
 from ..db.runs import CommandReceipt
 from ..processes import execution, queries
+from ..processes.deliverables import ReaderUnavailable, deliverables
 from .authentication import Authentication
 from .schemas import (
+    Deliverables,
     EventPage,
     ReplayReport,
     RunPage,
@@ -77,6 +79,7 @@ def register_work(
     authentication: Authentication,
     clock: Callable[[], datetime],
     retention: timedelta,
+    data_engine: Engine | None,
 ) -> None:
     """Use one transaction for each command and its retry result."""
 
@@ -85,6 +88,8 @@ def register_work(
         try:
             with Session(engine) as db, db.begin():
                 yield db
+        except ReaderUnavailable:
+            raise HTTPException(503) from None
         except PermissionError:
             raise HTTPException(403) from None
         except LookupError:
@@ -117,6 +122,10 @@ def register_work(
     @app.get("/api/v1/runs/{id}")
     def show_run(id: UUID, access: Principal, db: Database) -> RunView:
         return queries.run_detail(db, access.user_id, id)
+
+    @app.get("/api/v1/runs/{id}/deliverables")
+    def outputs(id: UUID, access: Principal, db: Database) -> Deliverables:
+        return Deliverables(steps=deliverables(db, data_engine, access.user_id, id))
 
     @app.get("/api/v1/runs/{id}/replay")
     def replay_run(id: UUID, access: Principal, db: Database) -> ReplayReport:

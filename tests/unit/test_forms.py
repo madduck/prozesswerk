@@ -12,7 +12,7 @@ def test_checklist_forms() -> None:
     forms = task_forms(
         parse_bpmn(Path("examples/team-signoff/bundle/process.bpmn").read_bytes())
     )
-    assert set(forms) == {"draft", "finalise"}
+    assert set(forms) == {"draft", "joe_task", "alice_task", "finalise"}
     assert not form_errors(None, {})
     assert form_errors(None, {"extra": 1}) == {"extra": "unexpected"}
     for value in (None, "", [], 123, "x" * 4097):

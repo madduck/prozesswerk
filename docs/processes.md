@@ -388,6 +388,20 @@ The server treats null, empty strings and empty lists in top-level fields as
 unanswered. Zero and false are answers. Validation errors identify fields
 without returning their values (ADR-0032).
 
+## Sharing checklist results
+
+Inside a user task’s `extensionElements`, use
+`<pw:input step="draft" field="summary"/>` to give its waiting actors access to
+the named upstream field. Access ends when the task closes. This does not
+prefill a form. Each submitter can read their own submission.
+
+On the producing task, use
+`<pw:deliverable field="report" recipient="starter"/>` to share a field with the
+starter after the run completes. A declared slot name can replace `starter`. For
+group slots, current active membership determines access. Use declared top-level
+form fields only. An administrator or auditor needs the same grant as anyone
+else (ADR-0066).
+
 ## Tasks
 
 When a user task activates, the engine creates one task per actor, each with a

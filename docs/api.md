@@ -137,7 +137,15 @@ request under that key returns 409.
 
 The checklist path uses one submission per step, including steps assigned to a
 group. It does not yet support kickoff fields, worklist filters, prefill,
-notifications, live updates or a separate reader for the final deliverable.
+notifications or live updates.
+
+Use `GET /runs/{id}/deliverables` or `prozesswerk runs deliverables RUN_ID` to
+read your own submissions, the inputs to your waiting tasks and completed
+outputs shared with you (ADR-0066). The response groups fields by step, for
+example `{"steps":{"joe_task":{"result":"Draft"}}}`. An empty `steps` object
+means you have access but there are no records to read. A null step means the
+referenced record is missing. Expect 403 without a grant, 404 for an unknown run
+and 503 if a required reader is unavailable. Do not cache these responses.
 
 Auditors and administrators can call `GET /runs/{id}/replay` or use
 `runs replay RUN_ID`. The response contains `run_id`, `head_seq` (the number of

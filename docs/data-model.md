@@ -355,9 +355,9 @@ start.
 ### Access
 
 Form values and results are readable only through a database role used by the
-code paths that need them: rendering a form, prefilling, collating, and calling
-services. Audit and event endpoints never use that role, so an auditor reads
-events and hashes, not values (US-AUD-03).
+deliverables endpoint (ADR-0066). Match the record ID, run ID and submission
+sequence before returning any fields. Audit and event endpoints never use that
+role, so an auditor reads events and hashes, not values (US-AUD-03).
 
 ## Decisions made in this section
 

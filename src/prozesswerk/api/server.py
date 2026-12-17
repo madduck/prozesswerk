@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
 from fastapi import FastAPI
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from ..auth.provider import Federation
@@ -21,6 +22,7 @@ class ServerSettings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="PROZESSWERK_", env_nested_delimiter="__", hide_input_in_errors=True
     )
+    data_database_url: SecretStr | None = None
     auth: AuthConfig = AuthConfig()
     federation: Federation | None = None
     session: SessionConfig
@@ -31,12 +33,18 @@ def create_server() -> FastAPI:
     """Build the application for an ASGI server in factory mode."""
     settings = ServerSettings()
     engine = database_engine()
+    reader = (
+        database_engine(settings.data_database_url)
+        if settings.data_database_url
+        else None
+    )
     app = create_app(
         engine,
         settings.auth,
         settings.session,
         clock=lambda: datetime.now(UTC),
         cleanup=settings.cleanup,
+        data_engine=reader,
         federation=settings.federation,
     )
 
@@ -46,6 +54,8 @@ def create_server() -> FastAPI:
             yield
         finally:
             engine.dispose()
+            if reader is not None:
+                reader.dispose()
 
     app.router.lifespan_context = lifespan
     return app

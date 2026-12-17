@@ -31,6 +31,7 @@
     <userTask id="signoff" name="Sign-off">
       <extensionElements>
         <pw:actor source="slot" ref="finance"/>
+        <pw:input step="draft" field="summary"/>
         <pw:label action="Sign off" done="Signed off"/>
         <pw:completion expr="one"/>
       </extensionElements>
@@ -44,6 +45,10 @@
     <userTask id="joe_task" name="Joe's task">
       <extensionElements>
         <pw:actor source="slot" ref="joe"/>
+        <pw:input step="draft" field="summary"/>
+        <pw:form>{"type":"object","properties":{
+          "result":{"type":"string","maxLength":4096},
+          "private":{"type":"string","maxLength":4096}}}</pw:form>
         <pw:label action="Done" done="Done"/>
         <pw:completion expr="one"/>
       </extensionElements>
@@ -51,6 +56,10 @@
     <userTask id="alice_task" name="Alice's task">
       <extensionElements>
         <pw:actor source="slot" ref="alice"/>
+        <pw:input step="draft" field="summary"/>
+        <pw:form>{"type":"object","properties":{
+          "result":{"type":"string","maxLength":4096},
+          "private":{"type":"string","maxLength":4096}}}</pw:form>
         <pw:label action="Done" done="Done"/>
         <pw:completion expr="one"/>
       </extensionElements>
@@ -64,6 +73,9 @@
     <userTask id="finalise" name="Finalise and submit">
       <extensionElements>
         <pw:actor source="slot" ref="emily"/>
+        <pw:input step="joe_task" field="result"/>
+        <pw:input step="alice_task" field="result"/>
+        <pw:deliverable field="deliverable" recipient="starter"/>
         <pw:label action="Submit" done="Submitted"/>
         <pw:completion expr="one"/>
         <pw:form>{"type": "object", "required": ["deliverable"],

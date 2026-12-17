@@ -93,6 +93,12 @@ Before migration `0014`, create `prozesswerk_data` and grant it schema usage. Do
 not grant it to the runtime login. The runtime can write form values but cannot
 read them. Only `prozesswerk_data` and the owner can read these rows.
 
+To enable deliverable reads, provision a third login, `reader`. Grant it only
+`GRANT prozesswerk_data TO reader;`. Set `PROZESSWERK_DATA_DATABASE_URL` in the
+server’s secret store to a `postgresql+psycopg` URL for that login in the same
+database. Keep it separate from the migration and runtime URLs. Without this
+setting, submissions still work but requests that need form values return 503.
+
 Roles apply to the PostgreSQL cluster. If the roles already exist, check their
 memberships instead of creating them again. Do not grant the runtime login
 ownership, schema creation rights or membership of the owner role. For databases

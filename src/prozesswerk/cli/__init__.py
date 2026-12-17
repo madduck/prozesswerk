@@ -12,6 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session
 
 from ..api.schemas import (
+    Deliverables,
     EventPage,
     LocalCredentials,
     ReplayReport,
@@ -124,6 +125,12 @@ def list_runs(
 def show_run(run_id: UUID, server: Server = None) -> None:
     """Show the current state of a run."""
     client.run(client.Get(f"runs/{run_id}", RunView), server)
+
+
+@runs.command("deliverables", help=_("Read the fields shared with you in a run."))
+def run_deliverables(run_id: UUID, server: Server = None) -> None:
+    """Show authorised fields by step."""
+    client.run(client.Get(f"runs/{run_id}/deliverables", Deliverables), server)
 
 
 @runs.command("replay", help=_("Compare a run with its recorded events."))

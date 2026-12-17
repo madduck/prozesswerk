@@ -1,0 +1,87 @@
+"""Read only submissions granted by the pinned definition and current work."""
+
+from collections import defaultdict
+from uuid import UUID
+
+from sqlalchemy import Engine, tuple_
+from sqlalchemy.exc import SQLAlchemyError
+from sqlmodel import Session, col, select
+
+from ..db.definitions import DefinitionAsset
+from ..db.runs import Activation, DataRecord, Run, Task
+from .bpmn import BPMN, PW, parse_bpmn
+from .execution import _members
+
+
+class ReaderUnavailable(Exception):
+    """The deployment has no separate reader for submitted values."""
+
+
+def deliverables(
+    db: Session, reader: Engine | None, user_id: UUID, run_id: UUID
+) -> dict[str, dict[str, object] | None]:
+    """Return authorised fields by step, with null for a missing record."""
+    run = db.exec(
+        select(Run).where(Run.id == run_id).with_for_update(read=True)
+    ).one_or_none()
+    if run is None:
+        raise LookupError
+    rows = db.exec(
+        select(Task, Activation.step_id)
+        .join(Activation)
+        .where(Activation.run_id == run_id)
+    ).all()
+    waiting = {
+        step
+        for task, step in rows
+        if task.actor_id == user_id and task.status == "waiting"
+    }
+    own = {task.id for task, _ in rows if task.submitted_by_id == user_id}
+    xml = db.get_one(DefinitionAsset, (run.definition_id, "process.bpmn")).content
+    grants: dict[str, set[str]] = defaultdict(set)
+    for node in parse_bpmn(xml).process.findall(f"{{{BPMN}}}userTask"):
+        step = node.attrib["id"]
+        extensions = f"{{{BPMN}}}extensionElements/{{{PW}}}"
+        if step in waiting:
+            for source in node.findall(extensions + "input"):
+                grants[source.attrib["step"]].add(source.attrib["field"])
+        if run.status == "completed":
+            for output in node.findall(extensions + "deliverable"):
+                recipient = output.attrib["recipient"]
+                allowed = (
+                    user_id == run.starter_id
+                    if recipient == "starter"
+                    else user_id in _members(db, run.definition_id, recipient)
+                )
+                if allowed:
+                    grants[step].add(output.attrib["field"])
+    if not (waiting or own or grants):
+        raise PermissionError
+    records = {
+        (task.data_ref, task.submitted_seq): (step, task.id in own)
+        for task, step in rows
+        if task.data_ref is not None and (task.id in own or step in grants)
+    }
+    if not records:
+        return {}
+    if reader is None:
+        raise ReaderUnavailable
+    result: dict[str, dict[str, object] | None] = dict.fromkeys(
+        step for step, _ in records.values()
+    )
+    query = select(DataRecord).where(
+        DataRecord.run_id == run.id,
+        tuple_(col(DataRecord.id), col(DataRecord.created_seq)).in_(list(records)),
+    )
+    try:
+        with Session(reader) as data:
+            for record in data.exec(query):
+                step, submitted = records[record.id, record.created_seq]
+                result[step] = {
+                    key: value
+                    for key, value in record.body.items()
+                    if submitted or key in grants[step]
+                }
+    except SQLAlchemyError:
+        raise ReaderUnavailable from None
+    return result

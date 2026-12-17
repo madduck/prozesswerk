@@ -31,9 +31,9 @@ class DatabaseSettings(BaseSettings):
     database_url: SecretStr
 
 
-def database_engine() -> Engine:
+def database_engine(credential: SecretStr | None = None) -> Engine:
     """Build a psycopg engine that hides bound values from SQL diagnostics."""
-    url = make_url(DatabaseSettings().database_url.get_secret_value())
+    url = make_url((credential or DatabaseSettings().database_url).get_secret_value())
     if url.drivername != "postgresql+psycopg":
         raise ArgumentError("invalid_database_driver")
     return create_engine(url, hide_parameters=True, isolation_level="READ COMMITTED")

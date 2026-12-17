@@ -78,6 +78,9 @@ def postgres() -> Iterator[Engine]:
             conn.exec_driver_sql("CREATE ROLE prozesswerk_app NOLOGIN")
             conn.exec_driver_sql("CREATE ROLE prozesswerk_data NOLOGIN")
             conn.exec_driver_sql(
+                "CREATE ROLE reader LOGIN PASSWORD 'test' IN ROLE prozesswerk_data"
+            )
+            conn.exec_driver_sql(
                 "GRANT USAGE, CREATE ON SCHEMA public TO prozesswerk_owner"
             )
             conn.exec_driver_sql(

@@ -144,6 +144,7 @@ def create_app(
     cleanup: CleanupConfig | None = None,
     federation: Federation | None = None,
     provider_transport: httpx2.BaseTransport | None = None,
+    data_engine: Engine | None = None,
 ) -> FastAPI:
     """Construct the application with a caller-owned engine and clock."""
     login = None
@@ -207,7 +208,7 @@ def create_app(
     )
     app.state.authentication = authentication
     register_definitions(app, engine, authentication, clock, retention)
-    register_work(app, engine, authentication, clock, retention)
+    register_work(app, engine, authentication, clock, retention, data_engine)
     current_user = authentication.current_user
 
     if login is not None:

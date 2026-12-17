@@ -8,20 +8,24 @@ from zipfile import ZipFile
 
 import httpx2
 import pytest
-from sqlalchemy import Engine
+from sqlalchemy import Engine, create_engine
 from sqlmodel import Session, select
 
+from prozesswerk.api import create_app
 from prozesswerk.auth.tokens import issue_access
 from prozesswerk.db.identity import Group, GroupMembership, Identity, Source, User
 from prozesswerk.db.runs import Activation, Run, Task
 
-from .test_api import HEADERS, NOW, SESSIONS, _transport
+from .test_api import AUTH, HEADERS, NOW, SESSIONS
 
 
 @pytest.mark.story("US-AUD-01")
 @pytest.mark.story("US-AUD-02")
 @pytest.mark.story("US-DES-03")
 def test_restart_and_parallel_work(app_database: Engine) -> None:
+    reader = create_engine(
+        app_database.url.set(username="reader"), hide_parameters=True
+    )
     names = ["jane", "mary", "ben", "joe", "alice", "emily"]
     users = {name: User(display_name=name) for name in names}
     designers, team = Group(name="Designers"), Group(name="Editors")
@@ -42,7 +46,12 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
             if path.is_file():
                 bundle.writestr(
                     path.relative_to(root).as_posix(),
-                    path.read_bytes().replace(b"Finance", b"Editors"),
+                    path.read_bytes()
+                    .replace(b"Finance", b"Editors")
+                    .replace(
+                        b'<pw:actor source="slot" ref="joe"/>',
+                        b'<pw:actor source="slot" ref="joe"/><pw:deliverable field="result" recipient="alice"/>',
+                    ),
                 )
 
     async def request(
@@ -53,6 +62,7 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
         body: dict[str, object] | None = None,
         key: UUID | None = None,
         upload: bytes | None = None,
+        data_reader: Engine | None = reader,
     ) -> dict:
         token = issue_access(SESSIONS, users[name].id, uuid4(), at=NOW)
         headers = {
@@ -61,7 +71,15 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
             "Idempotency-Key": str(key or uuid4()),
         }
         async with httpx2.AsyncClient(
-            transport=_transport(app_database),
+            transport=httpx2.ASGITransport(
+                app=create_app(
+                    app_database,
+                    AUTH,
+                    SESSIONS,
+                    clock=lambda: NOW,
+                    data_engine=data_reader,
+                )
+            ),
             base_url="https://example.org/api/v1/",
             headers=headers,
         ) as client:
@@ -80,6 +98,8 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
             assert response.status_code in (
                 (status,) if isinstance(status, int) else status
             ), response.text
+            if path.endswith("/deliverables"):
+                assert response.headers["cache-control"] == "no-store"
             return response.json()
 
     async def exercise() -> None:
@@ -102,6 +122,9 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
         key = uuid4()
         initial = await request("jane", "runs", body=start, key=key)
         run = "runs/" + initial["id"]
+        values = run + "/deliverables"
+        await request("ben", values, 403)
+        await request("ben", f"runs/{uuid4()}/deliverables", 404)
         revised = BytesIO(archive.getvalue())
         with ZipFile(revised, "a") as new_version:
             new_version.writestr("assets/revision.txt", "second edition")
@@ -155,6 +178,12 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
             *(request("jane", url, body=data, key=submit_key) for _ in range(2))
         )
         assert signed == retry
+        draft_values = {"draft": {"summary": "Private draft"}}
+        for actor in ("jane", "mary", "ben"):
+            assert await request(actor, values) == {"steps": draft_values}
+        await request("emily", values, 403)
+        await request("jane", values, 503, data_reader=None)
+        await request("jane", values, 503, data_reader=app_database)
         assert signed["active_steps"] == ["signoff"]
         assert await request("jane", "runs", body=start, key=key) == initial
         assert await request("jane", url, body=data, key=submit_key) == signed
@@ -184,10 +213,24 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
             ("emily", []),
         ]:
             (task,) = (await request(name, "tasks"))["items"]
+            if name == "emily":
+                assert await request(name, values) == {
+                    "steps": {
+                        "alice_task": {"result": "Private alice"},
+                        "joe_task": {"result": "Private joe"},
+                    }
+                }
+            else:
+                assert (await request(name, values))["steps"] == draft_values
             target = f"tasks/{task['id']}/submissions"
             payload = {"head_seq": task["head_seq"]}
             if name == "emily":
                 payload["data"] = {"deliverable": "Private result"}
+            else:
+                payload["data"] = {
+                    "result": f"Private {name}",
+                    "private": "Private notes",
+                }
             updated = await request(name, target, body=payload)
             assert updated["active_steps"] == expected
             assert (await request("ben", run + "/replay"))["mismatches"] == []
@@ -195,6 +238,17 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
                 assert (await request("emily", "tasks"))["items"] == []
         finished = await request("jane", run)
         assert finished["status"] == "completed"
+        assert (await request("jane", values))["steps"] == {
+            **draft_values,
+            "finalise": {"deliverable": "Private result"},
+        }
+        assert (await request("joe", values))["steps"] == {
+            "joe_task": {"result": "Private joe", "private": "Private notes"}
+        }
+        await request("ben", values, 403)
+        assert (await request("alice", values))["steps"]["joe_task"] == {
+            "result": "Private joe"
+        }
         assert finished["definition_id"] == definition["id"]
         newest = await request("jane", "runs", body={"definition_id": second["id"]})
         assert newest["definition_id"] == second["id"]
@@ -215,6 +269,8 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
                 select(Task).where(Task.activation_id == activation.id)
             ).one()
             task.closed_seq = 1
+            task.submitted_seq = 1
+        assert (await request("jane", values))["steps"]["draft"] is None
         report = await request("ben", run + "/replay")
         assert report["head_seq"] == finished["head_seq"]
         assert report["mismatches"] == ["activations", "run", "tasks"]
@@ -225,4 +281,7 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
             range(1, updated["head_seq"] + 1)
         )
 
-    asyncio.run(exercise())
+    try:
+        asyncio.run(exercise())
+    finally:
+        reader.dispose()

@@ -67,7 +67,17 @@ def test_t07_request_boundaries(app_database: Engine) -> None:
     asyncio.run(exercise())
 
 
-def test_server_factory(app_database: Engine, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("data_reader", [False, True])
+def test_server_factory(
+    app_database: Engine, monkeypatch: pytest.MonkeyPatch, data_reader: bool
+) -> None:
+    if data_reader:
+        monkeypatch.setenv(
+            "PROZESSWERK_DATA_DATABASE_URL",
+            app_database.url.set(username="reader").render_as_string(
+                hide_password=False
+            ),
+        )
     monkeypatch.setenv("PROZESSWERK_AUTH__LOCAL_ENABLED", "true")
     monkeypatch.setenv("PROZESSWERK_AUTH__LIMITS__PER_USERNAME", "3")
     monkeypatch.setenv("PROZESSWERK_AUTH__LIMITS__PER_IP", "5")

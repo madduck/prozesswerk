@@ -12,6 +12,12 @@ from ..config.oidc import Endpoint
 StartKind = Literal["any_authenticated", "group", "person"]
 
 
+class Deliverables(BaseModel):
+    """Visible submission fields by step, or null for a redacted record."""
+
+    steps: dict[str, dict[str, object] | None]
+
+
 class DefinitionProblem(BaseModel):
     """Public diagnostic fields for a rejected definition."""
 
