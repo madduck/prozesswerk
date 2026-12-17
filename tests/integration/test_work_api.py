@@ -190,7 +190,8 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
         assert await request("jane", url, body=data, key=submit_key) == signed
         assert (await request("emily", "tasks"))["items"] == []
         attempts = []
-        for signer in ["ben", "mary"]:
+        signers = ("ben", "mary")
+        for signer in signers:
             (task,) = (await request(signer, "tasks"))["items"]
             attempts.append(
                 request(
@@ -206,7 +207,7 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
             "alice_task",
             "joe_task",
         ]
-        for signer in ["ben", "mary"]:
+        for signer in signers:
             assert (await request(signer, "tasks"))["items"] == []
         for name, expected in [
             ("alice", ["joe_task"]),
@@ -246,7 +247,11 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
         assert (await request("joe", values))["steps"] == {
             "joe_task": {"result": "Private joe", "private": "Private notes"}
         }
-        await request("ben", values, 403)
+        for signer, result in zip(signers, results, strict=True):
+            if result["status"] == 409:
+                await request(signer, values, 403)
+            else:
+                assert await request(signer, values) == {"steps": {}}
         assert (await request("alice", values))["steps"]["joe_task"] == {
             "result": "Private joe"
         }
