@@ -333,6 +333,26 @@ For local login, the client prompts for the password. Both flows store only the
 engine refresh token. If a refresh response is lost, log in again instead of
 retrying the previous token.
 
+### Local development with OIDC
+
+Use this option only for local development. Your identity provider must allow an
+HTTP callback, and your browser must accept `Secure` cookies on plain HTTP for
+`localhost`. Otherwise, use HTTPS as described above.
+
+Set these variables in the shell that starts Uvicorn directly. The `./dev start`
+launcher ignores them.
+
+```sh
+export PROZESSWERK_FEDERATION__PROVIDER__DEV_ALLOW_HTTP_LOCALHOST=true
+export PROZESSWERK_FEDERATION__PROVIDER__CALLBACK=http://localhost:8000/api/v1/auth/callback
+```
+
+Register that exact callback with your development identity provider. Keep the
+issuer and provider endpoints on HTTPS. Bind Uvicorn to `127.0.0.1` with
+`--host 127.0.0.1 --port 8000 --no-access-log`. In the browser, start login at
+`http://localhost:8000/api/v1/auth/login`. Use `localhost`, not `127.0.0.1`, in
+the browser URL so the login cookie can reach the callback.
+
 ## Decisions
 
 - **Database.** PostgreSQL only, through SQLAlchemy (ADR-0053).

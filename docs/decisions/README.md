@@ -86,3 +86,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0065](0065-guest-assignments.md)                               | Invitations for one specific guest assignment     | Accepted                                                                      |
 | [0066](0066-deliverables.md)                                    | Share named fields, not whole runs                | Accepted                                                                      |
 | [0067](0067-local-administration.md)                            | Local account and group administration            | Accepted                                                                      |
+| [0068](0068-local-oidc-callback.md)                             | Opt-in HTTP OIDC callback for localhost           | Accepted                                                                      |

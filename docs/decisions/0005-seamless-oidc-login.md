@@ -35,6 +35,8 @@ ADR.
 
 ## History
 
+- 2026-12-18: Allow an explicit HTTP callback for local development (ADR-0068).
+
 - 2026-12-17: Allow configured HTTPS browser destinations (ADR-0064).
 
 - 2026-12-15: Validate explicit ports on all provider URLs without normalising

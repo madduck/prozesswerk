@@ -1,15 +1,29 @@
 """Identity provider settings."""
 
-from typing import Annotated
+from typing import Annotated, Self
 from urllib.parse import urlsplit
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    model_validator,
+)
 
 
-def _https(value: str) -> str:
+def _validate_url(value: str, *, allow_http_localhost: bool = False) -> str:
     parts = urlsplit(value)
     if (
-        parts.scheme != "https"
+        not (
+            parts.scheme == "https"
+            or (
+                allow_http_localhost
+                and parts.scheme == "http"
+                and parts.hostname == "localhost"
+            )
+        )
         or not parts.hostname
         or parts.username is not None
         or parts.netloc.endswith(":")
@@ -22,7 +36,7 @@ def _https(value: str) -> str:
     return value
 
 
-Endpoint = Annotated[str, AfterValidator(_https)]
+Endpoint = Annotated[str, AfterValidator(_validate_url)]
 
 
 class ProviderConfig(BaseModel):
@@ -32,8 +46,15 @@ class ProviderConfig(BaseModel):
     issuer: Endpoint = Field(pattern=r"^[^?]+$")
     client_id: str = Field(min_length=1)
     client_secret: SecretStr = Field(min_length=1)
-    callback: Endpoint
+    callback: str
     scope: str = "openid profile email offline_access"
+    dev_allow_http_localhost: bool = False
+
+    @model_validator(mode="after")
+    def validate_callback(self) -> Self:
+        """Require HTTPS for the callback unless localhost HTTP is enabled for development."""
+        _validate_url(self.callback, allow_http_localhost=self.dev_allow_http_localhost)
+        return self
 
 
 class OIDCConfig(BaseModel):

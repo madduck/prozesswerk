@@ -79,7 +79,9 @@ Local auth is off by default and enabled with `AuthConfig.local_enabled`.
 
 Use HTTPS URLs without embedded credentials, whitespace, control characters or
 fragments. If you specify a port, use a number from 1 to 65535. This applies to
-configured URLs and discovered endpoints.
+configured URLs and discovered endpoints. For local development only, you can
+[allow HTTP for the `localhost` callback](operations.md#local-development-with-oidc).
+The other URL checks and the cookie settings stay the same.
 
 `ProviderConfig` defines the HTTPS issuer, client ID, client secret, callback
 URL and scope. The default scope is `openid profile email offline_access`. The
