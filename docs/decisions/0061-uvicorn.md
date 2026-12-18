@@ -22,5 +22,7 @@ on loopback as well as testing the application in process.
 
 ## History
 
+- 2026-12-18: Expose the factory through `app.py` for the FastAPI CLI. Keep
+  Uvicorn access logs off for this entry point.
 - 2026-12-15: Approved the dependency and verified the HTTP listener with
   PostgreSQL.

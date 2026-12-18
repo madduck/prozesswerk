@@ -49,6 +49,22 @@ container and its volume, generates new credentials and starts an empty
 installation. Run `./dev seed` again. Use the same procedure if setup failed
 partway through.
 
+## Run with the FastAPI CLI
+
+If you already have a migrated PostgreSQL database, set the
+[server variables](operations.md#browser-login-bearer-api-and-cli). From the
+repository root, use one of these commands:
+
+```sh
+uv run --with fastapi-cli fastapi dev
+uv run --with fastapi-cli fastapi run --host 127.0.0.1
+```
+
+Both commands load `app.py`. Use `dev` to reload when files change. If the
+FastAPI CLI is already installed in your environment, run `fastapi dev` or
+`fastapi run --host 127.0.0.1` directly. Without `--host`, `fastapi run` listens
+on all interfaces.
+
 ## Run the tests
 
 Testcontainers needs a Docker-compatible API and the PostgreSQL 17 image
