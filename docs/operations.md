@@ -266,11 +266,13 @@ To enable OIDC, set `PROZESSWERK_FEDERATION__PROVIDER__ISSUER`,
 host. Supply `PROZESSWERK_FEDERATION__PROVIDER__CLIENT_SECRET` through the
 secret store. Set `PROZESSWERK_FEDERATION__KEYS__ACTIVE` to the current key ID.
 Supply `PROZESSWERK_FEDERATION__KEYS__KEYS` as a secret JSON object that maps
-key IDs to base64-encoded random 32-byte keys. Retain old keys until rotation
-finishes. The server discovers endpoints on first use. Restart it after endpoint
-changes. An unsuccessful provider refresh ends the session, including when a
-timeout leaves the result unknown. Sign in again. During a provider outage, use
-`/api/v1/auth/login?all=1` if you have enabled local login.
+key IDs to base64-encoded random 32-byte keys. If a value is not valid base64 or
+does not decode to exactly 32 bytes, the server refuses to start. Retain old
+keys until rotation finishes. The server discovers endpoints on first use.
+Restart it after endpoint changes. An unsuccessful provider refresh ends the
+session, including when a timeout leaves the result unknown. Sign in again.
+During a provider outage, use `/api/v1/auth/login?all=1` if you have enabled
+local login.
 
 For a trusted proxy on the same host, start the listener with:
 

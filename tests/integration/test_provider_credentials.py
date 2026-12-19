@@ -61,12 +61,19 @@ def test_credential_rotation_and_binding(session: Session) -> None:
         open_credential(KEYS, row, sealed)
 
 
-@pytest.mark.parametrize(
-    "keys", [{}, {"a": SecretStr("bad")}, {"a": SecretStr("YWJj")}]
-)
-def test_key_validation(keys: dict[str, SecretStr]) -> None:
-    with pytest.raises(ValidationError):
-        CredentialKeys(active="a", keys=keys)
+def test_key_validation_requires_active_key() -> None:
+    with pytest.raises(ValidationError, match="missing_active_key"):
+        CredentialKeys(active="a", keys={})
+
+
+@pytest.mark.parametrize("value", ["not-base64!", "clé", "YWJj"])
+def test_key_validation_explains_encoding_and_length(value: str) -> None:
+    with pytest.raises(
+        ValidationError,
+        match="Each OIDC encryption key must be valid base64 and decode to exactly 32 bytes",
+    ) as exc:
+        CredentialKeys(active="a", keys={"a": SecretStr(value)})
+    assert value not in str(exc.value)
 
 
 @pytest.mark.parametrize("action", ["logout", "expiry", "admin", "reuse"])

@@ -2,6 +2,7 @@
 
 from base64 import b64decode
 from datetime import datetime
+from gettext import gettext as _
 from secrets import token_bytes
 from typing import Self
 
@@ -26,8 +27,16 @@ class CredentialKeys(BaseModel):
         if self.active not in self.keys:
             raise ValueError("missing_active_key")
         for key in self.keys.values():
-            if len(b64decode(key.get_secret_value(), validate=True)) != 32:
-                raise ValueError("invalid_key_size")
+            try:
+                valid = len(b64decode(key.get_secret_value(), validate=True)) == 32
+            except ValueError:
+                valid = False
+            if not valid:
+                raise ValueError(
+                    _(
+                        "Each OIDC encryption key must be valid base64 and decode to exactly 32 bytes."
+                    )
+                )
         return self
 
     def cipher(self, key_id: str) -> AESGCM:
