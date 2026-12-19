@@ -34,6 +34,8 @@ disposable credentials.
 
 ## History
 
+- 2026-12-19: Offer to open the device login page with `xdg-open` when standard
+  input is a terminal, defaulting to yes.
 - 2026-12-19: Show the failure cause behind the error message by default, at
   INFO. Add `--quiet` to reduce output to the message alone, and make
   `--verbose` log each request the CLI makes.

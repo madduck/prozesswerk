@@ -1,8 +1,10 @@
 """Exercise the installed command tree against FastAPI over HTTP."""
 
+import io
 import json
 import logging
 import socket
+import sys
 from hashlib import sha256
 from pathlib import Path
 from stat import S_IMODE
@@ -279,6 +281,45 @@ def test_device_login_without_complete_uri_prints_code(
         result = CliRunner().invoke(app, ["login"], catch_exceptions=False)
     assert result.exit_code == 0, result.output
     assert "Open https://example.org/confirm and enter ABCD-EFGH." in result.stderr
+
+
+class _Terminal:
+    """Stand-in for sys.stdin when standard input is a terminal."""
+
+    def isatty(self) -> bool:
+        return True
+
+
+@pytest.mark.parametrize(
+    ("answer", "launches"),
+    [("", True), ("y", True), ("yes", True), ("n", False), ("no", False)],
+)
+@pytest.mark.story("US-AUTH-05")
+def test_login_page_offer_opens_browser(
+    monkeypatch: pytest.MonkeyPatch, answer: str, launches: bool
+) -> None:
+    monkeypatch.setattr(sys, "stdin", _Terminal())
+    monkeypatch.setattr(client.shutil, "which", lambda _: "/usr/bin/xdg-open")
+    monkeypatch.setattr("builtins.input", lambda _: answer)
+    opened = []
+    monkeypatch.setattr(client.subprocess, "run", lambda cmd, **_: opened.append(cmd))
+    client._offer_login_page("https://example.org/device")
+    expected = [["xdg-open", "https://example.org/device"]] if launches else []
+    assert opened == expected
+
+
+@pytest.mark.story("US-AUTH-05")
+def test_login_page_offer_skipped_without_terminal_or_opener(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sys, "stdin", io.StringIO())
+    monkeypatch.setattr(client.shutil, "which", lambda _: "/usr/bin/xdg-open")
+    with patch("builtins.input", side_effect=AssertionError("prompted a pipe")):
+        client._offer_login_page("https://example.org/device")
+    monkeypatch.setattr(sys, "stdin", _Terminal())
+    monkeypatch.setattr(client.shutil, "which", lambda _: None)
+    with patch("builtins.input", side_effect=AssertionError("prompted a pipe")):
+        client._offer_login_page("https://example.org/device")
 
 
 @pytest.mark.story("US-OPS-01")

@@ -269,7 +269,9 @@ The engine brokers the login, so the CLI never handles IdP tokens.
   provider device code, the engine ticket digest, expiry and next allowed poll.
   Each poll locks its grant. After approval, the engine verifies the ID token,
   synchronises the profile and groups, creates a session and returns an engine
-  token pair. The CLI saves only the engine refresh token.
+  token pair. The CLI saves only the engine refresh token. When standard input
+  is a terminal and `xdg-open` is installed, the CLI offers to open the page
+  itself.
 - **Loopback redirect (fallback).** The CLI starts a listener on `127.0.0.1` and
   opens the browser login. The engine redirects back to the loopback address
   with a one-time code, which the CLI exchanges for an engine session. Authentik

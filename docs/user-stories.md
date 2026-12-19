@@ -66,6 +66,8 @@ flow. The CLI never stores identity provider tokens.
 
 - The CLI stores only the engine refresh token, in a file readable only by its
   owner.
+- On a terminal with `xdg-open` installed, the CLI offers to open the login page
+  for me.
 - If device flow is unavailable, the CLI falls back to the loopback redirect.
 
 ## Designing processes

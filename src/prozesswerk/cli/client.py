@@ -4,6 +4,9 @@ import asyncio
 import fcntl
 import logging
 import os
+import shutil
+import subprocess
+import sys
 from asyncio import sleep
 from dataclasses import dataclass
 from gettext import gettext as _
@@ -223,6 +226,7 @@ async def _device(http: AsyncClient) -> Response:
     response = await http.post("auth/cli/device")
     response.raise_for_status()
     grant = DeviceStart.model_validate_json(response.content)
+    url = grant.verification_uri_complete or grant.verification_uri
     if grant.verification_uri_complete is None:
         typer.echo(
             _("Open {url} and enter {code}.").format(
@@ -232,9 +236,9 @@ async def _device(http: AsyncClient) -> Response:
         )
     else:
         typer.echo(
-            _("Open {url}.").format(url=grant.verification_uri_complete),
-            err=True,
+            _("Open {url}.").format(url=grant.verification_uri_complete), err=True
         )
+    _offer_login_page(url)
     body = DevicePoll(ticket=grant.ticket)
     delay = grant.interval
     async with asyncio.timeout(grant.expires_in):
@@ -244,6 +248,16 @@ async def _device(http: AsyncClient) -> Response:
             if response.status_code != 202:
                 return response
             delay = Pending.model_validate_json(response.content).interval
+
+
+def _offer_login_page(url: str) -> None:
+    """Offer to open the login page when a terminal and xdg-open exist."""
+    if not sys.stdin.isatty() or shutil.which("xdg-open") is None:
+        return
+    answer = input(_("Open the login page in your browser? [Y/n] "))
+    if answer.strip().lower() in {"", "y", "yes"}:
+        subprocess.run(["xdg-open", url], check=False)
+        typer.echo(_("Opened the login page in your browser."), err=True)
 
 
 async def _request(
