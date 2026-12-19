@@ -179,9 +179,15 @@ def _main() -> None:
     action = parser.parse_args().action
     os.umask(0o077)
     STATE.mkdir(mode=0o700, exist_ok=True)
+    federation_env: dict[str, str] = {}
     for name in list(os.environ):
-        if name.startswith("PROZESSWERK_"):
-            del os.environ[name]
+        setting = name.upper()
+        if setting.startswith("PROZESSWERK_"):
+            value = os.environ.pop(name)
+            if setting == "PROZESSWERK_FEDERATION" or setting.startswith(
+                "PROZESSWERK_FEDERATION__"
+            ):
+                federation_env[name] = value
     if _podman("info", "--format", "{{.Host.Security.Rootless}}") != "true":
         raise SystemExit("Use rootless Podman.")
     if action == "status":
@@ -261,7 +267,8 @@ def _main() -> None:
                 "--port",
                 "8001",
                 "--no-access-log",
-            ]
+            ],
+            env={**os.environ, **federation_env},
         ) as server:
             try:
                 while server.poll() is None and not STOP.exists():

@@ -22,8 +22,11 @@ podman pull docker.io/library/postgres:17
 Skip the pull if you already have the image. Podman runs PostgreSQL on
 `127.0.0.1:15433`. The launcher creates separate migration, runtime and data
 reader accounts, runs the migrations and starts Uvicorn in the foreground on
-`127.0.0.1:8001`. Keep both ports free. The launcher ignores inherited
-`PROZESSWERK_` settings.
+`127.0.0.1:8001`. Keep both ports free. The launcher passes
+`PROZESSWERK_FEDERATION` and `PROZESSWERK_FEDERATION__*` to Uvicorn only. It
+ignores other inherited `PROZESSWERK_` settings. See
+[local development with OIDC](operations.md#local-development-with-oidc) to set
+up browser login with an identity provider.
 
 In another terminal, wait until the API is ready. Seed an empty database once:
 

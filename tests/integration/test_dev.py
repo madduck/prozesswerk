@@ -1,7 +1,11 @@
 """Exercise the development installer against a migrated database."""
 
 import asyncio
+import os
+import sys
+from pathlib import Path
 from secrets import token_hex
+from unittest.mock import MagicMock, Mock
 
 import pytest
 from sqlalchemy import Engine
@@ -10,7 +14,7 @@ from sqlmodel import Session, select
 from prozesswerk.auth.bootstrap import AdministratorExists
 from prozesswerk.db.definitions import Definition
 from prozesswerk.db.identity import User
-from scripts.dev import seed
+from scripts import dev
 
 
 def test_seed(app_database: Engine, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -22,9 +26,52 @@ def test_seed(app_database: Engine, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(
         "PROZESSWERK_AUTH__LIMITS", '{"per_username":5,"per_ip":30,"window":"PT5M"}'
     )
-    asyncio.run(seed(password))
+    asyncio.run(dev.seed(password))
     with pytest.raises(AdministratorExists):
-        asyncio.run(seed(password))
+        asyncio.run(dev.seed(password))
     with Session(app_database) as db:
         assert len(db.exec(select(User)).all()) == 8
         assert len(db.exec(select(Definition)).all()) == 1
+
+
+def test_start_passes_federation_only_to_the_server(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    Path(".dev").mkdir()
+    Path(".dev/key").write_text("dev-signing-key")
+    monkeypatch.setattr(sys, "argv", ["dev", "start"])
+    federation = {
+        "PROZESSWERK_FEDERATION": '{"provider":{}}',
+        "PROZESSWERK_FEDERATION__PROVIDER__DEV_ALLOW_HTTP_LOCALHOST": "true",
+    }
+    monkeypatch.setattr(
+        os,
+        "environ",
+        {
+            **federation,
+            "PROZESSWERK_DATABASE_URL": "external-database",
+            "prozesswerk_session__signing_key": "external-key",
+            "PROZESSWERK_FEDERATION_OTHER": "not-federation",
+        },
+    )
+    monkeypatch.setattr(os, "umask", Mock())
+    monkeypatch.setattr(dev, "_podman", Mock(return_value="true"))
+    setup_env = {}
+    monkeypatch.setattr(dev, "_start", lambda: setup_env.update(os.environ))
+    monkeypatch.setattr(dev, "_url", lambda role: f"dev-database-{role}")
+    server = MagicMock()
+    server.return_value.__enter__.return_value.poll.return_value = 0
+    server.return_value.__enter__.return_value.returncode = 0
+    monkeypatch.setattr(dev.subprocess, "Popen", server)
+
+    dev._main()
+
+    assert setup_env == {}
+    server_env = server.call_args.kwargs["env"]
+    assert {name: server_env[name] for name in federation} == federation
+    assert server_env["PROZESSWERK_DATABASE_URL"] == "dev-database-runtime"
+    assert server_env["PROZESSWERK_SESSION__SIGNING_KEY"] == "dev-signing-key"
+    assert server_env["PROZESSWERK_AUTH__LOCAL_ENABLED"] == "true"
+    assert "prozesswerk_session__signing_key" not in server_env
+    assert "PROZESSWERK_FEDERATION_OTHER" not in server_env
