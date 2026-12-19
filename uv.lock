@@ -1626,6 +1626,7 @@ dependencies = [
     { name = "sqlmodel" },
     { name = "typer" },
     { name = "uvicorn", extra = ["standard"] },
+    { name = "websockets" },
 ]
 
 [package.dev-dependencies]
@@ -1660,6 +1661,7 @@ requires-dist = [
     { name = "sqlmodel", specifier = ">=0.0.50" },
     { name = "typer", specifier = ">=0.29.3" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.57.0" },
+    { name = "websockets", specifier = ">=17.4" },
 ]
 
 [package.metadata.requires-dev]

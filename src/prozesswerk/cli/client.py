@@ -29,6 +29,8 @@ from pydantic_settings import (
     SettingsError,
     TomlConfigSettingsSource,
 )
+from websockets.asyncio.client import connect
+from websockets.exceptions import ConnectionClosedError, WebSocketException
 
 from ..api.admin_schemas import (
     CreateGroup,
@@ -53,6 +55,7 @@ from ..api.schemas import (
     ReplayReport,
     RevokeRequest,
     RevokeResult,
+    RunNotice,
     RunPage,
     RunView,
     StartRun,
@@ -143,6 +146,11 @@ class ListWork:
 
 
 @dataclass(frozen=True)
+class Watch:
+    """Print change notices for the caller's runs until stopped."""
+
+
+@dataclass(frozen=True)
 class Create:
     """Create a local account or group with a retry key."""
 
@@ -170,6 +178,7 @@ Action = (
     | Deploy
     | ListDefinitions
     | ShowDefinition
+    | Watch
 )
 
 
@@ -266,7 +275,8 @@ async def _request(
     path: Path,
     action: Action,
     credentials: LocalCredentials | None,
-) -> None:
+) -> str:
+    """Refresh the session, perform the action and return the access token."""
     async with AsyncClient(
         base_url=server + "api/v1/",
         headers={"X-Prozesswerk-Request": "1"},
@@ -385,6 +395,22 @@ async def _request(
             )
             response.raise_for_status()
             typer.echo(RevokeResult.model_validate_json(response.content).revoked)
+        return tokens.access_token
+
+
+async def _watch(origin: str, token: str) -> None:
+    """Print notices until the server asks for a new token or a reconnect."""
+    url = "ws" + origin.removeprefix("http") + "api/v1/updates"
+    headers = {"Authorization": f"Bearer {token}"}
+    async with connect(url, additional_headers=headers, proxy=None) as ws:
+        try:
+            async for message in ws:
+                notice = RunNotice.model_validate_json(message)
+                typer.echo(notice.model_dump_json())
+        except ConnectionClosedError as exc:
+            # 4401: the access token expired. 1012: the server lost track.
+            if exc.rcvd is None or exc.rcvd.code not in (1012, 4401):
+                raise
 
 
 def _server_error(exc: ValidationError) -> str:
@@ -450,13 +476,18 @@ def run(
         state = user_state_path("prozesswerk")
         state.mkdir(mode=0o700, parents=True, exist_ok=True)
         path = state / (sha256(origin.encode()).hexdigest() + ".token")
-        # Lock the directory, not the file that an atomic replacement supersedes.
-        directory = os.open(state, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-        try:
-            fcntl.flock(directory, fcntl.LOCK_EX)
-            asyncio.run(_request(origin, path, action, credentials))
-        finally:
-            os.close(directory)
+        while True:
+            # Lock the directory, not the file that an atomic replacement supersedes.
+            directory = os.open(state, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
+                fcntl.flock(directory, fcntl.LOCK_EX)
+                token = asyncio.run(_request(origin, path, action, credentials))
+            finally:
+                os.close(directory)
+            if not isinstance(action, Watch):
+                return
+            # Watch without the lock, so other commands can rotate the token.
+            asyncio.run(_watch(origin, token))
     except HTTPStatusError as exc:
         logger.info("Server error response", exc_info=True)
         typer.echo(_status_error(exc, origin, username), err=True)
@@ -475,7 +506,7 @@ def run(
             err=True,
         )
         raise typer.Exit(1) from None
-    except (HTTPError, OSError, ValueError) as exc:
+    except (HTTPError, OSError, ValueError, WebSocketException) as exc:
         logger.info("Command failed", exc_info=True)
         typer.echo(_("The command failed: {reason}.").format(reason=exc), err=True)
         raise typer.Exit(1) from None

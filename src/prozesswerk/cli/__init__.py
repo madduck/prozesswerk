@@ -173,6 +173,12 @@ def list_runs(
     client.run(client.ListWork("runs", limit, cursor), server)
 
 
+@runs.command("watch", help=_("Print a line each time one of your runs changes."))
+def watch_runs(server: Server = None) -> None:
+    """Follow change notices until interrupted."""
+    client.run(client.Watch(), server)
+
+
 @runs.command("show", help=_("Show a run’s progress."))
 def show_run(run_id: UUID, server: Server = None) -> None:
     """Show the current state of a run."""

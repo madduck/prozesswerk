@@ -24,6 +24,10 @@ must not reveal a run to someone who cannot take part in it.
 - Before it sends a notice, the server checks in the database that the caller
   started the run or is or was one of its actors. Membership of `Administrators`
   or `Auditors` does not add notices.
+- `pwk runs watch` prints the notices. It uses the `websockets` package, which
+  is a declared runtime dependency for this reason. The server already had it
+  through `uvicorn[standard]`. The command refreshes its token under the
+  credential lock, then releases the lock while it listens.
 - Notices are not stored. After every connect, the client reads everything it
   shows again. If the listener loses its connection, the server closes the
   socket with code `1012`, and the client reconnects.

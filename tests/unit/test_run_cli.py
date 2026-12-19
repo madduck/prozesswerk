@@ -1,6 +1,9 @@
 """Exercise run and task commands over mock HTTP."""
 
+import fcntl
 import json
+import os
+import threading
 from hashlib import sha256
 from pathlib import Path
 from uuid import UUID
@@ -8,6 +11,7 @@ from uuid import UUID
 import httpx2
 import pytest
 from typer.testing import CliRunner
+from websockets.sync.server import ServerConnection, serve
 
 from prozesswerk.cli import app, client
 
@@ -156,3 +160,53 @@ def test_invalid_data(data: str) -> None:
     )
     assert result.exit_code == 2
     assert "JSON" in result.stderr
+
+
+def test_watch_refreshes_and_reconnects(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tokens = iter(["first", "second", "third"])
+    seen: list[str] = []
+    notice = {"run_id": ID, "head_seq": 3}
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        token = next(tokens)
+        return httpx2.Response(200, json={"access_token": token, "refresh_token": "r"})
+
+    def handler(ws: ServerConnection) -> None:
+        seen.append(ws.request.headers["Authorization"])
+        # The CLI must not hold the credential lock while it watches.
+        directory = os.open(tmp_path, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        finally:
+            os.close(directory)
+        ws.send(json.dumps(notice))
+        ws.close(code={1: 4401, 2: 1012}.get(len(seen), 1011))
+
+    with serve(handler, "127.0.0.1", 0) as server:
+        thread = threading.Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            origin = f"http://localhost:{server.socket.getsockname()[1]}/"
+            monkeypatch.setenv("PROZESSWERK_SERVER", origin)
+            monkeypatch.setattr(client, "user_config_path", lambda _: tmp_path)
+            monkeypatch.setattr(client, "user_state_path", lambda _: tmp_path)
+            token = tmp_path / (sha256(origin.encode()).hexdigest() + ".token")
+            token.touch(mode=0o600)
+            token.write_text("refresh")
+            monkeypatch.setattr(
+                client,
+                "AsyncClient",
+                lambda **kwargs: httpx2.AsyncClient(
+                    transport=httpx2.MockTransport(respond), **kwargs
+                ),
+            )
+            result = CliRunner().invoke(app, ["runs", "watch"])
+        finally:
+            server.shutdown()
+            thread.join()
+    assert seen == ["Bearer first", "Bearer second", "Bearer third"]
+    assert [json.loads(line) for line in result.stdout.splitlines()] == [notice] * 3
+    # Any other close code ends the command with an error.
+    assert result.exit_code == 1 and "1011" in result.stderr

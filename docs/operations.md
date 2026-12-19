@@ -227,7 +227,8 @@ Revisit the single-worker decision when volume grows, or when queue latency is
 measured in production (see notes).
 
 Each open update socket holds one database connection (ADR-0072). Allow for one
-connection per open browser tab when you set the database connection limit.
+connection per open browser tab or `pwk runs watch` when you set the database
+connection limit.
 
 ## Bootstrap
 

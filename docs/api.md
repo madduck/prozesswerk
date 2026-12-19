@@ -150,7 +150,8 @@ actor on, records an event. Read the run again over HTTP when `head_seq` is
 newer than yours. The server accepts the socket only when it is listening, so
 read everything again after each connect. Close code `1012` means the server
 lost track of changes; reconnect. Code `4401` means the access token expired;
-refresh it and reconnect.
+refresh it and reconnect. `pwk runs watch` prints each notice as a JSON line and
+handles both codes itself.
 
 Use `GET /runs/{id}/deliverables` or `pwk runs deliverables RUN_ID` to read your
 own submissions, the inputs to your waiting tasks and completed outputs shared
@@ -174,6 +175,7 @@ neither repairs rows nor reads submitted values.
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------- |
 | `POST /runs`                  | Starts a run from the latest version of a definition.                                                                      | Start rule of the definition                                            | `runs start`        |
 | `GET /runs`                   | Lists runs by latest activity, newest first.                                                                               | Starter and past or present actors; auditors and administrators see all | `runs list`         |
+| `/updates` (WebSocket)        | Change notices for runs you take part in (ADR-0072).                                                                       | Starter and past or present actors                                      | `runs watch`        |
 | `GET /runs/{id}`              | One run, with its projections.                                                                                             | As above                                                                | `runs show`         |
 | `GET /runs/{id}/events`       | Events in sequence order strictly after `after_seq` (default 0).                                                           | Auditors, starter, administrators                                       | `runs events`       |
 | `GET /runs/{id}/deliverables` | Reads shared submission fields (ADR-0066).                                                                                 | Readers with a grant                                                    | `runs deliverables` |
