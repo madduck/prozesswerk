@@ -441,11 +441,11 @@ def run(
         finally:
             os.close(directory)
     except HTTPStatusError as exc:
-        logger.debug("Server error response", exc_info=True)
+        logger.info("Server error response", exc_info=True)
         typer.echo(_status_error(exc, origin, username), err=True)
         raise typer.Exit(1) from None
     except RequestError as exc:
-        logger.debug("Connection failed", exc_info=True)
+        logger.info("Connection failed", exc_info=True)
         typer.echo(
             _("Could not reach {origin}: {reason}.").format(origin=origin, reason=exc),
             err=True,
@@ -459,6 +459,6 @@ def run(
         )
         raise typer.Exit(1) from None
     except (HTTPError, OSError, ValueError) as exc:
-        logger.debug("Command failed", exc_info=True)
+        logger.info("Command failed", exc_info=True)
         typer.echo(_("The command failed: {reason}.").format(reason=exc), err=True)
         raise typer.Exit(1) from None

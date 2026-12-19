@@ -287,11 +287,12 @@ removes the file after the server confirms revocation.
 
 ### Errors and diagnostics
 
-- Every command accepts `--verbose` (`-v`, repeatable). At one level the CLI
-  logs each HTTP request and response status. At two it also logs the exception
-  behind a failure. The `httpx2` and `httpcore2` loggers stay at INFO because
-  their DEBUG output includes request headers, and the `Authorization` header
-  carries the engine token.
+- A command accepts `--verbose` (`-v`) and `--quiet` (`-q`). By default the CLI
+  shows the failure cause behind its error message, at INFO level. `--verbose`
+  also logs each HTTP request and response status. `--quiet` reduces the output
+  to the error message alone. The `httpx2` and `httpcore2` loggers are capped at
+  INFO under `--verbose` because their DEBUG output includes request headers,
+  and the `Authorization` header carries the engine token.
 - A failure prints one sentence that names the cause: no server configured, an
   invalid server URL, an unreadable configuration file, an unreachable server, a
   rejected login, a missing or ended session, rate limiting, or the HTTP status

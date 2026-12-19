@@ -1,5 +1,6 @@
 """ASGI application factory and deployment settings."""
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -31,6 +32,9 @@ class ServerSettings(BaseSettings):
 
 def create_server() -> FastAPI:
     """Build the application for an ASGI server in factory mode."""
+    # Uvicorn configures only its own loggers; the root logger would stay at
+    # WARNING and drop the engine's INFO records.
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
     settings = ServerSettings()
     engine = database_engine()
     reader = (

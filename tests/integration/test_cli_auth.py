@@ -534,17 +534,18 @@ def test_configure_logging_levels() -> None:
     saved = root.handlers[:]
     try:
         root.handlers.clear()
-        _configure_logging(0)
-        assert root.level == logging.WARNING
-        assert not root.handlers
-        _configure_logging(1)
+        _configure_logging(verbose=False, quiet=False)
         assert root.level == logging.INFO
         assert [type(h) for h in root.handlers] == [logging.StreamHandler]
-        _configure_logging(2)
+        for name in ("httpx2", "httpcore2"):
+            assert logging.getLogger(name).level == logging.WARNING
+        _configure_logging(verbose=True, quiet=False)
         assert root.level == logging.DEBUG
-        assert len(root.handlers) == 1
         for name in ("httpx2", "httpcore2"):
             assert logging.getLogger(name).level == logging.INFO
+        _configure_logging(verbose=False, quiet=True)
+        assert root.level == logging.WARNING
+        assert logging.getLogger("httpx2").level == logging.WARNING
     finally:
         for handler in root.handlers:
             if handler not in saved:
@@ -553,6 +554,44 @@ def test_configure_logging_levels() -> None:
         root.setLevel(logging.WARNING)
         for name in ("httpx2", "httpcore2"):
             logging.getLogger(name).setLevel(logging.NOTSET)
+
+
+@pytest.mark.story("US-OPS-01")
+def test_failure_cause_shown_unless_quiet(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    monkeypatch.setattr(client, "user_config_path", lambda _: tmp_path)
+    monkeypatch.setattr(client, "user_state_path", lambda _: tmp_path / "state")
+    _store_stale_token(tmp_path / "state", f"http://localhost:{port}/")
+    runner = CliRunner()
+    root = logging.getLogger()
+    saved_level, saved_handlers = root.level, root.handlers[:]
+    try:
+        root.handlers.clear()
+        default = runner.invoke(
+            app,
+            ["whoami", "--server", f"http://localhost:{port}"],
+            catch_exceptions=False,
+        )
+        assert default.exit_code == 1
+        assert "INFO prozesswerk.cli.client Connection failed" in default.output
+        plain = runner.invoke(
+            app,
+            ["--quiet", "whoami", "--server", f"http://localhost:{port}"],
+            catch_exceptions=False,
+        )
+        assert plain.exit_code == 1
+        assert "Could not reach" in plain.output
+        assert "prozesswerk.cli.client" not in plain.output
+    finally:
+        for handler in root.handlers:
+            if handler not in saved_handlers:
+                handler.close()
+        root.handlers[:] = saved_handlers
+        root.setLevel(saved_level)
 
 
 @pytest.mark.story("US-OPS-01")

@@ -1,5 +1,6 @@
 """Exercise session rotation with real transactions and restricted grants."""
 
+import logging
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
@@ -40,7 +41,9 @@ def _issue(db: Session) -> tuple[UUID, Tokens, Access]:
     return user.id, tokens, access
 
 
-def test_t10_reuse_after_multiple_rotations(session: Session) -> None:
+def test_t10_reuse_after_multiple_rotations(
+    session: Session, caplog: pytest.LogCaptureFixture
+) -> None:
     _, first, access = _issue(session)
     second = refresh_local(session, CONFIG, first.refresh_token, at=NOW, enabled=True)
     assert second is not None
@@ -53,29 +56,37 @@ def test_t10_reuse_after_multiple_rotations(session: Session) -> None:
     row = session.get(LoginSession, access.session_id)
     assert row.refresh_hash == sha256(third.refresh_token.encode()).digest()
     assert first.refresh_token not in repr(first)
-    assert (
-        refresh_local(session, CONFIG, first.refresh_token, at=NOW, enabled=True)
-        is None
-    )
-    assert (
-        refresh_local(session, CONFIG, third.refresh_token, at=NOW, enabled=True)
-        is None
-    )
+    with caplog.at_level(logging.INFO, logger="prozesswerk.auth.sessions"):
+        assert (
+            refresh_local(session, CONFIG, first.refresh_token, at=NOW, enabled=True)
+            is None
+        )
+        assert (
+            refresh_local(session, CONFIG, third.refresh_token, at=NOW, enabled=True)
+            is None
+        )
+    assert "revoked: the refresh token was already used." in caplog.text
+    assert "refused: it is already revoked." in caplog.text
     assert row.revoked_at == NOW
 
 
-def test_refresh_checks_account_policy_and_absolute_expiry(session: Session) -> None:
+def test_refresh_checks_account_policy_and_absolute_expiry(
+    session: Session, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="prozesswerk.auth.sessions")
     uid, pair, access = _issue(session)
     assert refresh_local(session, CONFIG, "unknown", at=NOW, enabled=True) is None
     assert (
         refresh_local(session, CONFIG, pair.refresh_token, at=NOW, enabled=False)
         is None
     )
+    assert "refused: local login is disabled." in caplog.text
     user = session.get(User, uid)
     user.is_active = False
     assert (
         refresh_local(session, CONFIG, pair.refresh_token, at=NOW, enabled=True) is None
     )
+    assert "refused: the user is inactive." in caplog.text
     user.is_active = True
     deadline = NOW + CONFIG.session_ttl
     last = refresh_local(
@@ -90,6 +101,7 @@ def test_refresh_checks_account_policy_and_absolute_expiry(session: Session) -> 
         refresh_local(session, CONFIG, last.refresh_token, at=deadline, enabled=True)
         is None
     )
+    assert "ended: it expired." in caplog.text
     assert session.get(LoginSession, access.session_id).expires_at == deadline
 
 

@@ -272,9 +272,9 @@ key IDs to base64-encoded random 32-byte keys. If a value is not valid base64 or
 does not decode to exactly 32 bytes, the server refuses to start. Retain old
 keys until rotation finishes. The server discovers endpoints on first use.
 Restart it after endpoint changes. An unsuccessful provider refresh ends the
-session, including when a timeout leaves the result unknown. Sign in again.
-During a provider outage, use `/api/v1/auth/login?all=1` if you have enabled
-local login.
+session, including when a timeout leaves the result unknown; the server logs the
+cause at INFO with the session id before it revokes. Sign in again. During a
+provider outage, use `/api/v1/auth/login?all=1` if you have enabled local login.
 
 For a trusted proxy on the same host, start the listener with:
 

@@ -34,6 +34,9 @@ disposable credentials.
 
 ## History
 
+- 2026-12-19: Show the failure cause behind the error message by default, at
+  INFO. Add `--quiet` to reduce output to the message alone, and make
+  `--verbose` log each request the CLI makes.
 - 2026-12-19: Pass the provider's `verification_uri_complete` through the
   brokered device start and print it when present, so the user does not retype
   the code.

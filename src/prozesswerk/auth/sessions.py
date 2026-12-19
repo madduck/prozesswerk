@@ -1,5 +1,6 @@
 """Manage engine sessions inside caller-owned PostgreSQL transactions."""
 
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from hashlib import sha256
@@ -29,6 +30,8 @@ from .fields import StoredText
 from .groups import effective_groups, sync_groups
 from .provider import FederatedLogin
 from .tokens import Access, issue_access
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, repr=False)
@@ -167,11 +170,17 @@ def refresh_session(
         spent = db.get(SpentRefresh, digest)
         if spent is not None:
             _revoke(db, spent.session_id, at=at)
+            logger.info(
+                "Session %s revoked: the refresh token was already used.",
+                spent.session_id,
+            )
         return None
     if row.revoked_at is not None:
+        logger.info("Session %s refused: it is already revoked.", row.id)
         return None
     if at >= row.expires_at:
         _erase_credential(db, row.id)
+        logger.info("Session %s ended: it expired.", row.id)
         return None
     user = db.exec(
         select(User)
@@ -179,12 +188,15 @@ def refresh_session(
         .execution_options(populate_existing=True)
     ).one()
     if not user.is_active:
+        logger.info("Session %s refused: the user is inactive.", row.id)
         return None
     if row.provider == "local":
         if not local_enabled:
+            logger.info("Session %s refused: local login is disabled.", row.id)
             return None
     else:
         if oidc is None or row.provider != f"oidc:{oidc.config.provider.issuer}":
+            logger.info("Session %s refused: the provider is not configured.", row.id)
             return None
         try:
             _renew(db, row, user, oidc, at)
@@ -196,7 +208,12 @@ def refresh_session(
             KeyError,
             ValueError,
             TypeError,
-        ):
+        ) as exc:
+            logger.info(
+                "Session %s revoked: the provider refresh failed.",
+                row.id,
+                exc_info=exc,
+            )
             _revoke(db, row.id, at=at)
             return None
     db.add(SpentRefresh(digest=digest, session_id=row.id))

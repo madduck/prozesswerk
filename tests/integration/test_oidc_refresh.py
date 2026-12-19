@@ -139,8 +139,9 @@ def test_rotation_and_userinfo(
 
 
 def test_expired_refresh_erases_credential_without_provider_call(
-    app_database: Engine,
+    app_database: Engine, caplog: pytest.LogCaptureFixture
 ) -> None:
+    caplog.set_level(logging.INFO, logger="prozesswerk.auth.sessions")
     token = _issue(app_database)
     with Session(app_database) as db, db.begin():
         expired = db.exec(select(LoginSession)).one()
@@ -167,6 +168,7 @@ def test_expired_refresh_erases_credential_without_provider_call(
             assert response.status_code == 401
 
     asyncio.run(exercise())
+    assert "ended: it expired." in caplog.text
     with Session(app_database) as db:
         row = db.get(LoginSession, session_id)
         assert row.expires_at == original_expiry
@@ -174,10 +176,14 @@ def test_expired_refresh_erases_credential_without_provider_call(
         assert db.get(ProviderCredential, session_id) is None
 
 
-def test_local_only_refresh_rejects_provider_token(app_database: Engine) -> None:
+def test_local_only_refresh_rejects_provider_token(
+    app_database: Engine, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="prozesswerk.auth.sessions")
     token = _issue(app_database)
     with Session(app_database) as db, db.begin():
         assert refresh_local(db, SESSIONS, token, at=NOW, enabled=True) is None
+    assert "refused: the provider is not configured." in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -195,7 +201,10 @@ def test_local_only_refresh_rejects_provider_token(app_database: Engine) -> None
         "ambiguous_identity",
     ],
 )
-def test_rejected_exchange(app_database: Engine, case: str) -> None:
+def test_rejected_exchange(
+    app_database: Engine, case: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="prozesswerk.auth.sessions")
     token = _issue(app_database)
     if case == "missing_credential":
         with Session(app_database) as db, db.begin():
@@ -250,6 +259,7 @@ def test_rejected_exchange(app_database: Engine, case: str) -> None:
     with Session(app_database) as db:
         assert db.exec(select(LoginSession)).one().revoked_at == NOW
         assert db.exec(select(ProviderCredential)).first() is None
+    assert "revoked: the provider refresh failed." in caplog.text
 
 
 def test_concurrent_provider_refresh(app_database: Engine) -> None:

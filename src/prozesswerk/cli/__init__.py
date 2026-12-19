@@ -44,38 +44,50 @@ system_events = typer.Typer(no_args_is_help=True)
 app.add_typer(system_events, name="system-events")
 
 
-def _configure_logging(verbosity: int) -> None:
-    """Log each request at INFO and each failure cause at DEBUG.
+def _configure_logging(verbose: bool, quiet: bool) -> None:
+    """Log each failure cause at INFO and each request at DEBUG.
 
     httpx2 and httpcore2 log request headers at DEBUG, and the Authorization
     header carries the engine token, so those loggers never go below INFO.
     """
-    if verbosity == 0:
-        return
     root = logging.getLogger()
-    root.setLevel(logging.DEBUG if verbosity > 1 else logging.INFO)
-    if not root.handlers:
-        handler = logging.StreamHandler()
-        handler.setFormatter(logging.Formatter("%(levelname)s %(name)s %(message)s"))
-        root.addHandler(handler)
+    if quiet:
+        root.setLevel(logging.WARNING)
+    else:
+        root.setLevel(logging.DEBUG if verbose else logging.INFO)
+        if not root.handlers:
+            handler = logging.StreamHandler()
+            handler.setFormatter(
+                logging.Formatter("%(levelname)s %(name)s %(message)s")
+            )
+            root.addHandler(handler)
     for name in ("httpx2", "httpcore2"):
-        logging.getLogger(name).setLevel(logging.INFO)
+        logging.getLogger(name).setLevel(
+            logging.INFO if verbose and not quiet else logging.WARNING
+        )
 
 
 @app.callback()
 def main(
     verbose: Annotated[
-        int,
+        bool,
         typer.Option(
             "--verbose",
             "-v",
-            count=True,
-            help=_("Log what the CLI sends and receives. Repeat for failure causes."),
+            help=_("Log each request the CLI sends and receives."),
         ),
-    ] = 0,
+    ] = False,
+    quiet: Annotated[
+        bool,
+        typer.Option(
+            "--quiet",
+            "-q",
+            help=_("Show only the error message, without the failure cause."),
+        ),
+    ] = False,
 ) -> None:
     """Call the engine API from the command line."""
-    _configure_logging(verbose)
+    _configure_logging(verbose, quiet)
 
 
 Server = Annotated[

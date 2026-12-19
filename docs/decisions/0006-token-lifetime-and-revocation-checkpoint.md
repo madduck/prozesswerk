@@ -30,6 +30,8 @@ Changing the 5-minute bound requires updating this ADR, `docs/auth.md` and
 
 ## History
 
+- 2026-12-19: Log each refresh refusal and revocation at INFO with the session
+  id, so an operator can see why a session ended.
 - 2026-12-19: Default to 24-hour sessions to match the development launcher.
 - 2026-12-13: Accepted.
 - 2026-12-15: Define WebSocket upgrade checks and the expiry close code.
