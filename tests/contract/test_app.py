@@ -1,33 +1,107 @@
 """Check the FastAPI CLI entry point without connecting to PostgreSQL."""
 
 import logging
+import os
 from runpy import run_path
+from unittest.mock import patch
 
 import pytest
 from fastapi import FastAPI
 
 from scripts.check_stories import ROOT
 
+SERVER_ENV = {
+    "PROZESSWERK_SESSION__SIGNING_KEY": "test-only-" * 4,
+    "PROZESSWERK_AUTH__LOCAL_ENABLED": "true",
+    "PROZESSWERK_AUTH__LIMITS": '{"per_username":3,"per_ip":5,"window":"PT1M"}',
+}
+DATABASE_URL = "postgresql+psycopg://test@example.org/test"
+
 
 def test_fastapi_cli_entry_point(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    monkeypatch.delenv("PROZESSWERK_SESSION__SESSION_TTL", raising=False)
-    for key, value in {
-        "DATABASE_URL": "postgresql+psycopg://test@example.org/test",
-        "SESSION__SIGNING_KEY": "test-only-" * 4,
-        "AUTH__LOCAL_ENABLED": "true",
-        "AUTH__LIMITS": '{"per_username":3,"per_ip":5,"window":"PT1M"}',
-        "FEDERATION": "null",
-    }.items():
-        monkeypatch.setenv(f"PROZESSWERK_{key}", value)
     logger = logging.getLogger("uvicorn.access")
     monkeypatch.setattr(logger, "filters", [])
     monkeypatch.setattr(logger, "propagate", True)
-    with caplog.at_level(logging.INFO, logger=logger.name):
+    with (
+        caplog.at_level(logging.INFO, logger=logger.name),
+        patch.dict(
+            os.environ,
+            SERVER_ENV | {"PROZESSWERK_DATABASE_URL": DATABASE_URL},
+            clear=True,
+        ),
+    ):
         logger.info("access-log probe before import")
         app = run_path(str(ROOT / "app.py"))["app"]
         logger.info("access-log probe after import")
     assert isinstance(app, FastAPI)
     assert "/healthz" in app.openapi()["paths"]
     assert caplog.messages == ["access-log probe before import"]
+
+
+def test_fastapi_cli_explains_missing_database_url() -> None:
+    with (
+        patch.dict(os.environ, SERVER_ENV, clear=True),
+        pytest.raises(SystemExit) as exc,
+    ):
+        run_path(str(ROOT / "app.py"))
+    assert str(exc.value) == (
+        "The database URL is missing. Set PROZESSWERK_DATABASE_URL to a PostgreSQL "
+        "URL starting with postgresql+psycopg://."
+    )
+
+
+@pytest.mark.parametrize(
+    ("settings", "message"),
+    [
+        (
+            {"PROZESSWERK_SESSION__SIGNING_KEY": "secret"},
+            "Invalid server setting. Check PROZESSWERK_SESSION__SIGNING_KEY.",
+        ),
+        (
+            {"PROZESSWERK_SESSION": "secret"},
+            "Cannot read server settings. Check the format of your PROZESSWERK_ environment variables.",
+        ),
+        (
+            {"PROZESSWERK_SESSION__SESSION_TTL": "0"},
+            "Invalid server setting. Check PROZESSWERK_SESSION__SESSION_TTL.",
+        ),
+        (
+            {"PROZESSWERK_SESSION__SECRET_INPUT": "test-only"},
+            "Invalid server setting. Check PROZESSWERK_SESSION.",
+        ),
+        (
+            {
+                "PROZESSWERK_FEDERATION__KEYS__ACTIVE": "test",
+                "PROZESSWERK_FEDERATION__KEYS__KEYS": '{"test":"not-base64!"}',
+                "PROZESSWERK_FEDERATION__PROVIDER__ISSUER": "https://id.example.org",
+                "PROZESSWERK_FEDERATION__PROVIDER__CLIENT_ID": "test",
+                "PROZESSWERK_FEDERATION__PROVIDER__CLIENT_SECRET": "test-only",
+                "PROZESSWERK_FEDERATION__PROVIDER__CALLBACK": "https://example.org/callback",
+            },
+            (
+                "Check PROZESSWERK_FEDERATION__KEYS__ACTIVE and PROZESSWERK_FEDERATION__KEYS__KEYS. "
+                "The active key must exist. Each OIDC encryption key must be valid base64 "
+                "and decode to exactly 32 bytes."
+            ),
+        ),
+    ],
+)
+def test_fastapi_cli_reports_errors_without_values(
+    settings: dict[str, str], message: str
+) -> None:
+    with (
+        patch.dict(os.environ, SERVER_ENV | settings, clear=True),
+        pytest.raises(SystemExit) as exc,
+    ):
+        run_path(str(ROOT / "app.py"))
+    assert str(exc.value) == message
+
+
+def test_fastapi_cli_explains_missing_signing_key() -> None:
+    with patch.dict(os.environ, clear=True), pytest.raises(SystemExit) as exc:
+        run_path(str(ROOT / "app.py"))
+    assert str(exc.value) == (
+        "Missing server setting. Set PROZESSWERK_SESSION__SIGNING_KEY."
+    )

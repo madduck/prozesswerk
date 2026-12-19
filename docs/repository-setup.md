@@ -54,9 +54,11 @@ partway through.
 
 ## Run with the FastAPI CLI
 
-If you already have a migrated PostgreSQL database, set the
-[server variables](operations.md#browser-login-bearer-api-and-cli). From the
-repository root, use one of these commands:
+If you already have a migrated PostgreSQL database, set
+`PROZESSWERK_DATABASE_URL` to its runtime URL. Use the `postgresql+psycopg://`
+prefix. Set the other
+[server variables](operations.md#browser-login-bearer-api-and-cli) before you
+start the server. From the repository root, use one of these commands:
 
 ```sh
 uv run --with fastapi-cli fastapi dev
@@ -66,7 +68,8 @@ uv run --with fastapi-cli fastapi run --host 127.0.0.1
 Both commands load `app.py`. Use `dev` to reload when files change. If the
 FastAPI CLI is already installed in your environment, run `fastapi dev` or
 `fastapi run --host 127.0.0.1` directly. Without `--host`, `fastapi run` listens
-on all interfaces.
+on all interfaces. If the app cannot read or validate a setting, it exits
+without printing the input values.
 
 ## Run the tests
 
