@@ -241,6 +241,9 @@ both login and refresh.
   idle. The client refreshes and reconnects.
 - Permission checks inside a connection re-read group membership from the
   database, not from the token captured at connect time.
+- The updates socket checks for each notice that the caller started the run or
+  is or was one of its actors. It never sends a notice about any other run
+  (ADR-0072).
 
 ## Command-line interface
 

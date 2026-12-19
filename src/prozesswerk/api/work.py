@@ -7,15 +7,24 @@ from hashlib import sha256
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
+from fastapi import (
+    Depends,
+    FastAPI,
+    Header,
+    HTTPException,
+    Query,
+    Response,
+    WebSocket,
+)
 from fastapi.exceptions import RequestValidationError
 from sqlalchemy import Engine, func
 from sqlmodel import Session, select
+from starlette.concurrency import run_in_threadpool
 
 from ..auth.sessions import RequestConflict
 from ..auth.tokens import Access
 from ..db.runs import CommandReceipt
-from ..processes import execution, queries
+from ..processes import execution, notices, queries
 from ..processes.deliverables import ReaderUnavailable, deliverables
 from .authentication import Authentication
 from .schemas import (
@@ -108,6 +117,26 @@ def register_work(
 
     Principal = Annotated[Access, Depends(authentication.current_user)]
     Database = Annotated[Session, Depends(transaction, scope="function")]
+
+    def participates(user_id: UUID, run_id: UUID) -> bool:
+        with Session(engine) as db:
+            return queries.participates(db, user_id, run_id)
+
+    @app.websocket("/api/v1/updates")
+    async def updates(
+        ws: WebSocket, access: Annotated[Access, Depends(authentication.socket)]
+    ) -> None:
+        # shortcut: one database connection per open socket; share one listener
+        # when open sockets approach the connection limit.
+        async with notices.listening(engine) as stream:
+            # Accept only once listening, so a refetch after connect misses nothing.
+            await ws.accept()
+            async for notice in stream:
+                # Re-check on every notice: access may have changed since connect.
+                if await run_in_threadpool(participates, access.user_id, notice.run_id):
+                    await ws.send_text(notice.model_dump_json())
+        # The listener lost its connection: the client reconnects and refetches.
+        await ws.close(code=1012)
 
     @app.post("/api/v1/runs")
     def start(body: StartRun, key: Key, access: Principal, db: Database) -> RunView:

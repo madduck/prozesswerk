@@ -142,7 +142,15 @@ request under that key returns 409.
 
 The checklist path uses one submission per step, including steps assigned to a
 group. It does not yet support kickoff fields, worklist filters, prefill,
-notifications or live updates.
+notifications.
+
+`/api/v1/updates` is a WebSocket for change notices (ADR-0072). It sends
+`{"run_id": "<uuid>", "head_seq": 7}` when a run you started, or are or were an
+actor on, records an event. Read the run again over HTTP when `head_seq` is
+newer than yours. The server accepts the socket only when it is listening, so
+read everything again after each connect. Close code `1012` means the server
+lost track of changes; reconnect. Code `4401` means the access token expired;
+refresh it and reconnect.
 
 Use `GET /runs/{id}/deliverables` or `pwk runs deliverables RUN_ID` to read your
 own submissions, the inputs to your waiting tasks and completed outputs shared

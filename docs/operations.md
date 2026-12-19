@@ -147,15 +147,16 @@ expand rule above, and it is why migrations run before either process changes.
 
 ## Failure behaviour
 
-| Failure                              | Behaviour                                                                                                         |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| API process crashes                  | Stateless; clients retry, and idempotency keys make the retry safe (ADR-0045).                                    |
-| Worker crashes mid-job               | PgQueuer's heartbeat requeues the job. Jobs re-read state before acting (data model, queue section).              |
-| Worker crashes during a service call | An attempt with a start record and no outcome is an unknown outcome. The run parks for reconciliation (ADR-0042). |
-| Database unavailable                 | Writes fail loudly and nothing is partially recorded, because every change is one transaction (ADR-0031).         |
-| Email relay unavailable              | Notifications stay pending and retry under their policy.                                                          |
-| Webhook receiver unavailable         | Deliveries retry under the policy, then record `NotificationFailed`. Later events still go out (ADR-0049).        |
-| Engine token secret rotated early    | Tokens signed with the old secret stop working after at most 5 minutes.                                           |
+| Failure                                      | Behaviour                                                                                                         |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| API process crashes                          | Stateless; clients retry, and idempotency keys make the retry safe (ADR-0045).                                    |
+| Worker crashes mid-job                       | PgQueuer's heartbeat requeues the job. Jobs re-read state before acting (data model, queue section).              |
+| Worker crashes during a service call         | An attempt with a start record and no outcome is an unknown outcome. The run parks for reconciliation (ADR-0042). |
+| Database unavailable                         | Writes fail loudly and nothing is partially recorded, because every change is one transaction (ADR-0031).         |
+| Email relay unavailable                      | Notifications stay pending and retry under their policy.                                                          |
+| Webhook receiver unavailable                 | Deliveries retry under the policy, then record `NotificationFailed`. Later events still go out (ADR-0049).        |
+| Database connection of an update socket lost | The server closes the socket with code `1012`. The client reconnects and reads its runs again (ADR-0072).         |
+| Engine token secret rotated early            | Tokens signed with the old secret stop working after at most 5 minutes.                                           |
 
 ## Observability
 
@@ -224,6 +225,9 @@ Expected volume is tens of runs and events a day (ADR-0025). A small virtual
 machine and a small managed database are enough. No load test is planned.
 Revisit the single-worker decision when volume grows, or when queue latency is
 measured in production (see notes).
+
+Each open update socket holds one database connection (ADR-0072). Allow for one
+connection per open browser tab when you set the database connection limit.
 
 ## Bootstrap
 

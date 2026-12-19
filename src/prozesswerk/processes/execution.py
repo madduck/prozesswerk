@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import func
 from sqlmodel import Session, col, select
 
+from ..api.schemas import RunNotice
 from ..auth.sessions import RequestConflict
 from ..auth.tokens import Access
 from ..db.definitions import (
@@ -16,6 +17,7 @@ from ..db.definitions import (
 )
 from ..db.identity import GroupMembership, User
 from ..db.runs import Activation, DataRecord, Event, Run, Task
+from . import notices
 from .bpmn import BPMN, PW, parse_bpmn
 from .director import replay
 from .forms import form_errors, task_forms
@@ -64,6 +66,7 @@ def _event(
             payload={"schema_version": 1, **payload},
         )
     )
+    notices.notify(db, RunNotice(run_id=run.id, head_seq=run.head_seq))
 
 
 def _advance(

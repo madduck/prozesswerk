@@ -503,6 +503,18 @@ do next and in what order.
 - Results are sorted by deadline, soonest first, with no deadline last.
 - Each item identifies a task I can open.
 
+**US-DIS-05. Live changes.** As someone who takes part in a run, I learn within
+moments when it changes, so my screen stays current without reloading.
+
+- One connection carries changes to every run I started or am or was an actor
+  on. Being an auditor or administrator adds no other runs.
+- A change notice holds only the run and its new revision. I read the run again
+  to see what changed.
+- A change that is rolled back sends nothing.
+- When I become an actor on a run, I get notices from its next change.
+- If the server loses track of changes, it closes my connection. After I
+  reconnect, I read everything again.
+
 ## Open items
 
 - Escalation strategy catalogue: the strategies, their parameters, and whether a

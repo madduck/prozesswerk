@@ -63,8 +63,7 @@ for the tests. This plan proposes an order of work. The decisions in
    cover HTTP and WebSocket authentication, including idle socket expiry. The
    CLI exercises the API routes or records an exemption. Finish the loopback
    fallback (US-AUTH-05), administration, scheduled cleanup and a browser test
-   of local form submission. Add production WebSocket subscriptions with the
-   first live run view.
+   of local form submission.
 3. **Deploy one immutable definition.** The API and CLI support the checklist
    subset. US-DES-03 checks version pinning. Extend diagnostics, CEL safety and
    outcome validation before accepting more general definitions.

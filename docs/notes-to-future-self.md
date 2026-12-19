@@ -170,6 +170,8 @@ the outcome in the relevant ADR or spec.
 - `prozesswerk.api.work` takes a transaction advisory lock for each command key.
   `prozesswerk.processes.execution` uses `FOR UPDATE OF run` and reads task
   state after acquiring the lock under `READ COMMITTED`.
+- `prozesswerk.processes.notices` uses `pg_notify` and `LISTEN` with a dedicated
+  psycopg connection for change notices (ADR-0072).
 - `prozesswerk.db.runs` uses PostgreSQL JSONB and partial unique indexes for
   open activations and live tasks. Migration `0014` locks the run table before
   checking that a downgrade can safely remove it.
@@ -208,9 +210,12 @@ the outcome in the relevant ADR or spec.
 - **OIDC clients.** Verify the chooser in a real browser, including its content
   security policy and local form submission. The HTTP tests check the response
   and API separately.
-- **WebSocket updates.** Use `app.state.authentication.socket` as the FastAPI
-  dependency on update routes. Define subscriptions and message permissions with
-  the first live run view. Only the test route exercises upgrades so far.
+- **Update sockets.** Each socket holds its own database connection (ADR-0072).
+  When open sockets approach the connection limit, share one listener per
+  process. An idle socket whose client vanished holds its connection until the
+  token expires.
+- **Notices for oversight.** Auditors and administrators get notices only for
+  runs they take part in. Add a separate stream if a dashboard needs all runs.
 - **CLI portability.** The credential lock uses POSIX `flock`. Review before
   supporting clients without that facility.
 

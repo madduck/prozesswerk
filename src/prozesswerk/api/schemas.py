@@ -115,6 +115,13 @@ class RunView(BaseModel):
     active_steps: list[ActiveStep]
 
 
+class RunNotice(BaseModel):
+    """A run changed; fetch it again if ``head_seq`` is newer than yours."""
+
+    run_id: UUID
+    head_seq: int
+
+
 class RunPage(BaseModel):
     """A page of visible runs."""
 

@@ -4,9 +4,8 @@ from collections import defaultdict
 from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import and_, func, tuple_
+from sqlalchemy import ColumnElement, and_, func, tuple_
 from sqlmodel import Session, col, select
-from sqlmodel.sql.expression import SelectOfScalar
 
 from ..api import schemas
 from ..auth.groups import effective_groups
@@ -47,8 +46,15 @@ def _oversight(db: Session, user_id: UUID) -> bool:
     return bool(effective_groups(db, user_id) & {"Administrators", "Auditors"})
 
 
-def _assignments(user_id: UUID) -> SelectOfScalar[UUID]:
-    return select(Activation.run_id).join(Task).where(Task.actor_id == user_id)
+def _participant(user_id: UUID) -> ColumnElement[bool]:
+    assigned = select(Activation.run_id).join(Task).where(Task.actor_id == user_id)
+    return (col(Run.starter_id) == user_id) | col(Run.id).in_(assigned)
+
+
+def participates(db: Session, user_id: UUID, run_id: UUID) -> bool:
+    """Tell whether the user started the run or is or was one of its actors."""
+    query = select(Run.id).where(Run.id == run_id, _participant(user_id))
+    return db.exec(query).first() is not None
 
 
 def _run_views(db: Session, rows: Sequence[Run]) -> list[schemas.RunView]:
@@ -95,9 +101,7 @@ def runs(
     )
     query = select(Run, activity)
     if not _oversight(db, user_id):
-        query = query.where(
-            (col(Run.starter_id) == user_id) | col(Run.id).in_(_assignments(user_id))
-        )
+        query = query.where(_participant(user_id))
     if cursor is not None:
         previous = db.exec(query.where(Run.id == cursor)).one_or_none()
         if previous is None:
@@ -122,12 +126,7 @@ def _run(db: Session, run_id: UUID) -> Run:
 def run_detail(db: Session, user_id: UUID, run_id: UUID) -> schemas.RunView:
     """Show a run to its starter, past or present actors, and oversight groups."""
     row = _run(db, run_id)
-    if (
-        row.starter_id != user_id
-        and not _oversight(db, user_id)
-        and db.exec(_assignments(user_id).where(Activation.run_id == run_id)).first()
-        is None
-    ):
+    if not participates(db, user_id, run_id) and not _oversight(db, user_id):
         raise PermissionError
     return _run_views(db, [row])[0]
 
