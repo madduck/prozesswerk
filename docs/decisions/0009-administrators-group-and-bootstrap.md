@@ -12,8 +12,8 @@ one exists.
 ## Decision
 
 Admin rights come from membership of the `Administrators` group, seeded by
-migration. The name is fixed in code. `prozesswerk admin bootstrap` creates the
-first local administrator directly in the database. It refuses to run when an
+migration. The name is fixed in code. `pwk admin bootstrap` creates the first
+local administrator directly in the database. It refuses to run when an
 administrator exists, and it is the only command that bypasses the API.
 
 Bootstrap locks membership writes before checking for any administrator. It

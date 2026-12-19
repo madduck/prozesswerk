@@ -497,7 +497,7 @@ def test_whoami_without_login_says_so(
     )
     assert result.exit_code == 1
     assert "Not logged in" in result.output
-    assert "prozesswerk login" in result.output
+    assert "pwk login" in result.output
 
 
 @pytest.mark.story("US-OPS-01")
@@ -511,7 +511,7 @@ def test_stale_token_is_named(
     )
     assert result.exit_code == 1
     assert "Not logged in" in result.output
-    assert "prozesswerk login" in result.output
+    assert "pwk login" in result.output
 
 
 @pytest.mark.story("US-OPS-01")

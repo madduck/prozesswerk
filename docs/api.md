@@ -77,7 +77,7 @@ You can deploy, list and inspect checklist definitions. Send the ZIP as the
 request body with `Content-Type: application/zip`, a UUID in `Idempotency-Key`
 and `X-Prozesswerk-Request: 1`. The archive and its expanded contents must each
 fit in 5 MiB. The BPMN declares the start rule. For example,
-`prozesswerk definitions deploy draft.zip` reads the rule from `process.bpmn`.
+`pwk definitions deploy draft.zip` reads the rule from `process.bpmn`.
 
 Deploy and show return `id`, `name`, `version`, `bundle_hash`, `start_kind`,
 `start_ref` (the slot name or null for `any_authenticated`) and `actors` (slot
@@ -140,13 +140,13 @@ The checklist path uses one submission per step, including steps assigned to a
 group. It does not yet support kickoff fields, worklist filters, prefill,
 notifications or live updates.
 
-Use `GET /runs/{id}/deliverables` or `prozesswerk runs deliverables RUN_ID` to
-read your own submissions, the inputs to your waiting tasks and completed
-outputs shared with you (ADR-0066). The response groups fields by step, for
-example `{"steps":{"joe_task":{"result":"Draft"}}}`. An empty `steps` object
-means you have access but there are no records to read. A null step means the
-referenced record is missing. Expect 403 without a grant, 404 for an unknown run
-and 503 if a required reader is unavailable. Do not cache these responses.
+Use `GET /runs/{id}/deliverables` or `pwk runs deliverables RUN_ID` to read your
+own submissions, the inputs to your waiting tasks and completed outputs shared
+with you (ADR-0066). The response groups fields by step, for example
+`{"steps":{"joe_task":{"result":"Draft"}}}`. An empty `steps` object means you
+have access but there are no records to read. A null step means the referenced
+record is missing. Expect 403 without a grant, 404 for an unknown run and 503 if
+a required reader is unavailable. Do not cache these responses.
 
 Auditors and administrators can call `GET /runs/{id}/replay` or use
 `runs replay RUN_ID`. The response contains `run_id`, `head_seq` (the number of
@@ -187,8 +187,8 @@ response is the new activation. A refusal past an irreversible service task is a
 | `POST /tasks/{id}/submissions` | Takes `head_seq` and optional `data`. Returns the updated run. | Assigned actor | `tasks submit` |
 
 For example, use
-`prozesswerk tasks submit TASK_ID --head-seq 3 --data '{"summary":"Draft ready"}'`.
-Use the revision from `tasks show`. Omit `--data` for a task without a form.
+`pwk tasks submit TASK_ID --head-seq 3 --data '{"summary":"Draft ready"}'`. Use
+the revision from `tasks show`. Omit `--data` for a task without a form.
 
 ### Task extensions (planned)
 

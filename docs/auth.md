@@ -34,9 +34,9 @@ explicit admin action and is out of scope for now.
 
 Local auth is off by default and enabled with `AuthConfig.local_enabled`.
 
-- Accounts are created by `prozesswerk users create`. There is no
-  self-registration, and no self-service or email-based password reset.
-  Administrator password changes are planned.
+- Accounts are created by `pwk users create`. There is no self-registration, and
+  no self-service or email-based password reset. Administrator password changes
+  are planned.
 - Usernames, provider profile fields, group names and audit reasons must be
   valid UTF-8 text without NUL characters. Reject invalid claims before changing
   the profile or memberships.
@@ -278,8 +278,8 @@ The engine brokers the login, so the CLI never handles IdP tokens.
   is configured with the regular expression `http://127\.0\.0\.1:\d+/callback`
   as an allowed redirect URI, so any port works. The pattern covers only that
   path on loopback.
-- **Local accounts.** `prozesswerk login --local` prompts for the password and
-  posts it to the local login endpoint.
+- **Local accounts.** `pwk login --local` prompts for the password and posts it
+  to the local login endpoint.
 
 After login the CLI stores the refresh token and renews its access token through
 `POST /auth/refresh`, like any other client. On POSIX the CLI locks its state
@@ -315,7 +315,7 @@ configuration.
 
 ### Bootstrap
 
-On the server, `prozesswerk admin bootstrap USERNAME` uses the database directly
+On the server, `pwk admin bootstrap USERNAME` uses the database directly
 (ADR-0009). The CLI prompts for the password twice and stores only an Argon2id
 hash. It refuses an existing local username or any existing administrator
 membership, including one from OIDC. Concurrent attempts can create at most one

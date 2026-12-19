@@ -233,7 +233,7 @@ operator login if the audit log must identify the individual operator. On the
 server, replace `jane` with the intended local username and run:
 
 ```sh
-uv run prozesswerk admin bootstrap jane
+uv run pwk admin bootstrap jane
 ```
 
 Enter the password twice at the hidden prompts. On success, the command prints
@@ -319,28 +319,28 @@ On a POSIX client:
 
 ```sh
 export PROZESSWERK_SERVER=https://example.org
-uv run prozesswerk login --local jane
-uv run prozesswerk whoami
-uv run prozesswerk logout
+uv run pwk login --local jane
+uv run pwk whoami
+uv run pwk logout
 ```
 
 To inspect privileged actions, sign in as an administrator and run
-`uv run prozesswerk system-events list --limit 50`. For another page, pass
-`--cursor` with the previous response’s `next_cursor` value. Stop when that
-value is null. Start again without a cursor to see newer entries.
+`uv run pwk system-events list --limit 50`. For another page, pass `--cursor`
+with the previous response’s `next_cursor` value. Stop when that value is null.
+Start again without a cursor to see newer entries.
 
 To revoke another user’s open sessions, sign in as an administrator and run
-`uv run prozesswerk sessions revoke USER_ID --reason 'Lost device'`. Replace
-`USER_ID` with the target UUID. The command prints the number revoked. For a
-retryable operation, pass `--idempotency-key` with a unique value on the first
-call and reuse it only for retries. Without the flag, each invocation gets a new
-key. `PROZESSWERK_CLEANUP__IDEMPOTENCY_RETENTION` sets the retention period
-(default `PT24H`).
+`uv run pwk sessions revoke USER_ID --reason 'Lost device'`. Replace `USER_ID`
+with the target UUID. The command prints the number revoked. For a retryable
+operation, pass `--idempotency-key` with a unique value on the first call and
+reuse it only for retries. Without the flag, each invocation gets a new key.
+`PROZESSWERK_CLEANUP__IDEMPOTENCY_RETENTION` sets the retention period (default
+`PT24H`).
 
-For device login, run `uv run prozesswerk login`. Open the displayed
-verification URL and enter the code. Your provider must advertise a device
-authorisation endpoint and allow the confidential client to use that grant. If
-it does not, use local login where enabled. The loopback fallback is pending.
+For device login, run `uv run pwk login`. Open the displayed verification URL
+and enter the code. Your provider must advertise a device authorisation endpoint
+and allow the confidential client to use that grant. If it does not, use local
+login where enabled. The loopback fallback is pending.
 
 For local login, the client prompts for the password. Both flows store only the
 engine refresh token. If a refresh response is lost, log in again instead of

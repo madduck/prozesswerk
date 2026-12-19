@@ -14,8 +14,8 @@ sessions, and a database update does not meet the audit rule of ADR-0043.
 ## Decision
 
 Administrators can revoke a user's sessions through
-`POST /users/{id}/sessions/revoke`, and through `prozesswerk sessions revoke`.
-The action sets `revoked_at` on every open session of that user, and records a
+`POST /users/{id}/sessions/revoke`, and through `pwk sessions revoke`. The
+action sets `revoked_at` on every open session of that user, and records a
 `SessionRevoked` event in the system log with the administrator, the user, the
 time and the reason. The reason is required. Revocation takes effect on the next
 refresh, so access tokens already issued remain valid for at most 5 minutes

@@ -446,7 +446,7 @@ from the CLI, which calls the API, so the two cannot drift apart.
 **US-OPS-02. Bootstrapping the first administrator.** As an operator, I create
 the first administrator directly on the server, so someone can log in.
 
-- `prozesswerk admin bootstrap` refuses to run when an administrator exists.
+- `pwk admin bootstrap` refuses to run when an administrator exists.
 - It is the only command that does not go through the API.
 
 ## Discovery and authoring

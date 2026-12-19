@@ -509,13 +509,13 @@ Jobs live in queue tables. Events are the audit record. Administrators inspect
 and clean the queue through the CLI. The commands do not drive progress, and the
 engine does not depend on them. They require membership of `Administrators`.
 
-| Command                                                 | Purpose                                                                             |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `prozesswerk queue list [--state S] [--older-than AGE]` | Lists jobs with age, run, step, attempt count, next attempt and last error class.   |
-| `prozesswerk queue show <job-id>`                       | Shows one job, including its event references.                                      |
-| `prozesswerk queue prune --state done --older-than AGE` | Deletes finished job rows older than the age. Dry run by default. Requires `--yes`. |
-| `prozesswerk queue retry <job-id>`                      | Makes a waiting job run now.                                                        |
-| `prozesswerk queue check`                               | Lists active runs with no pending job. Reports only; changes nothing.               |
+| Command                                         | Purpose                                                                             |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `pwk queue list [--state S] [--older-than AGE]` | Lists jobs with age, run, step, attempt count, next attempt and last error class.   |
+| `pwk queue show <job-id>`                       | Shows one job, including its event references.                                      |
+| `pwk queue prune --state done --older-than AGE` | Deletes finished job rows older than the age. Dry run by default. Requires `--yes`. |
+| `pwk queue retry <job-id>`                      | Makes a waiting job run now.                                                        |
+| `pwk queue check`                               | Lists active runs with no pending job. Reports only; changes nothing.               |
 
 Pruning rules:
 

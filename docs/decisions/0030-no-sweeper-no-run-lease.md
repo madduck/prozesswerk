@@ -16,8 +16,8 @@ when enqueueing is transactional and the job queue handles worker failure.
 The sweeper is removed. Every event that needs future work enqueues its job in
 the same transaction, so an active run always has a pending job. Crashed workers
 are handled by PgQueuer's heartbeat and requeue. There is no run lease.
-`prozesswerk queue check` lists active runs without a pending job. It reports
-them and changes nothing.
+`pwk queue check` lists active runs without a pending job. It reports them and
+changes nothing.
 
 ## Consequences
 

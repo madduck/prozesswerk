@@ -88,3 +88,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0067](0067-local-administration.md)                            | Local account and group administration            | Accepted                                                                      |
 | [0068](0068-local-oidc-callback.md)                             | Opt-in HTTP OIDC callback for localhost           | Accepted                                                                      |
 | [0069](0069-local-development-database.md)                      | Name the local development database               | Accepted                                                                      |
+| [0070](0070-cli-command-name.md)                                | Name the CLI command `pwk`                        | Accepted                                                                      |

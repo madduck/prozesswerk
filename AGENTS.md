@@ -192,7 +192,7 @@ bound. Changing it requires updating `docs/auth.md` and this file together.
   TOML file in the platformdirs config directory, overridden by environment
   variables and then flags.
 - The CLI calls the API over HTTP with `httpx2`. It has no direct database
-  access, with two exceptions: `prozesswerk admin bootstrap` and migrations.
+  access, with two exceptions: `pwk admin bootstrap` and migrations.
 - Request and response models live in `prozesswerk.api.schemas`, shared by
   routes and the CLI client. Do not duplicate them.
 - Every API route has a CLI command, or appears in the exemption list in the

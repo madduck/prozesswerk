@@ -28,9 +28,9 @@ tasks, shared tasks, parallel branches and optional forms.
   list their waiting tasks, inspect a form and submit work.
 - PostgreSQL stores progress between requests and across server restarts. The
   starter, auditors and administrators can read the ordered history of a run.
-- Auditors and administrators can use `prozesswerk runs replay RUN_ID` to
-  compare the stored state with the state rebuilt from the definition and
-  events. Replay reports differences without changing the run.
+- Auditors and administrators can use `pwk runs replay RUN_ID` to compare the
+  stored state with the state rebuilt from the definition and events. Replay
+  reports differences without changing the run.
 
 See [Running a checklist today](docs/api.md#running-a-checklist-today) for the
 request sequence. The running server lists its routes and request formats at
@@ -44,10 +44,10 @@ multiple submissions on one step are planned.
 
 The engine stores form values separately from the event history. Configure a
 [separate reader](docs/operations.md#postgresql-roles) to retrieve your own
-submissions and fields shared with you using
-`prozesswerk runs deliverables RUN_ID`. The example uses text, not file uploads.
-Poll the API for progress. Live updates, email notifications, deadlines,
-escalation, webhooks and service retries are planned.
+submissions and fields shared with you using `pwk runs deliverables RUN_ID`. The
+example uses text, not file uploads. Poll the API for progress. Live updates,
+email notifications, deadlines, escalation, webhooks and service retries are
+planned.
 
 ## Getting started
 
@@ -55,15 +55,14 @@ Use Python 3.11 or later and PostgreSQL. Configure OpenID Connect, local login
 or both. Before deployment, the people and groups named in the definition must
 exist. The administrator bootstrap command creates the first local
 administrator. Sign in as that administrator to create the example team. With
-local login enabled, run `prozesswerk users create jane` and repeat for `mary`,
-`ben`, `joe`, `alice` and `emily`. The CLI prompts for each password.
+local login enabled, run `pwk users create jane` and repeat for `mary`, `ben`,
+`joe`, `alice` and `emily`. The CLI prompts for each password.
 
-Use `prozesswerk groups create Designers` and
-`prozesswerk groups create Finance` to create the two groups. Get the user IDs
-with `prozesswerk users list`. Run `prozesswerk groups add USER_ID Designers`
-for Jane and `prozesswerk groups add USER_ID Finance` for Mary and Ben
-separately. Jane can now deploy and start the example. If you bootstrapped Jane
-herself, skip creating her account.
+Use `pwk groups create Designers` and `pwk groups create Finance` to create the
+two groups. Get the user IDs with `pwk users list`. Run
+`pwk groups add USER_ID Designers` for Jane and `pwk groups add USER_ID Finance`
+for Mary and Ben separately. Jane can now deploy and start the example. If you
+bootstrapped Jane herself, skip creating her account.
 
 - [Operations](docs/operations.md) covers database roles, migrations, server
   configuration and login.
