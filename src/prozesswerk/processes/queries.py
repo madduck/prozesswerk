@@ -20,7 +20,7 @@ from .verification import compare
 def verify_run(db: Session, user_id: UUID, run_id: UUID) -> schemas.ReplayReport:
     """Hold a shared run lock so all reads see the same command boundary."""
     if not _oversight(db, user_id):
-        raise PermissionError
+        raise LookupError
     run = db.exec(
         select(Run).where(Run.id == run_id).with_for_update(read=True)
     ).one_or_none()
@@ -127,7 +127,7 @@ def run_detail(db: Session, user_id: UUID, run_id: UUID) -> schemas.RunView:
     """Show a run to its starter, past or present actors, and oversight groups."""
     row = _run(db, run_id)
     if not participates(db, user_id, run_id) and not _oversight(db, user_id):
-        raise PermissionError
+        raise LookupError
     return _run_views(db, [row])[0]
 
 
@@ -136,7 +136,7 @@ def events(
 ) -> schemas.EventPage:
     """Return events strictly after the supplied sequence number."""
     if _run(db, run_id).starter_id != user_id and not _oversight(db, user_id):
-        raise PermissionError
+        raise LookupError
     rows = db.exec(
         select(Event, Definition.version)
         .join(Definition)
@@ -240,5 +240,5 @@ def task_detail(db: Session, user_id: UUID, task_id: UUID) -> schemas.TaskView:
     if row is None:
         raise LookupError
     if row[0].actor_id != user_id:
-        raise PermissionError
+        raise LookupError
     return _task_views(db, [row])[0]

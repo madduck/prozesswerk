@@ -470,7 +470,8 @@ records without knowing an id.
 - Results are sorted by last activity and paged.
 - Actors see runs they started or are or were an actor on. Auditors and
   administrators see all runs.
-- A run id returns that run only if the caller can see it.
+- A run id returns that run only if the caller can see it. Otherwise the
+  response is 404, the same as for an unknown id (ADR-0074).
 
 **US-DIS-02. Previewing a definition.** As a designer, I see a deployed
 definition as a diagram, with each step's actor, form, retry and escalation

@@ -119,7 +119,7 @@ def test_run_visibility_and_paging(
     assert queries.run_detail(session, first.actor_id, run.id) == shown
     with pytest.raises(ValueError):
         queries.runs(session, first.actor_id, 1, other.items[0].id)
-    with pytest.raises(PermissionError):
+    with pytest.raises(LookupError):
         queries.run_detail(session, first.actor_id, other.items[0].id)
     with pytest.raises(LookupError):
         queries.run_detail(session, first.actor_id, uuid4())
@@ -157,7 +157,7 @@ def test_waiting_assignments_and_forms(
         queries.tasks(session, actor, 1, first.id)
     with pytest.raises(ValueError):
         queries.tasks(session, run.starter_id, 1, second.id)
-    with pytest.raises(PermissionError):
+    with pytest.raises(LookupError):
         queries.task_detail(session, run.starter_id, second.id)
     with pytest.raises(LookupError):
         queries.task_detail(session, actor, uuid4())
@@ -200,7 +200,7 @@ def test_tasks_filtered_by_run(session: Session, work: tuple[Run, Task, Task]) -
 
 def test_events(session: Session, work: tuple[Run, Task, Task]) -> None:
     run, task, _ = work
-    with pytest.raises(PermissionError):
+    with pytest.raises(LookupError):
         queries.events(session, task.actor_id, run.id, 0, 1)
     with pytest.raises(LookupError):
         queries.events(session, run.starter_id, uuid4(), 0, 1)
@@ -229,5 +229,5 @@ def test_oversight(session: Session, work: tuple[Run, Task, Task], name: str) ->
     assert len(queries.runs(session, user.id, 10, None).items) == 2
     assert queries.run_detail(session, user.id, run.id).id == run.id
     assert len(queries.events(session, user.id, run.id, 0, 10).items) == 2
-    with pytest.raises(PermissionError):
+    with pytest.raises(LookupError):
         queries.task_detail(session, user.id, task.id)

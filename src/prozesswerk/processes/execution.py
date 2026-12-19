@@ -225,7 +225,7 @@ def submit(
         raise LookupError
     task = db.get_one(Task, task_id, populate_existing=True)
     if task.actor_id != access.user_id:
-        raise PermissionError
+        raise LookupError
     if task.status == "submitted":
         raise RequestConflict("already_submitted")
     if task.status != "waiting":

@@ -133,7 +133,7 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
         initial = await request("jane", "runs", body=start, key=key)
         run = "runs/" + initial["id"]
         values = run + "/deliverables"
-        await request("ben", values, 403)
+        await request("ben", values, 404)
         await request("ben", f"runs/{uuid4()}/deliverables", 404)
         revised = BytesIO(archive.getvalue())
         with ZipFile(revised, "a") as new_version:
@@ -142,8 +142,15 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
         assert second["version"] == 2
         superseded = await request("jane", "runs", 409, body=start)
         assert superseded["type"] == problem_type("superseded_definition")
-        await request("joe", run, 403)
-        await request("jane", run + "/replay", 403)
+        await request("joe", run, 404)
+        await request("jane", run + "/replay", 404)
+        await request("joe", run + "/replay", 404)
+        await request("joe", run + "/deliverables", 404)
+        await request("joe", run + "/events", 404)
+        for suffix in ("", "/deliverables", "/replay", "/events"):
+            hidden = await request("joe", run + suffix, 404)
+            missing = await request("joe", f"runs/{uuid4()}{suffix}", 404)
+            assert hidden == missing
         with Session(app_database) as db, db.begin():
             auditors = Group(name="Auditors")
             db.add(auditors)
@@ -161,11 +168,13 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
         await request("jane", "tasks?cursor=" + str(uuid4()), 422)
         await request("jane", f"tasks/{uuid4()}/submissions", 404, body={"head_seq": 1})
         (draft,) = (await request("jane", "tasks"))["items"]
+        await request("joe", f"tasks/{draft['id']}", 404)
+        await request("jane", f"tasks/{draft['id']}")
         assert (await request("jane", f"tasks?run={initial['id']}"))["items"] == [draft]
         assert (await request("jane", f"tasks?run={uuid4()}"))["items"] == []
         url = f"tasks/{draft['id']}/submissions"
         data = {"head_seq": draft["head_seq"], "data": {"summary": "Private draft"}}
-        await request("joe", url, 403, body=data)
+        await request("joe", url, 404, body=data)
         invalid = await request("jane", url, 422, body={"head_seq": draft["head_seq"]})
         assert invalid["fields"] == {"summary": "required"}
         assert invalid["type"] == problem_type("invalid_request")
@@ -204,7 +213,7 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
                 "steps": draft_values,
                 "head_seq": signed["head_seq"],
             }
-        await request("emily", values, 403)
+        await request("emily", values, 404)
         await request("jane", values, 503, data_reader=None)
         await request("jane", values, 503, data_reader=app_database)
         assert steps(signed) == ["signoff"]
@@ -274,7 +283,7 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
         }
         for signer, result in zip(signers, results, strict=True):
             if result["status"] == 409:
-                await request(signer, values, 403)
+                await request(signer, values, 404)
             else:
                 assert (await request(signer, values))["steps"] == {}
         assert (await request("alice", values))["steps"]["joe_task"] == {
@@ -283,7 +292,7 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
         assert finished["definition_id"] == definition["id"]
         newest = await request("jane", "runs", body={"definition_id": second["id"]})
         assert newest["definition_id"] == second["id"]
-        await request("mary", run + "/events", 403)
+        await request("mary", run + "/events", 404)
         history = await request("jane", run + "/events")
         assert await request("ben", run + "/events") == history
         assert "Private" not in str(history)

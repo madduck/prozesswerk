@@ -162,8 +162,8 @@ with you (ADR-0066). The response groups fields by step, for example
 `{"steps":{"joe_task":{"result":"Draft"}},"head_seq":5}`. `head_seq` is the run
 revision the fields were read at. Compare it with the run on screen. An empty
 `steps` object means you have access but there are no records to read. A null
-step means the referenced record is missing. Expect 403 without a grant, 404 for
-an unknown run and 503 if a required reader is unavailable. Do not cache these
+step means the referenced record is missing. Expect 404 without a grant or for
+an unknown run, and 503 if a required reader is unavailable. Do not cache these
 responses.
 
 Auditors and administrators can call `GET /runs/{id}/replay` or use
@@ -188,6 +188,10 @@ neither repairs rows nor reads submitted values.
 | `GET /runs/{id}/activations`  | **Planned:** activations of the run, with status, close reason, outcome and deadline. Drives the diagram and the run page. | As above                                                                | `runs activations`  |
 | `GET /runs/{id}/replay`       | Rebuilds the run from its events and reports any mismatch with the recorded state (US-AUD-02). Read-only.                  | Auditors and administrators                                             | `runs replay`       |
 | `POST /runs/{id}/revert`      | **Planned:** reverts to an earlier step, or reopens a completed run (ADR-0038).                                            | Rules in ADR-0038                                                       | `runs revert`       |
+
+A run or task you cannot see returns `404`, the same as one that does not exist
+(ADR-0074). Failing the start rule still returns `403`, because the definition
+is already known to the caller.
 
 **Planned:** `POST /runs` will accept optional kickoff data (ADR-0036).
 `GET /runs` will support filters by definition, status, starter and current

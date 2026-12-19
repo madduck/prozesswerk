@@ -144,7 +144,7 @@ def test_team_installation(app_database: Engine) -> None:
             assert replay["head_seq"] == finished["head_seq"]
             assert replay["mismatches"] == []
             assert "Confidential" not in str((history, replay))
-            assert (await http.get(values)).status_code == 403
+            assert (await http.get(values)).status_code == 404
 
     try:
         asyncio.run(exercise())

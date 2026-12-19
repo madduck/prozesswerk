@@ -57,7 +57,7 @@ def deliverables(
                 if allowed:
                     grants[step].add(output.attrib["field"])
     if not (waiting or own or grants):
-        raise PermissionError
+        raise LookupError
     records = {
         (task.data_ref, task.submitted_seq): (step, task.id in own)
         for task, step in rows
