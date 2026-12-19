@@ -61,6 +61,12 @@ TASK = {
             None,
             {"items": [TASK], "next_cursor": None},
         ),
+        (
+            ["tasks", "list", "--run", ID],
+            f"tasks?limit=50&run={ID}",
+            None,
+            {"items": [TASK], "next_cursor": None},
+        ),
         (["tasks", "show", ID], f"tasks/{ID}", None, TASK),
         (
             ["tasks", "submit", ID, "--head-seq", "3"],

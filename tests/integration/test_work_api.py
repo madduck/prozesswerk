@@ -150,6 +150,8 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
         await request("jane", "tasks?cursor=" + str(uuid4()), 422)
         await request("jane", f"tasks/{uuid4()}/submissions", 404, body={"head_seq": 1})
         (draft,) = (await request("jane", "tasks"))["items"]
+        assert (await request("jane", f"tasks?run={initial['id']}"))["items"] == [draft]
+        assert (await request("jane", f"tasks?run={uuid4()}"))["items"] == []
         url = f"tasks/{draft['id']}/submissions"
         data = {"head_seq": draft["head_seq"], "data": {"summary": "Private draft"}}
         await request("joe", url, 403, body=data)

@@ -118,10 +118,12 @@ After login, follow these steps:
    superseded version returns 409. An existing run keeps its original version.
 2. `GET /runs` lists runs visible to you. `GET /runs/{id}` returns the current
    `status`, `head_seq` and `active_steps`. Poll it to track progress.
-3. `GET /tasks` lists your waiting assignments. `GET /tasks/{id}` returns
-   `step_id`, `form` (null if absent) and `head_seq`. Use that revision when
-   submitting work. Both responses include `step_name`, `action_label` and
-   `done_label` from the pinned definition. Missing labels are null.
+3. `GET /tasks` lists your waiting assignments. Add `run=<uuid>` to list only
+   those in one run. An unknown run, or one you cannot see, gives an empty list.
+   `GET /tasks/{id}` returns `step_id`, `form` (null if absent) and `head_seq`.
+   Use that revision when submitting work. Both responses include `step_name`,
+   `action_label` and `done_label` from the pinned definition. Missing labels
+   are null.
 4. `POST /tasks/{id}/submissions` takes `{"head_seq":3}` for a task without a
    form or, for example, `{"head_seq":3,"data":{"summary":"Draft ready"}}`. The
    response is the updated run. A 422 response can identify invalid fields in
@@ -182,7 +184,7 @@ response is the new activation. A refusal past an irreversible service task is a
 
 | Method and path                | Purpose                                                        | Who            | CLI            |
 | ------------------------------ | -------------------------------------------------------------- | -------------- | -------------- |
-| `GET /tasks`                   | Lists waiting tasks by task ID.                                | Assigned actor | `tasks list`   |
+| `GET /tasks?run=`              | Lists waiting tasks by task ID, optionally in one run.         | Assigned actor | `tasks list`   |
 | `GET /tasks/{id}`              | Returns the assignment, form, labels and run revision.         | Assigned actor | `tasks show`   |
 | `POST /tasks/{id}/submissions` | Takes `head_seq` and optional `data`. Returns the updated run. | Assigned actor | `tasks submit` |
 

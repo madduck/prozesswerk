@@ -153,6 +153,41 @@ def test_waiting_assignments_and_forms(
         queries.task_detail(session, actor, uuid4())
 
 
+def test_tasks_filtered_by_run(session: Session, work: tuple[Run, Task, Task]) -> None:
+    run, first, second = work
+    actor = first.actor_id
+    other = session.exec(select(Run).where(Run.id != run.id)).one()
+    activation = Activation(
+        run_id=other.id,
+        step_id="draft",
+        status="open",
+        actor_slot="author",
+        completion_expr="one",
+        completion_result=1,
+        activated_at=NOW,
+    )
+    session.add(activation)
+    session.flush()
+    elsewhere = Task(
+        activation_id=activation.id, actor_id=actor, status="waiting", created_seq=0
+    )
+    session.add(elsewhere)
+    session.flush()
+    assert len(queries.tasks(session, actor, 10, None).items) == 3
+    page = queries.tasks(session, actor, 1, None, run.id)
+    assert [item.id for item in page.items] == [first.id]
+    rest = queries.tasks(session, actor, 10, page.next_cursor, run.id)
+    assert [item.id for item in rest.items] == [second.id]
+    assert [i.id for i in queries.tasks(session, actor, 10, None, other.id).items] == [
+        elsewhere.id
+    ]
+    with pytest.raises(ValueError):
+        queries.tasks(session, actor, 1, elsewhere.id, run.id)
+    # Unknown and invisible runs look the same: an empty page, never an error.
+    assert not queries.tasks(session, actor, 10, None, uuid4()).items
+    assert not queries.tasks(session, run.starter_id, 10, None, run.id).items
+
+
 def test_events(session: Session, work: tuple[Run, Task, Task]) -> None:
     run, task, _ = work
     with pytest.raises(PermissionError):

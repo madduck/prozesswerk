@@ -143,9 +143,13 @@ def register_work(
 
     @app.get("/api/v1/tasks")
     def tasks(
-        access: Principal, db: Database, limit: Limit = 50, cursor: UUID | None = None
+        access: Principal,
+        db: Database,
+        limit: Limit = 50,
+        cursor: UUID | None = None,
+        run: UUID | None = None,
     ) -> TaskPage:
-        return queries.tasks(db, access.user_id, limit, cursor)
+        return queries.tasks(db, access.user_id, limit, cursor, run)
 
     @app.get("/api/v1/tasks/{id}")
     def show_task(id: UUID, access: Principal, db: Database) -> TaskView:

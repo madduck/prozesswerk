@@ -182,10 +182,16 @@ _TASKS = select(Task, Activation, Run).select_from(Task).join(Activation).join(R
 
 
 def tasks(
-    db: Session, user_id: UUID, limit: int, cursor: UUID | None
+    db: Session,
+    user_id: UUID,
+    limit: int,
+    cursor: UUID | None,
+    run_id: UUID | None = None,
 ) -> schemas.TaskPage:
-    """List only the caller’s waiting tasks."""
+    """List only the caller’s waiting tasks, optionally in one run."""
     query = _TASKS.where(Task.actor_id == user_id, Task.status == "waiting")
+    if run_id is not None:
+        query = query.where(Run.id == run_id)
     if cursor is not None:
         if db.exec(query.where(Task.id == cursor)).first() is None:
             raise ValueError("invalid_cursor")

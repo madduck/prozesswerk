@@ -205,10 +205,13 @@ def run_events(
 
 @tasks.command("list", help=_("List your waiting tasks."))
 def list_tasks(
-    limit: Limit = 50, cursor: UUID | None = None, server: Server = None
+    limit: Limit = 50,
+    cursor: UUID | None = None,
+    run: UUID | None = None,
+    server: Server = None,
 ) -> None:
     """Show one page of assigned tasks."""
-    client.run(client.ListWork("tasks", limit, cursor), server)
+    client.run(client.ListWork("tasks", limit, cursor, run), server)
 
 
 @tasks.command("show", help=_("Show a task and its form."))
