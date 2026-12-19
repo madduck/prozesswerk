@@ -255,6 +255,16 @@ before it is done.
 - The final submission is recorded with its form data, and the run completes.
 - The example process in `processes.md` is the golden test for this story.
 
+**US-RUN-14. Seeing what a run waits on.** As someone who can see a run, I see
+each open step with its name and the people it still waits on, so I know who or
+what holds up the run without opening each task.
+
+- The same people who can see the run see this. It gives nobody access to a run.
+- Each open step shows its ID and its name from the pinned definition.
+- Each person the step still waits on is shown by ID and display name only.
+- People who have finished, or whose task was cancelled, are not shown.
+- The run list shows the same information, so a client needs one request.
+
 **US-RUN-08. Reverting or reopening.** As a current actor, an actor of the
 previous step or the starter, I can send the process back to that step. As the
 starter, I can send it back to any earlier step, and I can reopen a completed

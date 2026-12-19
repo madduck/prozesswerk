@@ -117,7 +117,9 @@ After login, follow these steps:
    satisfy the start rule (`any_authenticated`, `person` or `group`). A
    superseded version returns 409. An existing run keeps its original version.
 2. `GET /runs` lists runs visible to you. `GET /runs/{id}` returns the current
-   `status`, `head_seq` and `active_steps`. Poll it to track progress.
+   `status`, `head_seq` and `active_steps`. Each active step has its `id`, its
+   `name` and `waiting_on`, the people whose tasks are still waiting (ADR-0071).
+   Poll it to track progress.
 3. `GET /tasks` lists your waiting assignments. Add `run=<uuid>` to list only
    those in one run. An unknown run, or one you cannot see, gives an empty list.
    `GET /tasks/{id}` returns `step_id`, `form` (null if absent) and `head_seq`.
@@ -335,7 +337,18 @@ Content-Type: application/json
   "starter_id": "a28cfed5-76f1-448b-94df-63bd99c2a52c",
   "started_at": "2026-12-14T09:00:00Z",
   "completed_at": null,
-  "active_steps": ["draft"]
+  "active_steps": [
+    {
+      "id": "draft",
+      "name": "Draft",
+      "waiting_on": [
+        {
+          "id": "a28cfed5-76f1-448b-94df-63bd99c2a52c",
+          "display_name": "Jane"
+        }
+      ]
+    }
+  ]
 }
 ```
 

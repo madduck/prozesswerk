@@ -189,7 +189,7 @@ def test_t14_cli_covers_api_and_rotates(
     started = command("runs", "start", definition_id)
     run_id = str(started["id"])
     resource_ids.add(run_id)
-    assert started["active_steps"] == ["write"]
+    assert [step["id"] for step in started["active_steps"]] == ["write"]
     assert command("runs", "list")["items"] == [started]
     assert command("runs", "show", run_id) == started
     assert command("runs", "replay", run_id) == {

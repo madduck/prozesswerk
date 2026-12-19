@@ -22,7 +22,13 @@ RUN = {
     "head_seq": 3,
     "started_at": "2026-01-01T00:00:00Z",
     "completed_at": None,
-    "active_steps": ["check"],
+    "active_steps": [
+        {
+            "id": "check",
+            "name": "Review",
+            "waiting_on": [{"id": ID, "display_name": "Jane"}],
+        }
+    ],
 }
 TASK = {
     "id": ID,

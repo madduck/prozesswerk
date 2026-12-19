@@ -23,12 +23,20 @@ from .test_api import AUTH, HEADERS, NOW, SESSIONS
 @pytest.mark.story("US-AUD-01")
 @pytest.mark.story("US-AUD-02")
 @pytest.mark.story("US-DES-03")
+@pytest.mark.story("US-RUN-14")
 def test_restart_and_parallel_work(app_database: Engine) -> None:
     reader = create_engine(
         app_database.url.set(username="reader"), hide_parameters=True
     )
     names = ["jane", "mary", "ben", "joe", "alice", "emily"]
     users = {name: User(display_name=name) for name in names}
+
+    def person(name: str) -> dict[str, str]:
+        return {"id": str(users[name].id), "display_name": name}
+
+    def steps(view: dict[str, list[dict[str, str]]]) -> list[str]:
+        return [step["id"] for step in view["active_steps"]]
+
     designers, team = Group(name="Designers"), Group(name="Editors")
     with Session(app_database, expire_on_commit=False) as db, db.begin():
         db.add_all([designers, team, *users.values()])
@@ -187,7 +195,7 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
         await request("emily", values, 403)
         await request("jane", values, 503, data_reader=None)
         await request("jane", values, 503, data_reader=app_database)
-        assert signed["active_steps"] == ["signoff"]
+        assert steps(signed) == ["signoff"]
         assert await request("jane", "runs", body=start, key=key) == initial
         assert await request("jane", url, body=data, key=submit_key) == signed
         assert (await request("emily", "tasks"))["items"] == []
@@ -205,9 +213,10 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
             )
         results = await asyncio.gather(*attempts)
         assert {result["status"] for result in results} == {"running", 409}
-        assert (await request("jane", run))["active_steps"] == [
-            "alice_task",
-            "joe_task",
+        parallel = (await request("jane", run))["active_steps"]
+        assert [(s["id"], s["name"], s["waiting_on"]) for s in parallel] == [
+            ("alice_task", "Alice's task", [person("alice")]),
+            ("joe_task", "Joe's task", [person("joe")]),
         ]
         for signer in signers:
             assert (await request(signer, "tasks"))["items"] == []
@@ -236,7 +245,7 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
                     "private": "Private notes",
                 }
             updated = await request(name, target, body=payload)
-            assert updated["active_steps"] == expected
+            assert steps(updated) == expected
             assert (await request("ben", run + "/replay"))["mismatches"] == []
             if name == "alice":
                 assert (await request("emily", "tasks"))["items"] == []

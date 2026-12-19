@@ -87,6 +87,21 @@ class ReplayReport(BaseModel):
     mismatches: list[str]
 
 
+class Person(BaseModel):
+    """A user shown to other participants by name only."""
+
+    id: UUID
+    display_name: str
+
+
+class ActiveStep(BaseModel):
+    """An open step and the actors it still waits on."""
+
+    id: str
+    name: str | None
+    waiting_on: list[Person]
+
+
 class RunView(BaseModel):
     """Current progress of one checklist."""
 
@@ -97,7 +112,7 @@ class RunView(BaseModel):
     head_seq: int
     started_at: AwareDatetime
     completed_at: AwareDatetime | None
-    active_steps: list[str]
+    active_steps: list[ActiveStep]
 
 
 class RunPage(BaseModel):

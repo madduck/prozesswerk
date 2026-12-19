@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 import pytest
 from sqlmodel import Session, select
 
+from prozesswerk.api import schemas
 from prozesswerk.db.definitions import Definition, DefinitionAsset
 from prozesswerk.db.identity import Group, GroupMembership, Source, User
 from prozesswerk.db.runs import Activation, Event, Run, Task
@@ -95,20 +96,27 @@ def work(session: Session) -> tuple[Run, Task, Task]:
     return run, assignments[0], assignments[1]
 
 
+@pytest.mark.story("US-RUN-14")
 def test_run_visibility_and_paging(
     session: Session, work: tuple[Run, Task, Task]
 ) -> None:
     run, first, second = work
+    actor = [schemas.Person(id=first.actor_id, display_name="Actor")]
     page = queries.runs(session, run.starter_id, 1, None)
     assert page.next_cursor == run.id
-    assert page.items[0].active_steps == ["draft", "signoff"]
+    assert page.items[0].active_steps == [
+        schemas.ActiveStep(id="draft", name="Draft", waiting_on=actor),
+        schemas.ActiveStep(id="signoff", name="Sign-off", waiting_on=actor),
+    ]
     other = queries.runs(session, run.starter_id, 1, page.next_cursor)
     assert other.next_cursor is None
     assert other.items[0].active_steps == []
     first.status = second.status = "cancelled"
     session.flush()
-    assert queries.runs(session, first.actor_id, 10, None).items == page.items
-    assert queries.run_detail(session, first.actor_id, run.id) == page.items[0]
+    # Open steps stay listed, but only waiting tasks name an actor.
+    (shown,) = queries.runs(session, first.actor_id, 10, None).items
+    assert [step.waiting_on for step in shown.active_steps] == [[], []]
+    assert queries.run_detail(session, first.actor_id, run.id) == shown
     with pytest.raises(ValueError):
         queries.runs(session, first.actor_id, 1, other.items[0].id)
     with pytest.raises(PermissionError):

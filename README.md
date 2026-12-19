@@ -26,6 +26,7 @@ tasks, shared tasks, parallel branches and optional forms.
   change creates a new version. Existing runs keep their original version.
 - An authorised starter starts a run from the latest version. Each actor can
   list their waiting tasks, inspect a form and submit work.
+- Everyone who can see a run sees its open steps and who each step waits on.
 - PostgreSQL stores progress between requests and across server restarts. The
   starter, auditors and administrators can read the ordered history of a run.
 - Auditors and administrators can use `pwk runs replay RUN_ID` to compare the

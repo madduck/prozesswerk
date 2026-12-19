@@ -4,13 +4,14 @@ from collections import defaultdict
 from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import func, tuple_
+from sqlalchemy import and_, func, tuple_
 from sqlmodel import Session, col, select
 from sqlmodel.sql.expression import SelectOfScalar
 
 from ..api import schemas
 from ..auth.groups import effective_groups
 from ..db.definitions import Definition, DefinitionAsset
+from ..db.identity import User
 from ..db.runs import Activation, Event, Run, Task
 from .bpmn import BPMN, PW, parse_bpmn
 from .forms import task_forms
@@ -51,18 +52,34 @@ def _assignments(user_id: UUID) -> SelectOfScalar[UUID]:
 
 
 def _run_views(db: Session, rows: Sequence[Run]) -> list[schemas.RunView]:
-    steps: dict[UUID, list[str]] = defaultdict(list)
-    for run_id, step in db.exec(
-        select(Activation.run_id, Activation.step_id)
-        .where(
-            col(Activation.run_id).in_([row.id for row in rows]),
-            Activation.status == "open",
-        )
-        .order_by(Activation.step_id)
+    _, labels = _definitions(db, {row.definition_id for row in rows})
+    definitions = {row.id: row.definition_id for row in rows}
+    steps: dict[UUID, dict[str, schemas.ActiveStep]] = defaultdict(dict)
+    waiting = and_(
+        col(Task.activation_id) == Activation.id, col(Task.status) == "waiting"
+    )
+    for activation, user in db.exec(
+        select(Activation, User)
+        .outerjoin(Task, waiting)
+        .outerjoin(User, col(User.id) == Task.actor_id)
+        .where(col(Activation.run_id).in_(definitions), Activation.status == "open")
+        .order_by(Activation.step_id, User.display_name, col(User.id))
     ):
-        steps[run_id].append(step)
+        step = steps[activation.run_id].setdefault(
+            activation.step_id,
+            schemas.ActiveStep(
+                id=activation.step_id,
+                name=labels[definitions[activation.run_id], activation.step_id][0],
+                waiting_on=[],
+            ),
+        )
+        if user is not None:
+            step.waiting_on.append(
+                schemas.Person(id=user.id, display_name=user.display_name)
+            )
     return [
-        schemas.RunView(**row.model_dump(), active_steps=steps[row.id]) for row in rows
+        schemas.RunView(**row.model_dump(), active_steps=list(steps[row.id].values()))
+        for row in rows
     ]
 
 
@@ -137,17 +154,19 @@ def events(
     )
 
 
-def _task_views(
-    db: Session, rows: Sequence[tuple[Task, Activation, Run]]
-) -> list[schemas.TaskView]:
+def _definitions(
+    db: Session, ids: set[UUID]
+) -> tuple[
+    dict[UUID, dict[str, dict[str, object]]],
+    dict[tuple[UUID, str], tuple[str | None, dict[str, str]]],
+]:
+    """Read forms and step labels from the pinned definitions."""
     forms = {}
     labels = {}
     for definition_id, content in db.exec(
         select(DefinitionAsset.definition_id, DefinitionAsset.content).where(
             DefinitionAsset.path == "process.bpmn",
-            col(DefinitionAsset.definition_id).in_(
-                {run.definition_id for _, _, run in rows}
-            ),
+            col(DefinitionAsset.definition_id).in_(ids),
         )
     ):
         doc = parse_bpmn(content)
@@ -158,6 +177,13 @@ def _task_views(
                 step.get("name"),
                 label.attrib if label is not None else {},
             )
+    return forms, labels
+
+
+def _task_views(
+    db: Session, rows: Sequence[tuple[Task, Activation, Run]]
+) -> list[schemas.TaskView]:
+    forms, labels = _definitions(db, {run.definition_id for _, _, run in rows})
     views = []
     for task, activation, run in rows:
         name, text = labels[run.definition_id, activation.step_id]
@@ -189,7 +215,7 @@ def tasks(
     run_id: UUID | None = None,
 ) -> schemas.TaskPage:
     """List only the caller’s waiting tasks, optionally in one run."""
-    query = _TASKS.where(Task.actor_id == user_id, Task.status == "waiting")
+    query = _TASKS.where(Task.actor_id == user_id, col(Task.status) == "waiting")
     if run_id is not None:
         query = query.where(Run.id == run_id)
     if cursor is not None:

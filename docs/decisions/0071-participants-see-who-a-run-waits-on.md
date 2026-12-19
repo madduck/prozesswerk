@@ -1,0 +1,37 @@
+# ADR-0071: Participants see who a run waits on
+
+- **Status:** Accepted
+- **Specs:** `docs/api.md`, `docs/user-stories.md`
+- **Date:** 2026-12-19
+
+## Context
+
+A run often stops because one person has not done their part. The run view
+listed only the IDs of its open steps. A participant could not see the step
+names or who the run was waiting on. Only administrators can turn a user ID into
+a name. Showing names to other participants reveals personal data, so this needs
+a decision.
+
+## Decision
+
+Everyone who can see a run sees each open step with its ID, its name from the
+pinned definition, and the people whose tasks on it are still waiting. Each
+person is shown by user ID and display name only. Email addresses, group
+memberships and form data stay hidden. Actors who have finished or whose tasks
+were cancelled are not listed.
+
+`active_steps` in the run view changes from a list of step IDs to a list of
+these objects. `GET /runs` uses the same shape.
+
+When voting steps exist, the list shows who has not yet voted. It never shows
+how anyone voted.
+
+## Consequences
+
+A client can show who or what holds up a run in one request. Participants learn
+the display names of the other actors on the run's open steps. Clients that read
+`active_steps` as strings must change.
+
+## History
+
+- 2026-12-19: Accepted.
