@@ -2,7 +2,10 @@
 
 import asyncio
 import json
-from datetime import UTC, datetime
+from datetime import timedelta
+from io import BytesIO
+from uuid import uuid4
+from zipfile import ZipFile
 
 import pytest
 from sqlalchemy import Engine, text
@@ -11,11 +14,9 @@ from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosedError
 
 from prozesswerk.api import create_app
-from prozesswerk.auth.tokens import issue_access
-from prozesswerk.db.definitions import Definition
-from prozesswerk.db.identity import Group, GroupMembership, Source, User
-from prozesswerk.db.runs import Activation, Run, Task
-from prozesswerk.processes import execution
+from prozesswerk.auth.tokens import Access, issue_access
+from prozesswerk.db.identity import Group, GroupMembership, Identity, Source, User
+from prozesswerk.processes import deployment, execution, queries
 
 from .test_api import AUTH, NOW, SESSIONS
 from .test_server import _serve
@@ -25,42 +26,42 @@ from .test_server import _serve
 def test_notices_reach_participants_only(
     postgres: Engine, app_database: Engine
 ) -> None:
-    names = ("jane", "ben", "admin")
+    names = ("jane", "ben", "joe", "alice", "emily", "admin")
     users = {name: User(display_name=name) for name in names}
     with Session(app_database, expire_on_commit=False) as db, db.begin():
         db.add_all(users.values())
+        designers, finance = Group(name="Designers"), Group(name="Finance")
+        db.add_all([designers, finance])
         db.flush()
         admins = db.exec(select(Group).where(Group.name == "Administrators")).one()
-        db.add(
-            GroupMembership(
-                group_id=admins.id, user_id=users["admin"].id, source=Source.local
+        for name, user in users.items():
+            db.add(Identity(user_id=user.id, provider="local", subject=name))
+        for group, name in [(designers, "jane"), (finance, "ben"), (admins, "admin")]:
+            db.add(
+                GroupMembership(
+                    group_id=group.id, user_id=users[name].id, source=Source.local
+                )
             )
+        raw = BytesIO()
+        with ZipFile(raw, "w") as bundle:
+            bundle.write("examples/team-signoff/bundle/process.bpmn", "process.bpmn")
+        definition = deployment.deploy(
+            db, users["jane"].id, raw.getvalue(), uuid4(), NOW, timedelta(hours=1)
         )
-        definition = Definition(
-            name="checklist",
-            version=1,
-            bundle_hash="a" * 64,
-            deployed_by=users["jane"].id,
-            deployed_at=NOW,
-        )
-        db.add(definition)
-        db.flush()
-        run = Run(
-            definition_id=definition.id,
-            starter_id=users["jane"].id,
-            status="running",
-            head_seq=0,
-            started_at=NOW,
-        )
-        db.add(run)
+    jane = Access(users["jane"].id, uuid4(), NOW + timedelta(minutes=5))
     app = create_app(app_database, AUTH, SESSIONS, clock=lambda: NOW)
 
-    def change(*, commit: bool = True) -> None:
+    def submit_draft(*, commit: bool) -> None:
         with Session(app_database) as db, db.begin():
-            row = db.get_one(Run, run.id)
-            execution._event(db, row, datetime.now(UTC), "RunStarted")
+            (task,) = queries.tasks(db, jane.user_id, 10, None).items
+            execution.submit(db, task.id, jane, task.head_seq, {"summary": "x"}, NOW)
             if not commit:
                 db.rollback()
+
+    async def latest(ws: ClientConnection, head_seq: int) -> None:
+        """Read notices until the given revision arrives."""
+        while json.loads(await ws.recv())["head_seq"] < head_seq:
+            pass
 
     async def nothing(ws: ClientConnection) -> None:
         with pytest.raises(TimeoutError):
@@ -70,7 +71,7 @@ def test_notices_reach_participants_only(
         async with _serve(app) as host:
 
             def open_as(name: str):  # type: ignore[no-untyped-def]
-                token = issue_access(SESSIONS, users[name].id, run.id, at=NOW)
+                token = issue_access(SESSIONS, users[name].id, uuid4(), at=NOW)
                 return connect(
                     f"ws://{host}/api/v1/updates",
                     additional_headers={"Authorization": f"Bearer {token}"},
@@ -78,45 +79,27 @@ def test_notices_reach_participants_only(
                 )
 
             async with (
-                open_as("jane") as jane,
+                open_as("jane") as starter,
                 open_as("ben") as ben,
                 open_as("admin") as admin,
             ):
-                change(commit=False)
-                # PostgreSQL sends nothing for a rolled-back transaction.
-                await nothing(jane)
-                change()
-                assert json.loads(await jane.recv()) == {
-                    "run_id": str(run.id),
-                    "head_seq": 1,
-                }
+                with Session(app_database) as db, db.begin():
+                    run = execution.start(db, definition.id, jane, NOW)
+                    run_id, started = run.id, run.head_seq
+                first = json.loads(await starter.recv())
+                assert first == {"run_id": str(run_id), "head_seq": 1}
+                await latest(starter, started)
                 await nothing(ben)
                 # Oversight groups may read every run but get no notices for it.
                 await nothing(admin)
-                with Session(app_database) as db, db.begin():
-                    activation = Activation(
-                        run_id=run.id,
-                        step_id="check",
-                        status="open",
-                        actor_slot="checker",
-                        completion_expr="one",
-                        completion_result=1,
-                        activated_at=NOW,
-                    )
-                    db.add(activation)
-                    db.flush()
-                    db.add(
-                        Task(
-                            activation_id=activation.id,
-                            actor_id=users["ben"].id,
-                            status="waiting",
-                            created_seq=1,
-                        )
-                    )
-                change()
-                # Access is checked per notice, so a new actor hears the next one.
-                assert json.loads(await ben.recv())["head_seq"] == 2
-                assert json.loads(await jane.recv())["head_seq"] == 2
+                submit_draft(commit=False)
+                # PostgreSQL sends nothing for a rolled-back transaction.
+                await nothing(starter)
+                submit_draft(commit=True)
+                # Access is checked per notice, so the new sign-off actor hears it.
+                assert json.loads(await ben.recv())["head_seq"] > started
+                await latest(starter, started + 1)
+                await nothing(admin)
                 with postgres.connect() as db, db.begin():
                     db.execute(
                         text(
@@ -124,9 +107,10 @@ def test_notices_reach_participants_only(
                             " WHERE query = 'LISTEN pw_run'"
                         )
                     )
-                for ws in (jane, ben):
+                for ws in (starter, ben, admin):
                     with pytest.raises(ConnectionClosedError) as closed:
-                        await asyncio.wait_for(ws.recv(), timeout=3)
+                        while True:
+                            await asyncio.wait_for(ws.recv(), timeout=3)
                     assert closed.value.rcvd is not None
                     assert closed.value.rcvd.code == 1012
 
