@@ -111,10 +111,11 @@ changes. Guest sessions have no account privileges.
 
 ## Sessions and tokens
 
-Every successful login creates a row in `session` and returns a token pair. Set
-a positive `SessionConfig.session_ttl` for the deployment. This lifetime starts
-at login. Rotation never moves the expiry. Migration `0004` stores the current
-digest on `session` and previous digests in `spent_refresh`.
+Every successful login creates a row in `session` and returns a token pair.
+`SessionConfig.session_ttl` defaults to 24 hours. If you override it, use a
+positive duration. This lifetime starts at login. Rotation never moves the
+expiry. Migration `0004` stores the current digest on `session` and previous
+digests in `spent_refresh`.
 
 - **Access token:** JWT signed with HS256 using a secret from settings. Lifetime
   5 minutes (`SessionConfig.access_token_ttl`). Claims: `sub` (user id), `sid`

@@ -12,10 +12,10 @@ from scripts.check_stories import ROOT
 def test_fastapi_cli_entry_point(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
+    monkeypatch.delenv("PROZESSWERK_SESSION__SESSION_TTL", raising=False)
     for key, value in {
         "DATABASE_URL": "postgresql+psycopg://test@example.org/test",
         "SESSION__SIGNING_KEY": "test-only-" * 4,
-        "SESSION__SESSION_TTL": "P1D",
         "AUTH__LOCAL_ENABLED": "true",
         "AUTH__LIMITS": '{"per_username":3,"per_ip":5,"window":"PT1M"}',
         "FEDERATION": "null",

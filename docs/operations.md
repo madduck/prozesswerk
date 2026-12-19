@@ -248,15 +248,17 @@ Bootstrap does not enable local login.
 Run Uvicorn behind a TLS reverse proxy (ADR-0061). Supply the runtime database
 URL and `PROZESSWERK_SESSION__SIGNING_KEY` through the secret store. Use a
 random signing key of at least 32 bytes. Keep it separate from the encryption
-key. Enable at least one login method. Set the session lifetime for both. Local
-login requires rate limits. These are example settings, not defaults:
+key. Enable at least one login method. Sessions last 24 hours by default. To
+change the lifetime for both login methods, set
+`PROZESSWERK_SESSION__SESSION_TTL` to a positive duration, for example `PT8H`
+for eight hours. Local login requires rate limits. These are example local login
+settings, not defaults:
 
 ```sh
 export PROZESSWERK_AUTH__LOCAL_ENABLED=true
 export PROZESSWERK_AUTH__LIMITS__PER_USERNAME=5
 export PROZESSWERK_AUTH__LIMITS__PER_IP=30
 export PROZESSWERK_AUTH__LIMITS__WINDOW=PT5M
-export PROZESSWERK_SESSION__SESSION_TTL=P1D
 ```
 
 To enable OIDC, set `PROZESSWERK_FEDERATION__PROVIDER__ISSUER`,
