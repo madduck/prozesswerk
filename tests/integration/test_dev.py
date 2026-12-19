@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 from secrets import token_hex
-from unittest.mock import MagicMock, Mock
+from unittest.mock import ANY, MagicMock, Mock
 
 import pytest
 from sqlalchemy import Engine
@@ -32,6 +32,47 @@ def test_seed(app_database: Engine, monkeypatch: pytest.MonkeyPatch) -> None:
     with Session(app_database) as db:
         assert len(db.exec(select(User)).all()) == 8
         assert len(db.exec(select(Definition)).all()) == 1
+
+
+def test_start_uses_named_development_database(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Use the same database for provisioning, migrations and application access."""
+    monkeypatch.chdir(tmp_path)
+    Path(".dev").mkdir()
+    podman = Mock(return_value="dev-container")
+    monkeypatch.setattr(dev, "_podman", podman)
+    monkeypatch.setattr(dev, "token_hex", lambda _: "dev-password")
+    monkeypatch.setenv("POSTGRES_PASSWORD", "unused")
+    migrate = Mock()
+    monkeypatch.setattr(dev.subprocess, "run", migrate)
+
+    dev._start()
+
+    assert "POSTGRES_DB=prozesswerk_dev" in podman.call_args_list[0].args
+    podman.assert_any_call(
+        "exec",
+        "-i",
+        "dev-container",
+        "psql",
+        "-U",
+        "postgres",
+        "-d",
+        "prozesswerk_dev",
+        "-v",
+        "ON_ERROR_STOP=1",
+        "-1",
+        "-f",
+        "-",
+        sql=ANY,
+    )
+    assert migrate.call_args.kwargs["env"]["PROZESSWERK_DATABASE_URL"] == (
+        "postgresql+psycopg://migrator:dev-password@127.0.0.1:15433/prozesswerk_dev"
+    )
+    for role in ("runtime", "reader"):
+        assert dev._url(role) == (
+            f"postgresql+psycopg://{role}:dev-password@127.0.0.1:15433/prozesswerk_dev"
+        )
 
 
 def test_start_passes_federation_only_to_the_server(

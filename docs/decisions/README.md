@@ -87,3 +87,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0066](0066-deliverables.md)                                    | Share named fields, not whole runs                | Accepted                                                                      |
 | [0067](0067-local-administration.md)                            | Local account and group administration            | Accepted                                                                      |
 | [0068](0068-local-oidc-callback.md)                             | Opt-in HTTP OIDC callback for localhost           | Accepted                                                                      |
+| [0069](0069-local-development-database.md)                      | Name the local development database               | Accepted                                                                      |

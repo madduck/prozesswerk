@@ -93,6 +93,7 @@ async def seed(password: str) -> None:
 STATE = Path(".dev")
 CID = STATE / "container"
 STOP = STATE / "stop"
+DB_NAME = "prozesswerk_dev"
 
 
 def _podman(*args: str, sql: str | None = None) -> str:
@@ -108,7 +109,7 @@ def _podman(*args: str, sql: str | None = None) -> str:
 
 def _url(role: str) -> str:
     password = (STATE / role).read_text().strip()
-    return f"postgresql+psycopg://{role}:{password}@127.0.0.1:15433/postgres"
+    return f"postgresql+psycopg://{role}:{password}@127.0.0.1:15433/{DB_NAME}"
 
 
 def _start() -> None:
@@ -125,6 +126,8 @@ def _start() -> None:
             "127.0.0.1:15433:5432",
             "-e",
             "POSTGRES_PASSWORD",
+            "-e",
+            f"POSTGRES_DB={DB_NAME}",
             "docker.io/library/postgres:17",
         )
         CID.write_text(cid)
@@ -134,7 +137,17 @@ def _start() -> None:
         _podman("start", cid)
     for _ in range(60):
         try:
-            _podman("exec", cid, "pg_isready", "-h", "127.0.0.1", "-U", "postgres")
+            _podman(
+                "exec",
+                cid,
+                "pg_isready",
+                "-h",
+                "127.0.0.1",
+                "-U",
+                "postgres",
+                "-d",
+                DB_NAME,
+            )
             break
         except subprocess.CalledProcessError:
             time.sleep(0.5)
@@ -159,6 +172,8 @@ def _start() -> None:
             "psql",
             "-U",
             "postgres",
+            "-d",
+            DB_NAME,
             "-v",
             "ON_ERROR_STOP=1",
             "-1",

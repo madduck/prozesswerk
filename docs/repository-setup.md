@@ -20,11 +20,13 @@ podman pull docker.io/library/postgres:17
 ```
 
 Skip the pull if you already have the image. Podman runs PostgreSQL on
-`127.0.0.1:15433`. The launcher creates separate migration, runtime and data
-reader accounts, runs the migrations and starts Uvicorn in the foreground on
-`127.0.0.1:8001`. Keep both ports free. The launcher passes
-`PROZESSWERK_FEDERATION` and `PROZESSWERK_FEDERATION__*` to Uvicorn only. It
-ignores other inherited `PROZESSWERK_` settings. See
+`127.0.0.1:15433`. The launcher creates the
+[`prozesswerk_dev` database](decisions/0069-local-development-database.md). It
+creates separate migration, runtime and data reader accounts, runs the
+migrations and starts Uvicorn in the foreground on `127.0.0.1:8001`. Keep both
+ports free. The launcher passes `PROZESSWERK_FEDERATION` and
+`PROZESSWERK_FEDERATION__*` to Uvicorn only. It ignores other inherited
+`PROZESSWERK_` settings. See
 [local development with OIDC](operations.md#local-development-with-oidc) to set
 up browser login with an identity provider.
 
@@ -51,6 +53,10 @@ Ctrl+C stops only the foreground server. To discard all development data, run
 container and its volume, generates new credentials and starts an empty
 installation. Run `./dev seed` again. Use the same procedure if setup failed
 partway through.
+
+If your development container still uses the `postgres` database, the launcher
+will not rename it. Back up any data you want to keep. To replace the old
+installation with `prozesswerk_dev`, follow the reset and seed steps above.
 
 ## Run with the FastAPI CLI
 
