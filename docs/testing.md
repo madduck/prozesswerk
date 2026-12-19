@@ -44,7 +44,20 @@ Pure logic includes:
 
 ### Integration
 
-Against PostgreSQL, through the application's service layer:
+Against PostgreSQL, through the application's service layer. The tests start a
+PostgreSQL container with testcontainers on `127.0.0.1:15432`. With rootless
+Podman, point the tests at the Podman socket and turn off the Ryuk clean-up
+container, because Ryuk cannot start there:
+
+```sh
+export DOCKER_HOST="unix:///run/user/$(id -u)/podman/podman.sock"
+export TESTCONTAINERS_RYUK_DISABLED=true
+```
+
+Without Ryuk, a test run that is killed can leave its container behind. Remove
+it with `podman rm -f`.
+
+The integration tests check:
 
 - Every event type is written with its payload and sequence number, in one
   transaction with its projection changes.
