@@ -43,7 +43,10 @@ system_events = typer.Typer(no_args_is_help=True)
 app.add_typer(system_events, name="system-events")
 
 
-Server = Annotated[str | None, typer.Option("--server", help=_("HTTPS server origin"))]
+Server = Annotated[
+    str | None,
+    typer.Option("--server", help=_("Server URL (HTTPS, or HTTP for localhost)")),
+]
 
 
 @app.command(help=_("Sign in with a device code or a local account."))

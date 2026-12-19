@@ -20,7 +20,7 @@ from prozesswerk.db.identity import Group, GroupMembership, Source, User
 from prozesswerk.db.sessions import LoginSession
 
 from .test_administration_api import ADMIN_ROUTES
-from .test_api import CREDS, NOW, SESSIONS
+from .test_api import CREDS, NOW, SESSIONS, _transport
 from .test_device import DeviceIssuer
 
 DRAFT = b"""<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
@@ -254,10 +254,51 @@ def test_t14_cli_covers_api_and_rotates(
     }
 
 
+@pytest.mark.story("US-OPS-01")
+def test_http_localhost_login(
+    app_database: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with Session(app_database) as db, db.begin():
+        user = bootstrap(db, CREDS["username"], CREDS["password"], at=NOW)
+    transport = _transport(app_database)
+    monkeypatch.setattr(
+        client,
+        "AsyncClient",
+        lambda **kwargs: httpx2.AsyncClient(transport=transport, **kwargs),
+    )
+    monkeypatch.setattr(client, "user_config_path", lambda _: tmp_path)
+    monkeypatch.setattr(client, "user_state_path", lambda _: tmp_path / "state")
+    monkeypatch.setenv("PROZESSWERK_SERVER", "http://localhost:8001")
+    runner = CliRunner()
+    login = ["login", "--local", CREDS["username"]]
+    password_input = CREDS["password"] + "\n"
+    result = runner.invoke(
+        app,
+        [*login, "--server", "https://localhost:8001"],
+        input=password_input,
+        catch_exceptions=False,
+    )
+    assert result.exit_code == 0, result.output
+    assert runner.invoke(app, ["whoami"], catch_exceptions=False).exit_code == 1
+    result = runner.invoke(app, login, input=password_input, catch_exceptions=False)
+    assert result.exit_code == 0, result.output
+    result = runner.invoke(app, ["whoami"], catch_exceptions=False)
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["id"] == str(user)
+
+
+@pytest.mark.story("US-OPS-01")
 @pytest.mark.parametrize(
     "url",
     [
         "http://example.org",
+        "http://localhost.example.org",
+        "http://localhost.",
+        "http://127.0.0.1:8001",
+        "http://localhost:8001/api/v1",
+        "http://localhost:8001/?",
+        "http://localhost:8001/#",
+        "http://test:secret@localhost:8001",
         "https://example.org/?token=data",
         "https://test:secret@example.org",
     ],
@@ -266,6 +307,9 @@ def test_invalid_origin_fails_closed(
     url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(client, "user_config_path", lambda _: tmp_path)
+    monkeypatch.setattr(
+        client, "user_state_path", lambda _: pytest.fail("Invalid origin accepted")
+    )
     result = CliRunner().invoke(
         app, ["whoami", "--server", url], catch_exceptions=False
     )

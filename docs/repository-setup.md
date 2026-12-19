@@ -38,11 +38,20 @@ In another terminal, wait until the API is ready. Seed an empty database once:
 ```
 
 The installer bootstraps `admin`, creates the team through the API and deploys
-[team sign-off](../examples/team-signoff/README.md). Sign in as `jane` to start
-a run. Use `mary` or `ben`, then `joe` and `alice`, then `emily`. Use `auditor`
-to verify the history. All eight local accounts share the random password in
-`.dev/password`. Never use real data or reuse this password. Keep `.dev/`
-private. It contains credentials and the container ID.
+[team sign-off](../examples/team-signoff/README.md). To sign in as `jane` with
+the CLI, run:
+
+```sh
+export PROZESSWERK_SERVER=http://localhost:8001
+uv run prozesswerk login --local jane
+uv run prozesswerk whoami
+```
+
+Enter the password from `.dev/password` when prompted. All eight local accounts
+share this random password. Use `jane` to start a run. Use `mary` or `ben`, then
+`joe` and `alice`, then `emily`. Use `auditor` to verify the history. Never use
+real data or reuse this password. Keep `.dev/` private. It contains credentials
+and the container ID.
 
 Run the UI separately. Proxy `/api/v1/` from its HTTPS development server to
 `http://127.0.0.1:8001` so the browser can use secure cookies.

@@ -15,7 +15,9 @@ Device flow is preferred. The engine brokers it: the CLI calls the engine, and
 the engine calls the identity provider. A loopback redirect is the fallback,
 with Authentik configured to accept `http://127\.0\.0\.1:\d+/callback`. Local
 accounts log in with a password prompt. The CLI stores only the engine refresh
-token, in a file readable only by its owner.
+token, in a file readable only by its owner. Require HTTPS for every CLI command
+except when the user explicitly configures an HTTP origin with host `localhost`.
+This lets the CLI use the development listener without a TLS proxy.
 
 An engine ticket is a random 256-bit value. Keep only its digest. Encrypt the
 provider device code with the deployment key, binding it to that digest, issuer
@@ -26,10 +28,13 @@ success, expiry or terminal error. Never persist the ticket in the CLI.
 ## Consequences
 
 The engine must implement the device flow and the loopback exchange. The CLI
-never sees identity provider tokens.
+never sees identity provider tokens. HTTP does not protect the password or
+tokens in transit. Use it only with a trusted local development server and
+disposable credentials.
 
 ## History
 
+- 2026-12-19: Allow explicit HTTP `localhost` origins for CLI commands.
 - 2026-12-15: Migration `0009` stores encrypted grants for the brokered device
   flow.
 

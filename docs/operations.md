@@ -303,10 +303,15 @@ For socket access alone, use `PROZESSWERK_AUTH__WEBSOCKET_ORIGINS` in the same
 format. Both lists default to empty. This disables CORS, restricts login returns
 to local paths and rejects all cookie-authenticated socket upgrades.
 
-On the client, set the HTTPS origin in `config.toml` under the platform’s
+On the client, set the server origin in `config.toml` under the platform’s
 `prozesswerk` configuration directory (`server = "https://example.org"`), set
 `PROZESSWERK_SERVER`, or use `--server`. The flag overrides the environment,
-which overrides the file. On a POSIX client:
+which overrides the file.
+
+Use HTTPS for deployed servers. The CLI accepts HTTP at `localhost` for
+[local development](repository-setup.md#run-the-example-team).
+
+On a POSIX client:
 
 ```sh
 export PROZESSWERK_SERVER=https://example.org

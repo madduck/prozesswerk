@@ -14,7 +14,10 @@ from . import client
 
 users = typer.Typer(no_args_is_help=True)
 groups = typer.Typer(no_args_is_help=True)
-Server = Annotated[str | None, typer.Option("--server", help=_("HTTPS server origin"))]
+Server = Annotated[
+    str | None,
+    typer.Option("--server", help=_("Server URL (HTTPS, or HTTP for localhost)")),
+]
 Limit = Annotated[int, typer.Option(min=1, max=200)]
 
 

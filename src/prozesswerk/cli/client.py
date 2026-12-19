@@ -193,13 +193,13 @@ class ClientSettings(BaseSettings):
     @field_validator("server")
     @classmethod
     def check_origin(cls, url: HttpUrl) -> HttpUrl:
-        """Require an HTTPS origin without credentials or URL parameters."""
+        """Require an origin without credentials, using HTTPS except on localhost."""
         if (
-            url.scheme != "https"
+            (url.scheme == "http" and url.host != "localhost")
             or url.username
             or url.password
-            or url.query
-            or url.fragment
+            or url.query is not None
+            or url.fragment is not None
             or url.path != "/"
         ):
             raise ValueError("invalid_server_origin")

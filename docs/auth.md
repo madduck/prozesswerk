@@ -249,7 +249,8 @@ both login and refresh.
 - **Typer** for commands, declared with type hints.
 - **pydantic-settings** for configuration. Precedence is flags, then
   environment, then the TOML file, then defaults. Invalid values fail at
-  startup.
+  startup. The CLI requires an HTTPS origin unless the configured host is
+  `localhost`, where it also accepts HTTP for development (ADR-0011).
 - **httpx2** as the HTTP client. It is maintained by the Pydantic team and
   requires Python 3.11 or later. Confirm that its test transport works with the
   API test harness before relying on it.
@@ -278,7 +279,7 @@ The engine brokers the login, so the CLI never handles IdP tokens.
 
 After login the CLI stores the refresh token and renews its access token through
 `POST /auth/refresh`, like any other client. On POSIX the CLI locks its state
-directory during rotation and replaces a mode 0600 file for each HTTPS origin.
+directory during rotation and replaces a mode 0600 file for each server origin.
 It refuses a token file owned by another user or with a different mode. Logout
 removes the file after the server confirms revocation.
 
@@ -373,5 +374,8 @@ CLI:
 
 - Every API route maps to a CLI command or an exemption with a reason.
 - Device login stores only the engine refresh token, with mode 0600.
+- Local login works over HTTP at `localhost`. The CLI rejects HTTP on other
+  hosts and rejects URLs with credentials, non-root paths, query strings or
+  fragments. HTTP and HTTPS keep separate refresh tokens.
 - `admin bootstrap` refuses to run when an admin already exists.
 - Admin-only commands are rejected for non-admin users.

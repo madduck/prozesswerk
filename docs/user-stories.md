@@ -435,6 +435,8 @@ from the CLI, which calls the API, so the two cannot drift apart.
 
 - Every API route has a CLI command or a recorded exemption.
 - A test fails when a route has neither.
+- I can connect the CLI to the development server over HTTP at `localhost`. The
+  CLI requires HTTPS for other hosts.
 
 **US-OPS-02. Bootstrapping the first administrator.** As an operator, I create
 the first administrator directly on the server, so someone can log in.
