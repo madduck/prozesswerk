@@ -16,6 +16,7 @@ class Deliverables(BaseModel):
     """Visible submission fields by step, or null for a redacted record."""
 
     steps: dict[str, dict[str, object] | None]
+    head_seq: int
 
 
 class DefinitionProblem(BaseModel):
@@ -129,6 +130,13 @@ class RunPage(BaseModel):
     next_cursor: UUID | None
 
 
+class InputRef(BaseModel):
+    """An earlier step's field that a waiting task may read."""
+
+    step: str
+    field: str
+
+
 class TaskView(BaseModel):
     """An assigned task and the schema for its input, if any."""
 
@@ -142,6 +150,7 @@ class TaskView(BaseModel):
     status: str
     head_seq: int
     form: dict[str, object] | None
+    inputs: list[InputRef]
 
 
 class TaskPage(BaseModel):

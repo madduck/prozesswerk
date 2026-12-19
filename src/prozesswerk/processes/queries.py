@@ -157,9 +157,9 @@ def _definitions(
     db: Session, ids: set[UUID]
 ) -> tuple[
     dict[UUID, dict[str, dict[str, object]]],
-    dict[tuple[UUID, str], tuple[str | None, dict[str, str]]],
+    dict[tuple[UUID, str], tuple[str | None, dict[str, str], list[schemas.InputRef]]],
 ]:
-    """Read forms and step labels from the pinned definitions."""
+    """Read forms, step labels and declared inputs from the pinned definitions."""
     forms = {}
     labels = {}
     for definition_id, content in db.exec(
@@ -171,10 +171,15 @@ def _definitions(
         doc = parse_bpmn(content)
         forms[definition_id] = task_forms(doc)
         for step in doc.process.findall(f"{{{BPMN}}}userTask"):
-            label = step.find(f"{{{BPMN}}}extensionElements/{{{PW}}}label")
+            extensions = f"{{{BPMN}}}extensionElements/{{{PW}}}"
+            label = step.find(extensions + "label")
             labels[definition_id, step.attrib["id"]] = (
                 step.get("name"),
                 label.attrib if label is not None else {},
+                [
+                    schemas.InputRef(step=ref.attrib["step"], field=ref.attrib["field"])
+                    for ref in step.findall(extensions + "input")
+                ],
             )
     return forms, labels
 
@@ -185,7 +190,7 @@ def _task_views(
     forms, labels = _definitions(db, {run.definition_id for _, _, run in rows})
     views = []
     for task, activation, run in rows:
-        name, text = labels[run.definition_id, activation.step_id]
+        name, text, inputs = labels[run.definition_id, activation.step_id]
         views.append(
             schemas.TaskView(
                 step_name=name,
@@ -198,6 +203,7 @@ def _task_views(
                 status=task.status,
                 head_seq=run.head_seq,
                 form=forms[run.definition_id].get(activation.step_id),
+                inputs=inputs,
             )
         )
     return views

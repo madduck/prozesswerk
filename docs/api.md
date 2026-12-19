@@ -125,7 +125,9 @@ After login, follow these steps:
    `GET /tasks/{id}` returns `step_id`, `form` (null if absent) and `head_seq`.
    Use that revision when submitting work. Both responses include `step_name`,
    `action_label` and `done_label` from the pinned definition. Missing labels
-   are null.
+   are null. `inputs` lists the earlier fields the task may read, such as
+   `[{"step":"draft","field":"summary"}]`. It names the fields only. Read their
+   values from the run's deliverables.
 4. `POST /tasks/{id}/submissions` takes `{"head_seq":3}` for a task without a
    form or, for example, `{"head_seq":3,"data":{"summary":"Draft ready"}}`. The
    response is the updated run. A 422 response can identify invalid fields in
@@ -156,10 +158,12 @@ handles both codes itself.
 Use `GET /runs/{id}/deliverables` or `pwk runs deliverables RUN_ID` to read your
 own submissions, the inputs to your waiting tasks and completed outputs shared
 with you (ADR-0066). The response groups fields by step, for example
-`{"steps":{"joe_task":{"result":"Draft"}}}`. An empty `steps` object means you
-have access but there are no records to read. A null step means the referenced
-record is missing. Expect 403 without a grant, 404 for an unknown run and 503 if
-a required reader is unavailable. Do not cache these responses.
+`{"steps":{"joe_task":{"result":"Draft"}},"head_seq":5}`. `head_seq` is the run
+revision the fields were read at. Compare it with the run on screen. An empty
+`steps` object means you have access but there are no records to read. A null
+step means the referenced record is missing. Expect 403 without a grant, 404 for
+an unknown run and 503 if a required reader is unavailable. Do not cache these
+responses.
 
 Auditors and administrators can call `GET /runs/{id}/replay` or use
 `runs replay RUN_ID`. The response contains `run_id`, `head_seq` (the number of

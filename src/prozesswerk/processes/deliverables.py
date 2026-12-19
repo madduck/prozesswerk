@@ -7,6 +7,7 @@ from sqlalchemy import Engine, tuple_
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session, col, select
 
+from ..api import schemas
 from ..db.definitions import DefinitionAsset
 from ..db.runs import Activation, DataRecord, Run, Task
 from .bpmn import BPMN, PW, parse_bpmn
@@ -19,8 +20,8 @@ class ReaderUnavailable(Exception):
 
 def deliverables(
     db: Session, reader: Engine | None, user_id: UUID, run_id: UUID
-) -> dict[str, dict[str, object] | None]:
-    """Return authorised fields by step, with null for a missing record."""
+) -> schemas.Deliverables:
+    """Return authorised fields by step and the revision they were read at."""
     run = db.exec(
         select(Run).where(Run.id == run_id).with_for_update(read=True)
     ).one_or_none()
@@ -63,7 +64,7 @@ def deliverables(
         if task.data_ref is not None and (task.id in own or step in grants)
     }
     if not records:
-        return {}
+        return schemas.Deliverables(steps={}, head_seq=run.head_seq)
     if reader is None:
         raise ReaderUnavailable
     result: dict[str, dict[str, object] | None] = dict.fromkeys(
@@ -84,4 +85,4 @@ def deliverables(
                 }
     except SQLAlchemyError:
         raise ReaderUnavailable from None
-    return result
+    return schemas.Deliverables(steps=result, head_seq=run.head_seq)

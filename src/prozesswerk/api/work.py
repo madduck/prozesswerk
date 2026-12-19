@@ -154,7 +154,7 @@ def register_work(
 
     @app.get("/api/v1/runs/{id}/deliverables")
     def outputs(id: UUID, access: Principal, db: Database) -> Deliverables:
-        return Deliverables(steps=deliverables(db, data_engine, access.user_id, id))
+        return deliverables(db, data_engine, access.user_id, id)
 
     @app.get("/api/v1/runs/{id}/replay")
     def replay_run(id: UUID, access: Principal, db: Database) -> ReplayReport:

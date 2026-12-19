@@ -191,7 +191,10 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
         assert signed == retry
         draft_values = {"draft": {"summary": "Private draft"}}
         for actor in ("jane", "mary", "ben"):
-            assert await request(actor, values) == {"steps": draft_values}
+            assert await request(actor, values) == {
+                "steps": draft_values,
+                "head_seq": signed["head_seq"],
+            }
         await request("emily", values, 403)
         await request("jane", values, 503, data_reader=None)
         await request("jane", values, 503, data_reader=app_database)
@@ -227,11 +230,9 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
         ]:
             (task,) = (await request(name, "tasks"))["items"]
             if name == "emily":
-                assert await request(name, values) == {
-                    "steps": {
-                        "alice_task": {"result": "Private alice"},
-                        "joe_task": {"result": "Private joe"},
-                    }
+                assert (await request(name, values))["steps"] == {
+                    "alice_task": {"result": "Private alice"},
+                    "joe_task": {"result": "Private joe"},
                 }
             else:
                 assert (await request(name, values))["steps"] == draft_values
@@ -262,7 +263,7 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
             if result["status"] == 409:
                 await request(signer, values, 403)
             else:
-                assert await request(signer, values) == {"steps": {}}
+                assert (await request(signer, values))["steps"] == {}
         assert (await request("alice", values))["steps"]["joe_task"] == {
             "result": "Private joe"
         }

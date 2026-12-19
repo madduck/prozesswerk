@@ -143,6 +143,8 @@ def test_waiting_assignments_and_forms(
     )
     signoff = queries.task_detail(session, actor, second.id)
     assert signoff.action_label == "Sign off" and signoff.form is None
+    assert view.inputs == []
+    assert signoff.inputs == [schemas.InputRef(step="draft", field="summary")]
     last = queries.tasks(session, actor, 1, page.next_cursor)
     assert last.next_cursor is None
     assert last.items[0].id == second.id

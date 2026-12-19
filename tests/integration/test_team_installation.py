@@ -126,11 +126,9 @@ def test_team_installation(app_database: Engine) -> None:
 
         async with browser() as http:
             await login("emily")
-            assert await get(values) == {
-                "steps": {
-                    "joe_task": {"result": "Confidential joe result"},
-                    "alice_task": {"result": "Confidential alice result"},
-                }
+            assert (await get(values))["steps"] == {
+                "joe_task": {"result": "Confidential joe result"},
+                "alice_task": {"result": "Confidential alice result"},
             }
             finished = await submit(deliverable="Confidential report")
             assert finished["status"] == "completed"
