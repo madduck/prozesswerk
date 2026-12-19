@@ -13,8 +13,8 @@ and ADR-0012 for CLI coverage.
 - All clients must send `X-Prozesswerk-Request: 1` on POST, PUT and DELETE.
 - Outside `/auth`, POST requests require `Idempotency-Key`. Use a UUID unless
   noted otherwise. Receipts expire after the configured retention period.
-- API errors use `application/problem+json`. A 422 response can include
-  `fields`, a map from field names to error codes.
+- API errors use `application/problem+json` (RFC 9457). Branch on `type`. See
+  [Problem types](#problem-types).
 - Lists take `limit` (1–200, default 50) and `cursor`, and return `items` and
   `next_cursor`. Run events use `after_seq` and `next_seq` instead.
 
@@ -86,7 +86,7 @@ names mapped to kinds). List returns these records in `items` with
 unexpired key for different files returns 409. The server checks `Designers`
 membership on every upload.
 
-For an invalid bundle, the 422 problem includes `code` and `path` (null if there
+For an invalid bundle, the 422 problem includes `type` and `path` (null if there
 is no file). BPMN errors include `element`, `line` and `column`. Locations start
 at 1. If a person or group cannot be resolved, `slot` names its declaration.
 `definitions deploy` writes these diagnostic fields as JSON to standard error
@@ -131,7 +131,8 @@ After login, follow these steps:
 4. `POST /tasks/{id}/submissions` takes `{"head_seq":3}` for a task without a
    form or, for example, `{"head_seq":3,"data":{"summary":"Draft ready"}}`. The
    response is the updated run. A 422 response can identify invalid fields in
-   `fields`. On 409, fetch the task again before asking the actor to retry.
+   `fields`. On 409, `type` names the cause (see
+   [Problem types](#problem-types)).
 5. The starter, auditors and administrators can use `GET /runs/{id}/events`.
    Pass `next_seq` as `after_seq` for the next page. A null `next_seq` ends the
    page sequence. Each event includes `definition_id` and `definition_version`
@@ -227,9 +228,8 @@ For example, a vote adds `{ "choice": "note", "reason": "Needs revision" }` to
 the submission. `reason` is required for a proxy vote. The response is the task
 row, with `status` and the activation's `count_total` and `vetoed` flag.
 
-Submission errors: `already_submitted` (`409`), `activation_closed` (`409`),
-`not_an_actor` (`403`), `invalid_submission` (`422`, with `fields`), and
-`proxy_not_allowed` (`403`).
+Planned submission errors: `not_an_actor` (`403`) and `proxy_not_allowed`
+(`403`). The current ones are listed under [Problem types](#problem-types).
 
 ## Service attempts (`processes`, planned)
 
@@ -373,14 +373,30 @@ cannot resolve the first actor, it returns 422 and does not create a run.
 `"kickoff": { "first_actor": "group:Finance" }`. If the definition does not
 allow `first_actor`, the server returns 422 (ADR-0036).
 
-## Example: an error
+## Problem types
+
+Errors are RFC 9457 problem details (ADR-0073). An error with its own meaning
+has the type `https://prozesswerk.example/problems/<name>`. Other errors use
+`about:blank` and mean only their HTTP status.
+
+| Name                        | Status | Meaning and what to do                                                         |
+| --------------------------- | ------ | ------------------------------------------------------------------------------ |
+| `idempotency_conflict`      | 409    | The `Idempotency-Key` was used for a different request. Do not resubmit.       |
+| `stale_revision`            | 409    | `head_seq` is outdated. Read the task again and let the person review it.      |
+| `already_submitted`         | 409    | You already submitted this task.                                               |
+| `activation_closed`         | 409    | The step closed before your submission, for example another member signed off. |
+| `superseded_definition`     | 409    | A newer version of the definition exists. Start the latest one.                |
+| `username_taken`            | 409    | An account with this username exists.                                          |
+| `group_taken`               | 409    | A group with this name exists.                                                 |
+| `last_active_administrator` | 409    | The change would leave no administrator who can log in.                        |
+| `invalid_request`           | 422    | `fields` maps each invalid field to an error code.                             |
+| Definition errors           | 422    | For example `invalid_archive`. See [Definitions](#definitions-processes).      |
 
 ```json
 {
-  "type": "about:blank",
-  "title": "Unprocessable Content",
-  "status": 422,
-  "fields": { "summary": "required" }
+  "type": "https://prozesswerk.example/problems/stale_revision",
+  "title": "Conflict",
+  "status": 409
 }
 ```
 

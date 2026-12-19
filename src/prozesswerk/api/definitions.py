@@ -26,7 +26,8 @@ from ..processes.actors import UnknownSlot
 from ..processes.bpmn import DefinitionError
 from ..processes.bundle import BundleError
 from .authentication import Authentication
-from .schemas import DefinitionPage, DefinitionProblem, DefinitionView
+from .problems import problem_type, problems
+from .schemas import DefinitionPage, DefinitionView
 
 
 def register_definitions(
@@ -39,7 +40,7 @@ def register_definitions(
     """Register versioned definitions with the same credentials as other endpoints."""
     current = authentication.current_user
 
-    @app.post("/api/v1/definitions", responses={422: {"model": DefinitionProblem}})
+    @app.post("/api/v1/definitions", responses=problems(401, 403, 409, 415, 422))
     def upload(
         request: Request,
         response: Response,
@@ -57,13 +58,15 @@ def register_definitions(
                 )
         except PermissionError:
             raise HTTPException(403) from None
-        except RequestConflict:
-            raise HTTPException(409) from None
+        except RequestConflict as error:
+            raise HTTPException(
+                409, detail={"type": problem_type(error.problem)}
+            ) from None
         except DefinitionError as error:
             raise HTTPException(
                 422,
                 detail={
-                    "code": error.code,
+                    "type": problem_type(error.code),
                     "path": "process.bpmn",
                     "element": error.element,
                     "line": error.line,
@@ -72,19 +75,19 @@ def register_definitions(
             ) from None
         except (BundleError, TemplateError) as error:
             raise HTTPException(
-                422, detail={"code": error.code, "path": error.path}
+                422, detail={"type": problem_type(error.code), "path": error.path}
             ) from None
         except UnknownSlot as error:
             raise HTTPException(
                 422,
                 detail={
-                    "code": "unknown_actor_slot",
+                    "type": problem_type("unknown_actor_slot"),
                     "path": "process.bpmn",
                     "slot": error.slot,
                 },
             ) from None
 
-    @app.get("/api/v1/definitions")
+    @app.get("/api/v1/definitions", responses=problems(401, 422))
     def catalogue(
         response: Response,
         access: Annotated[Access, Depends(current)],
@@ -98,7 +101,7 @@ def register_definitions(
             except ValueError:
                 raise HTTPException(422) from None
 
-    @app.get("/api/v1/definitions/{id}")
+    @app.get("/api/v1/definitions/{id}", responses=problems(401, 404, 422))
     def detail(
         id: UUID, response: Response, access: Annotated[Access, Depends(current)]
     ) -> DefinitionView:

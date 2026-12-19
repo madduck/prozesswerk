@@ -9,6 +9,7 @@ import httpx2
 from sqlalchemy import Engine
 from sqlmodel import Session
 
+from prozesswerk.api.problems import problem_type
 from prozesswerk.auth.bootstrap import bootstrap
 from prozesswerk.auth.tokens import issue_access
 from prozesswerk.db.identity import Group, GroupMembership, Source
@@ -51,7 +52,7 @@ def test_deployment_boundaries(app_database: Engine) -> None:
             ).status_code == 415
             bad = await client.post("definitions", content=b"x")
             assert bad.status_code == 422
-            assert bad.json()["code"] == "invalid_archive"
+            assert bad.json()["type"] == problem_type("invalid_archive")
             for xml, code in [
                 (DRAFT.replace(b"userTask", b"scriptTask"), "unsupported_element"),
                 (
@@ -65,7 +66,7 @@ def test_deployment_boundaries(app_database: Engine) -> None:
                 failed = await client.post("definitions", content=archive.getvalue())
                 assert failed.status_code == 422
                 problem = failed.json()
-                assert problem["code"] == code
+                assert problem["type"] == problem_type(code)
                 assert problem["path"] == "process.bpmn"
                 if code == "unsupported_element":
                     assert problem["element"] == "scriptTask"
@@ -88,5 +89,9 @@ def test_deployment_boundaries(app_database: Engine) -> None:
                 response = await client.post("definitions", content=archive.getvalue())
                 assert response.status_code == status
                 assert response.headers["cache-control"] == "no-store"
+                if status == 409:
+                    assert response.json()["type"] == problem_type(
+                        "idempotency_conflict"
+                    )
 
     asyncio.run(exercise())

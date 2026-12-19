@@ -105,3 +105,30 @@ def test_fastapi_cli_explains_missing_signing_key() -> None:
     assert str(exc.value) == (
         "Missing server setting. Set PROZESSWERK_SESSION__SIGNING_KEY."
     )
+
+
+# Routes a browser or CLI reaches before it holds an engine token.
+_PUBLIC = {"/api/v1/auth/login", "/api/v1/auth/callback", "/api/v1/auth/cli/device"}
+
+
+def test_errors_are_declared_as_problems() -> None:
+    with patch.dict(
+        os.environ,
+        SERVER_ENV | {"PROZESSWERK_DATABASE_URL": DATABASE_URL},
+        clear=True,
+    ):
+        app = run_path(str(ROOT / "app.py"))["app"]
+    for path, operations in app.openapi()["paths"].items():
+        if not path.startswith("/api/v1/"):
+            continue
+        for method, operation in operations.items():
+            responses = operation["responses"]
+            if path not in _PUBLIC:
+                assert "401" in responses, (method, path)
+            for status, response in responses.items():
+                if int(status) >= 400:
+                    assert list(response["content"]) == ["application/problem+json"], (
+                        method,
+                        path,
+                        status,
+                    )

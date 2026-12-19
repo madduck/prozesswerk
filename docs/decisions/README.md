@@ -89,5 +89,6 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0068](0068-local-oidc-callback.md)                             | Opt-in HTTP OIDC callback for localhost           | Accepted                                                                      |
 | [0069](0069-local-development-database.md)                      | Name the local development database               | Accepted                                                                      |
 | [0070](0070-cli-command-name.md)                                | Name the CLI command `pwk`                        | Accepted                                                                      |
+| [0073](0073-problem-type-uris.md)                               | Problem type URIs                                 | Accepted                                                                      |
 | [0071](0071-participants-see-who-a-run-waits-on.md)             | Participants see who a run waits on               | Accepted                                                                      |
 | [0072](0072-run-change-notices-over-postgresql-notify.md)       | Run change notices over PostgreSQL NOTIFY         | Accepted                                                                      |

@@ -69,3 +69,4 @@ next pass.
   open.
 - 2026-12-13: Idempotency key retention and its cleanup schedule are
   configurable (`CleanupConfig`), default 24 hours.
+- 2026-12-19: Problem types are URIs, defined in ADR-0073.

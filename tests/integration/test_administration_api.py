@@ -11,6 +11,7 @@ from sqlalchemy import Engine
 from sqlmodel import Session, select
 from typer.testing import CliRunner
 
+from prozesswerk.api.problems import problem_type
 from prozesswerk.auth.bootstrap import bootstrap
 from prozesswerk.cli import app, client
 from prozesswerk.db.runs import CommandReceipt
@@ -139,11 +140,15 @@ def test_administration_errors(app_database: Engine) -> None:
             ):
                 response = await http.post("users", json=body)
                 assert response.status_code == status
+                if status == 409:
+                    assert response.json()["type"] == problem_type("username_taken")
                 assert CREDS["password"] not in response.text
             assert (await http.get(f"groups?cursor={uuid4()}")).status_code == 422
             path = f"users/{uid}/local-groups/"
             assert (await http.put(path + "missing")).status_code == 404
-            assert (await http.delete(path + "Administrators")).status_code == 409
+            last = await http.delete(path + "Administrators")
+            assert last.status_code == 409
+            assert last.json()["type"] == problem_type("last_active_administrator")
             local = {**CREDS, "username": "joe"}
             assert (await http.post("users", json=local)).status_code == 201
             login = await http.post("auth/local/login", json=local)
@@ -184,7 +189,9 @@ def test_administration_replay(app_database: Engine) -> None:
                 ("users", {**local, "username": "mary"}),
                 ("groups", {"name": "Other"}),
             ):
-                assert (await http.post(route, json=changed)).status_code == 409
+                conflict = await http.post(route, json=changed)
+                assert conflict.status_code == 409
+                assert conflict.json()["type"] == problem_type("idempotency_conflict")
             with Session(app_database) as db, db.begin():
                 for receipt in db.exec(
                     select(CommandReceipt).where(CommandReceipt.actor_id == uid)

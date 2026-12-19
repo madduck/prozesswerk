@@ -277,7 +277,11 @@ def _erase_credential(db: Session, session_id: UUID) -> None:
 
 
 class RequestConflict(Exception):
-    """An active key identifies a different request."""
+    """A request conflicts with stored state; ``problem`` names the cause."""
+
+    def __init__(self, problem: str = "idempotency_conflict") -> None:
+        super().__init__(problem)
+        self.problem = problem
 
 
 def revoke_user_sessions(

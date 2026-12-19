@@ -40,6 +40,7 @@ from .administration import register_administration
 from .authentication import ACCESS_COOKIE, Authentication
 from .browser import BrowserCORS, register_browser
 from .definitions import register_definitions
+from .problems import problem_type, problems
 from .schemas import (
     AuditEntry,
     CurrentUser,
@@ -195,14 +196,14 @@ def create_app(
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
-        if exc.status_code == 422 and isinstance(exc.detail, dict):
-            return _problem(422, **exc.detail)
+        if isinstance(exc.detail, dict):
+            return _problem(exc.status_code, **exc.detail)
         return _problem(exc.status_code)
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
         fields = {str(error["loc"][-1]): error["type"] for error in exc.errors()}
-        return _problem(422, fields=fields)
+        return _problem(422, type=problem_type("invalid_request"), fields=fields)
 
     authentication = Authentication(
         sessions, clock, auth.websocket_origins | auth.browser_origins
@@ -221,7 +222,9 @@ def create_app(
     if login is not None:
 
         @app.post(
-            "/api/v1/auth/local/login", response_model=TokenPair, responses={204: {}}
+            "/api/v1/auth/local/login",
+            response_model=TokenPair,
+            responses={204: {}, **problems(400, 401, 422, 429)},
         )
         def local_login(
             body: LocalCredentials,
@@ -243,7 +246,11 @@ def create_app(
                 raise HTTPException(429 if result is Refusal.limited else 401)
             return _pair(result, response, mode)
 
-    @app.post("/api/v1/auth/refresh", response_model=TokenPair, responses={204: {}})
+    @app.post(
+        "/api/v1/auth/refresh",
+        response_model=TokenPair,
+        responses={204: {}, **problems(400, 401, 422)},
+    )
     def refresh(
         request: Request,
         response: Response,
@@ -278,7 +285,7 @@ def create_app(
             raise HTTPException(404)
         return oidc
 
-    @app.post("/api/v1/auth/cli/device")
+    @app.post("/api/v1/auth/cli/device", responses=problems(501, 503))
     def device_start(
         response: Response, provider: Annotated[FederatedLogin, Depends(require_oidc)]
     ) -> DeviceStart:
@@ -303,7 +310,7 @@ def create_app(
     @app.post(
         "/api/v1/auth/cli/token",
         response_model=TokenPair,
-        responses={202: {"model": Pending}},
+        responses={202: {"model": Pending}, **problems(401, 422)},
     )
     def device_token(
         body: DevicePoll,
@@ -322,7 +329,7 @@ def create_app(
             )
         return _pair(result, response, "bearer")
 
-    @app.get("/api/v1/auth/me")
+    @app.get("/api/v1/auth/me", responses=problems(401))
     def me(
         access: Annotated[Access, Depends(current_user)], response: Response
     ) -> CurrentUser:
@@ -340,7 +347,7 @@ def create_app(
                 is_admin="Administrators" in groups,
             )
 
-    @app.post("/api/v1/auth/logout", status_code=204)
+    @app.post("/api/v1/auth/logout", status_code=204, responses=problems(401))
     def end_session(
         access: Annotated[Access, Depends(current_user)],
         request: Request,
@@ -352,7 +359,7 @@ def create_app(
             for name in (ACCESS_COOKIE, REFRESH_COOKIE):
                 response.delete_cookie(name, secure=True, httponly=True)
 
-    @app.get("/api/v1/system-events")
+    @app.get("/api/v1/system-events", responses=problems(401, 403, 422))
     def events(
         access: Annotated[Access, Depends(current_user)],
         response: Response,
@@ -372,7 +379,10 @@ def create_app(
                 next_cursor=next_cursor,
             )
 
-    @app.post("/api/v1/users/{user_id}/sessions/revoke")
+    @app.post(
+        "/api/v1/users/{user_id}/sessions/revoke",
+        responses=problems(401, 403, 404, 409, 422),
+    )
     def revoke(
         user_id: UUID,
         body: RevokeRequest,
@@ -399,8 +409,10 @@ def create_app(
             raise HTTPException(403) from None
         except LookupError:
             raise HTTPException(404) from None
-        except RequestConflict:
-            raise HTTPException(409) from None
+        except RequestConflict as error:
+            raise HTTPException(
+                409, detail={"type": problem_type(error.problem)}
+            ) from None
         return RevokeResult(revoked=count)
 
     return app

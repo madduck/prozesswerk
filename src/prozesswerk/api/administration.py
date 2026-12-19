@@ -28,6 +28,7 @@ from .admin_schemas import (
     UserView,
 )
 from .authentication import Authentication
+from .problems import problem_type, problems
 from .schemas import LocalCredentials
 
 Limit = Annotated[int, Query(ge=1, le=200)]
@@ -70,8 +71,9 @@ def register_administration(
             raise HTTPException(403) from None
         except LookupError:
             raise HTTPException(404) from None
-        except ValueError:
-            raise HTTPException(409) from None
+        except ValueError as error:
+            name = str(error) or "idempotency_conflict"
+            raise HTTPException(409, detail={"type": problem_type(name)}) from None
 
     def create(
         db: Session,
@@ -115,7 +117,7 @@ def register_administration(
         )
         return view
 
-    @app.post("/api/v1/users", status_code=201)
+    @app.post("/api/v1/users", status_code=201, responses=problems(401, 403, 409, 422))
     def create_user(
         body: LocalCredentials,
         key: Key,
@@ -136,7 +138,7 @@ def register_administration(
                 password=body.password,
             )
 
-    @app.post("/api/v1/groups", status_code=201)
+    @app.post("/api/v1/groups", status_code=201, responses=problems(401, 403, 409, 422))
     def create_group(
         body: CreateGroup,
         key: Key,
@@ -156,7 +158,7 @@ def register_administration(
                 ),
             )
 
-    @app.get("/api/v1/users")
+    @app.get("/api/v1/users", responses=problems(401, 403, 422))
     def users(
         response: Response,
         access: Annotated[Access, Depends(current)],
@@ -172,7 +174,7 @@ def register_administration(
                 next_cursor=following,
             )
 
-    @app.get("/api/v1/groups")
+    @app.get("/api/v1/groups", responses=problems(401, 403, 422))
     def groups(
         response: Response,
         access: Annotated[Access, Depends(current)],
@@ -188,7 +190,10 @@ def register_administration(
                 next_cursor=following,
             )
 
-    @app.put("/api/v1/users/{user_id}/local-groups/{group}")
+    @app.put(
+        "/api/v1/users/{user_id}/local-groups/{group}",
+        responses=problems(401, 403, 404, 409, 422),
+    )
     def add(
         user_id: UUID,
         group: GroupName,
@@ -202,7 +207,10 @@ def register_administration(
                 )
             )
 
-    @app.delete("/api/v1/users/{user_id}/local-groups/{group}")
+    @app.delete(
+        "/api/v1/users/{user_id}/local-groups/{group}",
+        responses=problems(401, 403, 404, 409, 422),
+    )
     def remove(
         user_id: UUID,
         group: GroupName,

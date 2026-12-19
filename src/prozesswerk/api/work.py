@@ -27,6 +27,7 @@ from ..db.runs import CommandReceipt
 from ..processes import execution, notices, queries
 from ..processes.deliverables import ReaderUnavailable, deliverables
 from .authentication import Authentication
+from .problems import problem_type, problems
 from .schemas import (
     Deliverables,
     EventPage,
@@ -103,8 +104,10 @@ def register_work(
             raise HTTPException(403) from None
         except LookupError:
             raise HTTPException(404) from None
-        except RequestConflict:
-            raise HTTPException(409) from None
+        except RequestConflict as error:
+            raise HTTPException(
+                409, detail={"type": problem_type(error.problem)}
+            ) from None
         except execution.InvalidSubmission as error:
             raise RequestValidationError(
                 [
@@ -138,29 +141,31 @@ def register_work(
         # The listener lost its connection: the client reconnects and refetches.
         await ws.close(code=1012)
 
-    @app.post("/api/v1/runs")
+    @app.post("/api/v1/runs", responses=problems(401, 403, 404, 409, 422))
     def start(body: StartRun, key: Key, access: Principal, db: Database) -> RunView:
         return _command(db, access, key, body, clock(), retention)
 
-    @app.get("/api/v1/runs")
+    @app.get("/api/v1/runs", responses=problems(401, 422))
     def runs(
         access: Principal, db: Database, limit: Limit = 50, cursor: UUID | None = None
     ) -> RunPage:
         return queries.runs(db, access.user_id, limit, cursor)
 
-    @app.get("/api/v1/runs/{id}")
+    @app.get("/api/v1/runs/{id}", responses=problems(401, 403, 404, 422))
     def show_run(id: UUID, access: Principal, db: Database) -> RunView:
         return queries.run_detail(db, access.user_id, id)
 
-    @app.get("/api/v1/runs/{id}/deliverables")
+    @app.get(
+        "/api/v1/runs/{id}/deliverables", responses=problems(401, 403, 404, 422, 503)
+    )
     def outputs(id: UUID, access: Principal, db: Database) -> Deliverables:
         return deliverables(db, data_engine, access.user_id, id)
 
-    @app.get("/api/v1/runs/{id}/replay")
+    @app.get("/api/v1/runs/{id}/replay", responses=problems(401, 403, 404, 422))
     def replay_run(id: UUID, access: Principal, db: Database) -> ReplayReport:
         return queries.verify_run(db, access.user_id, id)
 
-    @app.get("/api/v1/runs/{id}/events")
+    @app.get("/api/v1/runs/{id}/events", responses=problems(401, 403, 404, 422))
     def events(
         id: UUID,
         access: Principal,
@@ -170,7 +175,7 @@ def register_work(
     ) -> EventPage:
         return queries.events(db, access.user_id, id, after_seq, limit)
 
-    @app.get("/api/v1/tasks")
+    @app.get("/api/v1/tasks", responses=problems(401, 422))
     def tasks(
         access: Principal,
         db: Database,
@@ -180,11 +185,13 @@ def register_work(
     ) -> TaskPage:
         return queries.tasks(db, access.user_id, limit, cursor, run)
 
-    @app.get("/api/v1/tasks/{id}")
+    @app.get("/api/v1/tasks/{id}", responses=problems(401, 403, 404, 422))
     def show_task(id: UUID, access: Principal, db: Database) -> TaskView:
         return queries.task_detail(db, access.user_id, id)
 
-    @app.post("/api/v1/tasks/{id}/submissions")
+    @app.post(
+        "/api/v1/tasks/{id}/submissions", responses=problems(401, 403, 404, 409, 422)
+    )
     def submit(
         id: UUID, body: Submission, key: Key, access: Principal, db: Database
     ) -> RunView:

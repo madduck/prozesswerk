@@ -13,6 +13,7 @@ from sqlalchemy import Engine, create_engine
 from sqlmodel import Session, select
 
 from prozesswerk.api import create_app
+from prozesswerk.api.problems import problem_type
 from prozesswerk.auth.tokens import issue_access
 from prozesswerk.db.identity import Group, GroupMembership, Identity, Source, User
 from prozesswerk.db.runs import Activation, Run, Task
@@ -139,7 +140,8 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
             new_version.writestr("assets/revision.txt", "second edition")
         second = await request("jane", "definitions", upload=revised.getvalue())
         assert second["version"] == 2
-        await request("jane", "runs", 409, body=start)
+        superseded = await request("jane", "runs", 409, body=start)
+        assert superseded["type"] == problem_type("superseded_definition")
         await request("joe", run, 403)
         await request("jane", run + "/replay", 403)
         with Session(app_database) as db, db.begin():
@@ -152,9 +154,10 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
                 )
             )
         await request("ben", f"runs/{uuid4()}/replay", 404)
-        await request(
+        reused = await request(
             "jane", "runs", 409, body={"definition_id": str(uuid4())}, key=key
         )
+        assert reused["type"] == problem_type("idempotency_conflict")
         await request("jane", "tasks?cursor=" + str(uuid4()), 422)
         await request("jane", f"tasks/{uuid4()}/submissions", 404, body={"head_seq": 1})
         (draft,) = (await request("jane", "tasks"))["items"]
@@ -165,6 +168,10 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
         await request("joe", url, 403, body=data)
         invalid = await request("jane", url, 422, body={"head_seq": draft["head_seq"]})
         assert invalid["fields"] == {"summary": "required"}
+        assert invalid["type"] == problem_type("invalid_request")
+        stale = {**data, "head_seq": draft["head_seq"] - 1}
+        outdated = await request("jane", url, 409, body=stale)
+        assert outdated["type"] == problem_type("stale_revision")
         await request("jane", url, 422, body=data)
         assert (await request("jane", run)) == initial
         with Session(app_database) as db, db.begin():
@@ -189,6 +196,8 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
             *(request("jane", url, body=data, key=submit_key) for _ in range(2))
         )
         assert signed == retry
+        again = await request("jane", url, 409, body=data)
+        assert again["type"] == problem_type("already_submitted")
         draft_values = {"draft": {"summary": "Private draft"}}
         for actor in ("jane", "mary", "ben"):
             assert await request(actor, values) == {
@@ -216,6 +225,10 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
             )
         results = await asyncio.gather(*attempts)
         assert {result["status"] for result in results} == {"running", 409}
+        # The loser's task closed with the step, whichever signer came second.
+        assert [r["type"] for r in results if r["status"] == 409] == [
+            problem_type("activation_closed")
+        ]
         parallel = (await request("jane", run))["active_steps"]
         assert [(s["id"], s["name"], s["waiting_on"]) for s in parallel] == [
             ("alice_task", "Alice's task", [person("alice")]),

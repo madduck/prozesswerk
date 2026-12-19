@@ -188,7 +188,7 @@ def start(db: Session, definition_id: UUID, access: Access, at: datetime) -> Run
         select(func.max(Definition.version)).where(Definition.name == definition.name)
     ).one()
     if definition.version != latest:
-        raise RequestConflict
+        raise RequestConflict("superseded_definition")
     run = Run(
         definition_id=definition_id,
         starter_id=access.user_id,
@@ -226,8 +226,12 @@ def submit(
     task = db.get_one(Task, task_id, populate_existing=True)
     if task.actor_id != access.user_id:
         raise PermissionError
-    if task.status != "waiting" or run.head_seq != head_seq:
-        raise RequestConflict
+    if task.status == "submitted":
+        raise RequestConflict("already_submitted")
+    if task.status != "waiting":
+        raise RequestConflict("activation_closed")
+    if run.head_seq != head_seq:
+        raise RequestConflict("stale_revision")
     activation = db.get_one(Activation, task.activation_id, populate_existing=True)
     xml = db.get_one(DefinitionAsset, (run.definition_id, "process.bpmn")).content
     errors = form_errors(task_forms(parse_bpmn(xml)).get(activation.step_id), data)

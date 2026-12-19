@@ -24,6 +24,7 @@ from ..auth.provider import FederatedLogin, Federation
 from ..auth.sessions import Tokens, issue_oidc
 from ..config.session import SessionConfig
 from ..db.login import LoginAttempt
+from .problems import problems
 
 _COOKIE = "__Host-pw-login"
 _HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
@@ -99,7 +100,7 @@ def register_browser(
 ) -> None:
     """Install the browser entry point without depending on provider availability at startup."""
 
-    @app.get("/api/v1/auth/login")
+    @app.get("/api/v1/auth/login", responses=problems(400, 422, 503))
     def begin(return_to: str = "/", all: str = "") -> Response:
         path = return_to
         # Compare the raw authority before any URL parser can normalise it.
@@ -141,7 +142,7 @@ def register_browser(
         )
         return response
 
-    @app.get("/api/v1/auth/callback")
+    @app.get("/api/v1/auth/callback", responses=problems(400, 401, 404, 422, 503))
     def callback(request: Request, state: str, code: str) -> Response:
         if login is None:
             raise HTTPException(404)

@@ -18,6 +18,7 @@ from sqlalchemy import Engine
 from sqlmodel import Session, select
 from typer.testing import CliRunner
 
+from prozesswerk.api.problems import problem_type
 from prozesswerk.auth.bootstrap import bootstrap
 from prozesswerk.auth.sessions import issue_local
 from prozesswerk.cli import _configure_logging, app, client
@@ -162,7 +163,7 @@ def test_t14_cli_covers_api_and_rotates(
         app, ["definitions", "deploy", str(archive)], catch_exceptions=False
     )
     assert rejected.exit_code == 1 and not rejected.stdout
-    assert json.loads(rejected.stderr)["code"] == "invalid_archive"
+    assert json.loads(rejected.stderr)["type"] == problem_type("invalid_archive")
     with ZipFile(archive, "w") as bundle:
         bundle.writestr("process.bpmn", DRAFT)
         bundle.writestr("assets/example", b"x" * 70000)

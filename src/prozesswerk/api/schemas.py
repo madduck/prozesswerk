@@ -22,7 +22,7 @@ class Deliverables(BaseModel):
 class DefinitionProblem(BaseModel):
     """Public diagnostic fields for a rejected definition."""
 
-    code: str
+    type: str
     path: str | None
     element: str | None = None
     line: int | None = None
