@@ -25,6 +25,7 @@ class DeviceIssuer:
     def __init__(self) -> None:
         self.now = NOW
         self.polls = []
+        self.complete = True
         self.private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         public = jwt.algorithms.RSAAlgorithm.to_jwk(
             self.private.public_key(), as_dict=True
@@ -63,16 +64,18 @@ class DeviceIssuer:
             assert "openid" in form["scope"][0].split()
             if self.outcome == "offline":
                 return httpx2.Response(503)
-            return httpx2.Response(
-                200,
-                json={
-                    "device_code": "upstream-private",
-                    "user_code": "ABCD-EFGH",
-                    "verification_uri": "https://example.org/confirm",
-                    "expires_in": 100,
-                    "interval": 2,
-                },
-            )
+            body = {
+                "device_code": "upstream-private",
+                "user_code": "ABCD-EFGH",
+                "verification_uri": "https://example.org/confirm",
+                "expires_in": 100,
+                "interval": 2,
+            }
+            if self.complete:
+                body["verification_uri_complete"] = (
+                    "https://example.org/confirm?code=ABCD-EFGH"
+                )
+            return httpx2.Response(200, json=body)
         assert form == {
             "grant_type": ["urn:ietf:params:oauth:grant-type:device_code"],
             "device_code": ["upstream-private"],
@@ -113,6 +116,9 @@ def test_poll_intervals_and_consumption(app_database: Engine) -> None:
             assert response.status_code == 200
             assert "upstream" not in response.text
             assert response.headers["cache-control"] == "no-store"
+            assert response.json()["verification_uri_complete"] == (
+                "https://example.org/confirm?code=ABCD-EFGH"
+            )
             request = {"ticket": response.json()["ticket"]}
             with Session(app_database) as db:
                 grant = db.exec(select(DeviceGrant)).one()
@@ -134,6 +140,21 @@ def test_poll_intervals_and_consumption(app_database: Engine) -> None:
 
     with patch.object(jwt.PyJWKClient, "fetch_data", return_value=issuer.jwks):
         asyncio.run(exercise())
+
+
+def test_device_grant_without_complete_uri(app_database: Engine) -> None:
+    issuer = DeviceIssuer()
+    issuer.complete = False
+
+    async def exercise() -> None:
+        async with httpx2.AsyncClient(
+            transport=issuer.app_transport(app_database), base_url=URL, headers=HEADERS
+        ) as client:
+            response = await client.post("cli/device")
+            assert response.status_code == 200
+            assert response.json()["verification_uri_complete"] is None
+
+    asyncio.run(exercise())
 
 
 @pytest.mark.parametrize(

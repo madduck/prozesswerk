@@ -238,9 +238,7 @@ def test_t14_cli_covers_api_and_rotates(
         device = runner.invoke(app, ["login"], catch_exceptions=False)
     assert device.exit_code == 0, device.output
     assert len(issuer.polls) == 2
-    assert (
-        "ABCD-EFGH" in device.stderr and "https://example.org/confirm" in device.stderr
-    )
+    assert "Open https://example.org/confirm?code=ABCD-EFGH." in device.stderr
     assert "upstream" not in device.output + token_file.read_text()
     assert S_IMODE(token_file.stat().st_mode) == 0o600
     assert calls | ADMIN_ROUTES == {
@@ -255,6 +253,32 @@ def test_t14_cli_covers_api_and_rotates(
         ("get", "/healthz"),
         ("get", "/readyz"),
     }
+
+
+@pytest.mark.story("US-OPS-01")
+def test_device_login_without_complete_uri_prints_code(
+    app_database: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    issuer = DeviceIssuer()
+    issuer.complete = False
+    transport = issuer.app_transport(app_database)
+
+    async def wait(seconds: int) -> None:
+        await issuer.wait(seconds)
+
+    monkeypatch.setattr(client, "sleep", wait)
+    monkeypatch.setattr(
+        client,
+        "AsyncClient",
+        lambda **kwargs: httpx2.AsyncClient(transport=transport, **kwargs),
+    )
+    monkeypatch.setattr(client, "user_state_path", lambda _: tmp_path / "state")
+    monkeypatch.setattr(client, "user_config_path", lambda _: tmp_path)
+    (tmp_path / "config.toml").write_text('server = "https://example.org"')
+    with patch.object(jwt.PyJWKClient, "fetch_data", return_value=issuer.jwks):
+        result = CliRunner().invoke(app, ["login"], catch_exceptions=False)
+    assert result.exit_code == 0, result.output
+    assert "Open https://example.org/confirm and enter ABCD-EFGH." in result.stderr
 
 
 @pytest.mark.story("US-OPS-01")

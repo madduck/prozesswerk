@@ -223,12 +223,18 @@ async def _device(http: AsyncClient) -> Response:
     response = await http.post("auth/cli/device")
     response.raise_for_status()
     grant = DeviceStart.model_validate_json(response.content)
-    typer.echo(
-        _("Open {url} and enter {code}.").format(
-            url=grant.verification_uri, code=grant.user_code
-        ),
-        err=True,
-    )
+    if grant.verification_uri_complete is None:
+        typer.echo(
+            _("Open {url} and enter {code}.").format(
+                url=grant.verification_uri, code=grant.user_code
+            ),
+            err=True,
+        )
+    else:
+        typer.echo(
+            _("Open {url}.").format(url=grant.verification_uri_complete),
+            err=True,
+        )
     body = DevicePoll(ticket=grant.ticket)
     delay = grant.interval
     async with asyncio.timeout(grant.expires_in):

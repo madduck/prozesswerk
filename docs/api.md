@@ -35,14 +35,16 @@ For a sibling UI, send requests to the engine with `credentials: "include"`.
 Keep the request headers below. Coordinate refresh across tabs. Two attempts
 with the same refresh token revoke the session.
 
-`POST /auth/cli/device` takes no body. It returns `verification_uri`,
+`POST /auth/cli/device` takes no body. It returns `verification_uri`, the
+code-prefilled `verification_uri_complete` when the provider offers it,
 `user_code`, `expires_in`, `interval` and a private `ticket`. Times are in
-seconds. Show the URI and user code. Keep the ticket in memory. Wait for
-`interval` before sending `{"ticket": "…"}` to `POST /auth/cli/token`. On 202,
-wait for the new `interval` before polling again. On 200, use the engine token
-pair. Stop on expiry or an error. Neither request uses an idempotency key. A
-disabled provider returns 404. A provider without a device endpoint returns 501.
-The loopback fallback is not implemented yet.
+seconds. Open the complete URI when present, otherwise show the URI and user
+code. Keep the ticket in memory. Wait for `interval` before sending
+`{"ticket": "…"}` to `POST /auth/cli/token`. On 202, wait for the new `interval`
+before polling again. On 200, use the engine token pair. Stop on expiry or an
+error. Neither request uses an idempotency key. A disabled provider returns 404.
+A provider without a device endpoint returns 501. The loopback fallback is not
+implemented yet.
 
 Browser clients send `X-Prozesswerk-Session: cookie` on login and refresh. Send
 `username` and `password` on login. Send no body on refresh. Both return 204 and

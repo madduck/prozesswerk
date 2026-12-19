@@ -262,12 +262,14 @@ The engine brokers the login, so the CLI never handles IdP tokens.
 
 - **Device flow (preferred).** The CLI calls `POST /auth/cli/device`. The engine
   starts the device authorisation grant with Authentik and returns the user code
-  and verification URI. The CLI polls `POST /auth/cli/token`. The engine polls
-  Authentik on its behalf. Migration `0009` stores the encrypted provider device
-  code, the engine ticket digest, expiry and next allowed poll. Each poll locks
-  its grant. After approval, the engine verifies the ID token, synchronises the
-  profile and groups, creates a session and returns an engine token pair. The
-  CLI saves only the engine refresh token.
+  and verification URI, plus the code-prefilled `verification_uri_complete` when
+  Authentik offers it. The CLI prints the complete URI in that case, and the
+  plain URI with the code otherwise. The CLI polls `POST /auth/cli/token`. The
+  engine polls Authentik on its behalf. Migration `0009` stores the encrypted
+  provider device code, the engine ticket digest, expiry and next allowed poll.
+  Each poll locks its grant. After approval, the engine verifies the ID token,
+  synchronises the profile and groups, creates a session and returns an engine
+  token pair. The CLI saves only the engine refresh token.
 - **Loopback redirect (fallback).** The CLI starts a listener on `127.0.0.1` and
   opens the browser login. The engine redirects back to the loopback address
   with a one-time code, which the CLI exchanges for an engine session. Authentik

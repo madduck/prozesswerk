@@ -34,6 +34,9 @@ disposable credentials.
 
 ## History
 
+- 2026-12-19: Pass the provider's `verification_uri_complete` through the
+  brokered device start and print it when present, so the user does not retype
+  the code.
 - 2026-12-19: Name each failure cause in one sentence and add `--verbose`
   request logging. The HTTP loggers stay at INFO so tokens never enter the log.
 - 2026-12-19: Allow explicit HTTP `localhost` origins for CLI commands.

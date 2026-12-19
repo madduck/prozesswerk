@@ -294,6 +294,7 @@ def create_app(
         return DeviceStart(
             ticket=ticket,
             verification_uri=grant.verification_uri,
+            verification_uri_complete=grant.verification_uri_complete,
             user_code=grant.user_code,
             interval=grant.interval,
             expires_in=grant.expires_in,

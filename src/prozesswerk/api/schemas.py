@@ -192,6 +192,7 @@ class DeviceStart(DevicePoll, Pending):
     """Instructions to display and the private polling ticket."""
 
     verification_uri: Endpoint
+    verification_uri_complete: Endpoint | None = None
     user_code: str = Field(pattern=r"^[ -~]+$", max_length=128)
     expires_in: int = Field(gt=0)
 

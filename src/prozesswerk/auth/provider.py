@@ -40,6 +40,7 @@ class DeviceAuthorization(BaseModel):
     device_code: SecretStr = Field(min_length=1)
     user_code: str = Field(pattern=r"^[ -~]+$", max_length=128)
     verification_uri: Endpoint
+    verification_uri_complete: Endpoint | None = None
     interval: int = Field(default=5, gt=0, le=86400)
     expires_in: int = Field(gt=0, le=86400)
 
