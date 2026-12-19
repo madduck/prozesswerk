@@ -311,6 +311,10 @@ which overrides the file.
 Use HTTPS for deployed servers. The CLI accepts HTTP at `localhost` for
 [local development](repository-setup.md#run-the-example-team).
 
+Any command accepts `--verbose` (`-v`, repeat for more detail) to log each
+request the CLI makes and, on failure, the exception behind it. The log never
+shows tokens.
+
 On a POSIX client:
 
 ```sh

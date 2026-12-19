@@ -2,6 +2,7 @@
 
 import asyncio
 import fcntl
+import logging
 import os
 from asyncio import sleep
 from dataclasses import dataclass
@@ -10,17 +11,19 @@ from hashlib import sha256
 from pathlib import Path
 from stat import S_IMODE
 from tempfile import TemporaryDirectory
+from tomllib import TOMLDecodeError
 from typing import Literal
 from uuid import UUID
 
 import typer
-from httpx2 import AsyncClient, HTTPError, Response
+from httpx2 import AsyncClient, HTTPError, HTTPStatusError, RequestError, Response
 from platformdirs import user_config_path, user_state_path
-from pydantic import HttpUrl, field_validator
+from pydantic import HttpUrl, ValidationError, field_validator
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
     SettingsConfigDict,
+    SettingsError,
     TomlConfigSettingsSource,
 )
 
@@ -56,6 +59,8 @@ from ..api.schemas import (
     TaskView,
     TokenPair,
 )
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -359,6 +364,38 @@ async def _request(
             typer.echo(RevokeResult.model_validate_json(response.content).revoked)
 
 
+def _server_error(exc: ValidationError) -> str:
+    """Name the configuration problem without echoing the rejected values."""
+    errors = exc.errors(include_url=False, include_input=False)
+    locations = {error["loc"][0] for error in errors}
+    if "server" in locations:
+        if any(error["type"] == "missing" for error in errors):
+            return _(
+                "No server configured. Pass --server, set PROZESSWERK_SERVER, "
+                "or set server in the prozesswerk config.toml."
+            )
+        return _(
+            "Invalid server URL. Use HTTPS, or HTTP with host localhost, "
+            "without credentials, a path, a query string or a fragment."
+        )
+    return _("Invalid username or password.")
+
+
+def _status_error(exc: HTTPStatusError, origin: str, username: str | None) -> str:
+    """Turn an HTTP error status into one actionable sentence."""
+    status = exc.response.status_code
+    if status == 401:
+        if username is not None:
+            return _("Login failed. The server rejected the username or password.")
+        return _("Not logged in, or the session ended. Run prozesswerk login again.")
+    if status == 429:
+        return _("The server rate-limited this request. Wait, then try again.")
+    request = exc.response.request
+    return _(
+        "The server at {origin} answered HTTP {status} for {method} {path}."
+    ).format(origin=origin, status=status, method=request.method, path=request.url.path)
+
+
 def run(
     action: Action,
     server: str | None,
@@ -368,9 +405,7 @@ def run(
     """Serialise credential rotation across CLI processes on this host."""
     try:
         settings = (
-            ClientSettings(server=HttpUrl(server))
-            if server is not None
-            else ClientSettings()
+            ClientSettings(server=server) if server is not None else ClientSettings()
         )
         origin = str(settings.server)
         credentials = None
@@ -379,6 +414,16 @@ def run(
                 username=username,
                 password=typer.prompt(_("Password"), hide_input=True, err=True),
             )
+    except (SettingsError, TOMLDecodeError, OSError):
+        # pydantic-settings does not wrap TOML syntax or read errors.
+        typer.echo(
+            _("Could not read the CLI configuration. Check config.toml."), err=True
+        )
+        raise typer.Exit(1) from None
+    except ValidationError as exc:
+        typer.echo(_server_error(exc), err=True)
+        raise typer.Exit(1) from None
+    try:
         state = user_state_path("prozesswerk")
         state.mkdir(mode=0o700, parents=True, exist_ok=True)
         path = state / (sha256(origin.encode()).hexdigest() + ".token")
@@ -389,6 +434,25 @@ def run(
             asyncio.run(_request(origin, path, action, credentials))
         finally:
             os.close(directory)
-    except (ValueError, OSError, HTTPError):
-        typer.echo(_("Request failed. Check the server settings and login."), err=True)
+    except HTTPStatusError as exc:
+        logger.debug("Server error response", exc_info=True)
+        typer.echo(_status_error(exc, origin, username), err=True)
+        raise typer.Exit(1) from None
+    except RequestError as exc:
+        logger.debug("Connection failed", exc_info=True)
+        typer.echo(
+            _("Could not reach {origin}: {reason}.").format(origin=origin, reason=exc),
+            err=True,
+        )
+        raise typer.Exit(1) from None
+    except FileNotFoundError:
+        # No stored token: the user never logged in to this server here.
+        typer.echo(
+            _("Not logged in, or the session ended. Run prozesswerk login again."),
+            err=True,
+        )
+        raise typer.Exit(1) from None
+    except (HTTPError, OSError, ValueError) as exc:
+        logger.debug("Command failed", exc_info=True)
+        typer.echo(_("The command failed: {reason}.").format(reason=exc), err=True)
         raise typer.Exit(1) from None

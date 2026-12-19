@@ -437,6 +437,9 @@ from the CLI, which calls the API, so the two cannot drift apart.
 - A test fails when a route has neither.
 - I can connect the CLI to the development server over HTTP at `localhost`. The
   CLI requires HTTPS for other hosts.
+- A failed command tells me the cause in one sentence, and `--verbose` shows
+  each request the CLI makes. Neither the message nor the log shows my token or
+  a rejected secret.
 
 **US-OPS-02. Bootstrapping the first administrator.** As an operator, I create
 the first administrator directly on the server, so someone can log in.

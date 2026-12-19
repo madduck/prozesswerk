@@ -283,6 +283,19 @@ directory during rotation and replaces a mode 0600 file for each server origin.
 It refuses a token file owned by another user or with a different mode. Logout
 removes the file after the server confirms revocation.
 
+### Errors and diagnostics
+
+- Every command accepts `--verbose` (`-v`, repeatable). At one level the CLI
+  logs each HTTP request and response status. At two it also logs the exception
+  behind a failure. The `httpx2` and `httpcore2` loggers stay at INFO because
+  their DEBUG output includes request headers, and the `Authorization` header
+  carries the engine token.
+- A failure prints one sentence that names the cause: no server configured, an
+  invalid server URL, an unreadable configuration file, an unreachable server, a
+  rejected login, a missing or ended session, rate limiting, or the HTTP status
+  and path the server answered. Rejected values are never echoed back, so a
+  mistyped secret cannot leak into the terminal.
+
 ### Admin group
 
 Admin rights come from membership of the group named `Administrators`.

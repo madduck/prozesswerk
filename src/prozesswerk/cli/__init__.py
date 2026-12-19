@@ -1,5 +1,6 @@
 """Command-line entry point for prozesswerk."""
 
+import logging
 from datetime import UTC, datetime
 from gettext import gettext as _
 from pathlib import Path
@@ -41,6 +42,40 @@ sessions = typer.Typer(no_args_is_help=True)
 app.add_typer(sessions, name="sessions")
 system_events = typer.Typer(no_args_is_help=True)
 app.add_typer(system_events, name="system-events")
+
+
+def _configure_logging(verbosity: int) -> None:
+    """Log each request at INFO and each failure cause at DEBUG.
+
+    httpx2 and httpcore2 log request headers at DEBUG, and the Authorization
+    header carries the engine token, so those loggers never go below INFO.
+    """
+    if verbosity == 0:
+        return
+    root = logging.getLogger()
+    root.setLevel(logging.DEBUG if verbosity > 1 else logging.INFO)
+    if not root.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(levelname)s %(name)s %(message)s"))
+        root.addHandler(handler)
+    for name in ("httpx2", "httpcore2"):
+        logging.getLogger(name).setLevel(logging.INFO)
+
+
+@app.callback()
+def main(
+    verbose: Annotated[
+        int,
+        typer.Option(
+            "--verbose",
+            "-v",
+            count=True,
+            help=_("Log what the CLI sends and receives. Repeat for failure causes."),
+        ),
+    ] = 0,
+) -> None:
+    """Call the engine API from the command line."""
+    _configure_logging(verbose)
 
 
 Server = Annotated[

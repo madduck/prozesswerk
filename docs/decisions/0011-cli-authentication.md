@@ -34,6 +34,8 @@ disposable credentials.
 
 ## History
 
+- 2026-12-19: Name each failure cause in one sentence and add `--verbose`
+  request logging. The HTTP loggers stay at INFO so tokens never enter the log.
 - 2026-12-19: Allow explicit HTTP `localhost` origins for CLI commands.
 - 2026-12-15: Migration `0009` stores encrypted grants for the brokered device
   flow.

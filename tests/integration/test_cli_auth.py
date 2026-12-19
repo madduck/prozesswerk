@@ -1,6 +1,9 @@
 """Exercise the installed command tree against FastAPI over HTTP."""
 
 import json
+import logging
+import socket
+from hashlib import sha256
 from pathlib import Path
 from stat import S_IMODE
 from unittest.mock import patch
@@ -15,7 +18,7 @@ from typer.testing import CliRunner
 
 from prozesswerk.auth.bootstrap import bootstrap
 from prozesswerk.auth.sessions import issue_local
-from prozesswerk.cli import app, client
+from prozesswerk.cli import _configure_logging, app, client
 from prozesswerk.db.identity import Group, GroupMembership, Source, User
 from prozesswerk.db.sessions import LoginSession
 
@@ -120,7 +123,7 @@ def test_t14_cli_covers_api_and_rotates(
     assert "Administrators" in result.stdout
     assert token_file.read_text() != first
     assert S_IMODE(token_file.stat().st_mode) == 0o600
-    monkeypatch.setenv("PROZESSWERK_SERVER", "https://example.org")
+    monkeypatch.setenv("PROZESSWERK_SERVER", "https://example.org/")
     revoked = runner.invoke(
         app,
         ["sessions", "revoke", str(target_id), "--reason", "device lost"],
@@ -314,4 +317,236 @@ def test_invalid_origin_fails_closed(
         app, ["whoami", "--server", url], catch_exceptions=False
     )
     assert result.exit_code == 1
+    assert "Invalid server URL" in result.output
     assert "secret" not in result.output
+
+
+@pytest.mark.story("US-OPS-01")
+def test_no_server_configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(client, "user_config_path", lambda _: tmp_path)
+    monkeypatch.delenv("PROZESSWERK_SERVER", raising=False)
+    result = CliRunner().invoke(app, ["whoami"], catch_exceptions=False)
+    assert result.exit_code == 1
+    assert "No server configured" in result.output
+    assert "PROZESSWERK_SERVER" in result.output
+
+
+@pytest.mark.story("US-OPS-01")
+def test_broken_configuration_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "config.toml").write_text("not [ valid", encoding="utf-8")
+    monkeypatch.setattr(client, "user_config_path", lambda _: tmp_path)
+    monkeypatch.delenv("PROZESSWERK_SERVER", raising=False)
+    result = CliRunner().invoke(app, ["whoami"], catch_exceptions=False)
+    assert result.exit_code == 1
+    assert "Could not read the CLI configuration" in result.output
+
+
+@pytest.mark.story("US-OPS-01")
+def test_oversized_username_is_rejected_before_any_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        client, "user_state_path", lambda _: pytest.fail("Request attempted")
+    )
+    result = CliRunner().invoke(
+        app,
+        [
+            "login",
+            "--local",
+            "a" * 256,
+            "--server",
+            "https://example.org",
+        ],
+        input="x\n",
+        catch_exceptions=False,
+    )
+    assert result.exit_code == 1
+    assert "Invalid username or password" in result.output
+
+
+def _store_stale_token(state: Path, origin: str) -> None:
+    """Write an openable token file that holds no valid refresh token."""
+    state.mkdir(parents=True, exist_ok=True)
+    token = state / (sha256(origin.encode()).hexdigest() + ".token")
+    token.write_text("a-token-the-server-never-issued", encoding="utf-8")
+    token.chmod(0o600)
+
+
+@pytest.mark.story("US-OPS-01")
+def test_connection_refused_is_named(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    monkeypatch.setattr(client, "user_config_path", lambda _: tmp_path)
+    monkeypatch.setattr(client, "user_state_path", lambda _: tmp_path / "state")
+    _store_stale_token(tmp_path / "state", f"http://localhost:{port}/")
+    result = CliRunner().invoke(
+        app, ["whoami", "--server", f"http://localhost:{port}"], catch_exceptions=False
+    )
+    assert result.exit_code == 1
+    assert f"Could not reach http://localhost:{port}/" in result.output
+
+
+@pytest.mark.story("US-OPS-01")
+def test_local_state_error_is_named(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    blocker = tmp_path / "state"
+    blocker.write_text("not a directory", encoding="utf-8")
+    monkeypatch.setattr(client, "user_config_path", lambda _: tmp_path)
+    monkeypatch.setattr(client, "user_state_path", lambda _: blocker)
+    result = CliRunner().invoke(
+        app, ["whoami", "--server", "https://example.org"], catch_exceptions=False
+    )
+    assert result.exit_code == 1
+    assert "The command failed" in result.output
+
+
+def _local_login_app(
+    app_database: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Point the CLI at the in-process local-login app."""
+    transport = _transport(app_database)
+    monkeypatch.setattr(
+        client,
+        "AsyncClient",
+        lambda **kw: httpx2.AsyncClient(transport=transport, **kw),
+    )
+    monkeypatch.setattr(client, "user_config_path", lambda _: tmp_path)
+    monkeypatch.setattr(client, "user_state_path", lambda _: tmp_path / "state")
+
+
+@pytest.mark.story("US-OPS-01")
+def test_whoami_without_login_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # No token file in the state directory, so no request is made at all.
+    monkeypatch.setattr(client, "user_config_path", lambda _: tmp_path)
+    monkeypatch.setattr(client, "user_state_path", lambda _: tmp_path / "state")
+    result = CliRunner().invoke(
+        app, ["whoami", "--server", "https://example.org"], catch_exceptions=False
+    )
+    assert result.exit_code == 1
+    assert "Not logged in" in result.output
+    assert "prozesswerk login" in result.output
+
+
+@pytest.mark.story("US-OPS-01")
+def test_stale_token_is_named(
+    app_database: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _local_login_app(app_database, tmp_path, monkeypatch)
+    _store_stale_token(tmp_path / "state", "https://example.org/")
+    result = CliRunner().invoke(
+        app, ["whoami", "--server", "https://example.org"], catch_exceptions=False
+    )
+    assert result.exit_code == 1
+    assert "Not logged in" in result.output
+    assert "prozesswerk login" in result.output
+
+
+@pytest.mark.story("US-OPS-01")
+def test_local_login_rejection_is_named(
+    app_database: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with Session(app_database) as db, db.begin():
+        bootstrap(db, CREDS["username"], CREDS["password"], at=NOW)
+    _local_login_app(app_database, tmp_path, monkeypatch)
+    result = CliRunner().invoke(
+        app,
+        ["login", "--local", CREDS["username"], "--server", "https://example.org"],
+        input="wrong\n",
+        catch_exceptions=False,
+    )
+    assert result.exit_code == 1
+    assert "rejected the username or password" in result.output
+
+
+@pytest.mark.story("US-OPS-01")
+def test_rate_limited_login_is_named(
+    app_database: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with Session(app_database) as db, db.begin():
+        bootstrap(db, CREDS["username"], CREDS["password"], at=NOW)
+    _local_login_app(app_database, tmp_path, monkeypatch)
+    runner = CliRunner()
+    login = [
+        "login",
+        "--local",
+        CREDS["username"],
+        "--server",
+        "https://example.org",
+    ]
+    for _ in range(3):
+        result = runner.invoke(app, login, input="wrong\n", catch_exceptions=False)
+        assert result.exit_code == 1, result.output
+        assert "rejected the username or password" in result.output
+    result = runner.invoke(app, login, input="wrong\n", catch_exceptions=False)
+    assert result.exit_code == 1
+    assert "rate-limited" in result.output
+
+
+@pytest.mark.story("US-OPS-01")
+def test_unexpected_status_is_named(
+    app_database: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The in-process app has no federation, so the device endpoint 404s.
+    _local_login_app(app_database, tmp_path, monkeypatch)
+    result = CliRunner().invoke(
+        app, ["login", "--server", "https://example.org"], catch_exceptions=False
+    )
+    assert result.exit_code == 1
+    assert "answered HTTP 404" in result.output
+    assert "POST /api/v1/auth/cli/device" in result.output
+
+
+@pytest.mark.story("US-OPS-01")
+def test_configure_logging_levels() -> None:
+    root = logging.getLogger()
+    saved = root.handlers[:]
+    try:
+        root.handlers.clear()
+        _configure_logging(0)
+        assert root.level == logging.WARNING
+        assert not root.handlers
+        _configure_logging(1)
+        assert root.level == logging.INFO
+        assert [type(h) for h in root.handlers] == [logging.StreamHandler]
+        _configure_logging(2)
+        assert root.level == logging.DEBUG
+        assert len(root.handlers) == 1
+        for name in ("httpx2", "httpcore2"):
+            assert logging.getLogger(name).level == logging.INFO
+    finally:
+        for handler in root.handlers:
+            if handler not in saved:
+                handler.close()
+        root.handlers[:] = saved
+        root.setLevel(logging.WARNING)
+        for name in ("httpx2", "httpcore2"):
+            logging.getLogger(name).setLevel(logging.NOTSET)
+
+
+@pytest.mark.story("US-OPS-01")
+def test_verbose_logs_the_failure_cause(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    monkeypatch.setattr(client, "user_config_path", lambda _: tmp_path)
+    monkeypatch.setattr(client, "user_state_path", lambda _: tmp_path / "state")
+    _store_stale_token(tmp_path / "state", f"http://localhost:{port}/")
+    with caplog.at_level(logging.DEBUG, logger="prozesswerk.cli.client"):
+        result = CliRunner().invoke(
+            app,
+            ["--verbose", "whoami", "--server", f"http://localhost:{port}"],
+            catch_exceptions=False,
+        )
+    assert result.exit_code == 1
+    assert f"Could not reach http://localhost:{port}/" in result.output
+    assert any(record.exc_info for record in caplog.records)
