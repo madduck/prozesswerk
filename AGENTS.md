@@ -160,6 +160,12 @@ bound. Changing it requires updating `docs/auth.md` and this file together.
 - Auth changes need tests for the cases listed in `docs/auth.md`. Use a mock
   OIDC provider with a generated JWKS key. Never test against a live IdP.
 - Run the migration tests after any model change.
+- Database tests start PostgreSQL 17 in a container. On rootless Podman, follow
+  the `podman-database-tests` skill in `.agents/skills/`. The fixture binds
+  `127.0.0.1:15432`, so run one database suite at a time per host, under
+  `flock -n /tmp/prozesswerk-db-tests.lock`. If the port or lock is held, ask
+  the user whether to wait or skip. Do not stop or remove containers you did not
+  start. Port 15433 is the development database.
 - Do not weaken checks, remove assertions, or mark regressions as expected
   failures. Report any check you did not run, and why.
 
