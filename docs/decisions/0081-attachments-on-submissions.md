@@ -17,50 +17,66 @@ uploaded files. The bundle upload (ADR-0048) is not an attachment.
 
 The notes already hold a deferred proposal for private object storage
 (`docs/notes-to-future-self.md`, "File deliverables"). This ADR answers its open
-questions as recommendations. None of them is decided until the owner accepts
-this ADR.
+questions. It is not accepted until the owner accepts it.
 
 ## Decision
 
-Proposed. The engine stores references to files, never the files. An operator
-provides the storage. The engine depends on a storage interface, not on a
-vendor. The first adapter is S3-compatible.
+Proposed. The engine stores references to files, never the files in a submission
+row. Storage is one of two backends behind one interface:
 
-**Storage.** Each upload is an opaque object ID in a private bucket, and the
-engine records the object version. Operators who do not provide storage cannot
-enable attachment fields. Their deployments reject them at deploy, so no
-half-working attachment reaches a run.
+- **Object storage** (S3-compatible), provided by the operator. This is the
+  preferred backend for multi-node deployments.
+- **Local filesystem**, the fallback when no object storage is configured. It is
+  enough for a single-node deployment.
 
-**Upload.** The client uploads straight to storage with a short-lived signed PUT
-URL. The engine signs the URL for one object ID, one size bound and one media
-type, and records a pending upload row. The client never supplies a storage URL.
-At submission, the engine reads the object metadata from storage. It checks the
-size, the SHA-256 digest recorded by the client, the media type and the scan
-status before it accepts the submission. A direct upload therefore skips the
-engine’s byte checks only until submission, and submission is where they are
-enforced.
+**Identity.** Each stored file is named by its SHA-256 digest. The engine
+computes the digest itself while it reads the bytes. It never trusts a digest
+supplied by a client. The file’s digest, size and media type are recorded with
+the protected submission (ADR-0066). Two identical uploads share one stored
+file. A row per upload still records who uploaded it and where it was bound.
+
+**Deleting.** A stored file is removed only when no upload row refers to its
+digest. Erasure removes the rows of one upload, then deletes the file if nothing
+else refers to it.
+
+**Upload, object storage.** The client uploads straight to storage with a
+short-lived signed PUT URL. The engine signs it for one pending upload, one size
+bound and one media type. The client never supplies a storage URL. At
+submission, the engine reads the object, recomputes its digest, and checks the
+size, media type and scan status before it accepts the submission.
+
+**Upload, local filesystem.** The client uploads to the engine. The engine
+streams the body to a temporary file in the store directory, counting bytes and
+hashing as it goes. It refuses the upload as soon as a limit is exceeded. It
+then moves the file to its digest name. A failed or aborted upload leaves no
+file under a digest name. No object is served until it has been moved there.
 
 **Binding.** A pending upload belongs to one user, one assignment and one field.
 A submission may reference only uploads bound to its own assignment and field.
-The submission stores the immutable object version, size, media type and digest
-with the protected submission (ADR-0066).
 
 **Retrieval.** The same field grants as text apply (ADR-0066): the actor while
 the step waits, and the starter or a named participant after completion. The
-engine checks the grant on each request, then issues a signed GET URL with a
-time limit of five minutes. This matches the accepted staleness bound for access
-tokens (`docs/auth.md`). A revoked grant therefore stops new downloads at once,
-and an issued URL stops working within five minutes. Replays use references,
-never bytes or URLs.
+engine checks the grant on every request.
+
+- Object storage: the engine issues a signed GET URL with a five-minute limit. A
+  revoked grant stops new downloads at once, and an issued URL stops working
+  within five minutes. This window is accepted.
+- Local filesystem: the engine streams the bytes itself after the grant check.
+  Revocation therefore takes effect on the next request, with no window.
+
+Replays use references, never bytes or URLs.
 
 **Abandoned uploads.** A pending upload that has no submission after 24 hours is
-deleted from storage and from the database by a cleanup job. The job writes no
-event, because no run state changes. It logs only counts, never filenames.
+deleted by a cleanup job, together with its file if no other row refers to it.
+The job writes no event, because no run state changes. It logs counts only,
+never filenames.
 
-**Scanning.** A scan is required before a submission is accepted. Without a
-configured scanner, attachment fields are refused at deploy. If the scanner is
-down, or a scan has not finished, the submission is refused with a problem type
-and the upload stays pending. Failure is closed.
+**Scanning.** A scan is required before a submission is accepted. Its purpose is
+to catch malware in a file that one person uploads and another later downloads.
+Attachment fields need a configured scanner, and this applies to both backends.
+Deployments that accept no scanning must say so in config (`scanner = "none"`),
+so the choice is visible. If the scanner is down, or a scan has not finished,
+the submission is refused and the upload stays pending. Failure is closed.
 
 **Limits.** Limits are engine configuration (`AttachmentConfig`), following the
 pattern of `BundleConfig` (ADR-0048). Proposed defaults: 25 MiB per file, 100
@@ -68,60 +84,72 @@ MiB per submission, and a media type allow-list in config. A definition may
 narrow the allow-list but not widen it. All values are proposals until the first
 deployment.
 
-**Filenames and URLs.** Filenames, storage keys and signed URLs stay out of
-events, logs and error bodies. The filename is stored with the protected
-submission and shown only to readers with the grant.
+**Filenames and URLs.** Filenames, storage keys, digests paired with names, and
+signed URLs stay out of events, logs and error bodies. The filename is stored
+with the protected submission and shown only to readers with the grant.
 
 ## Consequences
 
-Operators must run object storage with versioning, a scanner and a backup plan
-before they can use attachments. That is a real cost, and it is why the feature
-is off by default.
+The local filesystem backend needs no extra service, but it has limits. All API
+processes must see the same store directory, so it is one node or a shared
+volume. There is no failover for the files. The directory must be backed up
+together with the database (see below). It must not be served as static files.
 
-The engine stays out of the byte path. Its checks happen at submission, so a
-client that uploads a large file and then fails to submit leaves only a pending
-row to clean up.
+Object storage needs operator effort: versioning, a scanner and a backup plan.
+Attachments stay off unless a deployment configures a backend and a scanner.
 
-Five minutes of access after revocation is a window, not an immediate stop. A
-stricter requirement would need a download gateway that checks each request. We
-do not choose that now because it puts the bytes through the engine.
+Identity by digest makes identical uploads share storage and makes the digest a
+built-in integrity check on each read. It also means that anyone who holds the
+exact file can confirm that it is stored, so the digest must never be a
+credential. Access always goes through the grant check.
 
-Retention and erasure of files follow the deferred data erasure decision
+Object storage keeps the five-minute window after revocation. The local backend
+does not have it. That asymmetry is deliberate: the engine streams the bytes
+there, so checking each request costs nothing extra.
+
+Retention and erasure follow the deferred data erasure decision
 (`docs/notes-to-future-self.md`). Attachments are in its scope, so no file is
-kept past its submission’s erasure.
+kept past its last referring row.
 
-Restoring a database without its objects, or the reverse, leaves submissions
-pointing at missing or stale objects. Restore must check each referenced object
-version and digest. A submission whose object is missing is marked, and nobody
-can download it. This is an open item, see below.
+Restoring the database without its files, or the reverse, leaves rows pointing
+at missing files. Restore must check each referenced digest. A submission whose
+file is missing is marked, and nobody can download it.
 
 ## Open decisions for the owner
 
-These are policy choices. Each needs a decision before this ADR is accepted.
+Answered by the owner on 2026-12-20:
 
-1. **Scanner.** Is a scanner required for every deployment, or only for those
-   that enable attachments? The recommendation above is attachments only.
-2. **Window after revocation.** Accept the five-minute window, or require a
-   gateway? The recommendation is the window.
-3. **Limits.** Confirm or change the proposed defaults, and whether the
-   allow-list ships empty or with a default set.
-4. **Abandoned uploads.** Confirm 24 hours.
-5. **Backup consistency.** What does “consistent” mean for a restored
-   submission: restore from the same point in time for both stores, or verify
-   each reference and mark the broken ones? The recommendation is verify and
-   mark, because object versioning across the two stores cannot be guaranteed by
-   the engine alone.
-6. **Erasure.** Confirm that files fall under the deferred erasure decision.
+- Scanner: required for attachments. Explanation in the scanning section.
+- Window after revocation: accepted for object storage.
+- Limits and the allow-list: proposed defaults accepted.
+- Abandoned uploads: 24 hours.
+- Backup consistency: verify each reference and mark broken ones.
+- Erasure: attachments fall under the deferred erasure decision.
+
+Still to confirm:
+
+1. **Scanner opt-out.** `scanner = "none"` is the only way to run attachments
+   without scanning. Keep it, or refuse attachments without a scanner outright?
+2. **Local backend in a multi-node setup.** The draft says a shared volume. Is
+   that acceptable, or should the local backend refuse to start when more than
+   one API process is configured?
 
 ## Alternatives considered
 
-- **Bytes through the engine.** Simpler for clients and checks every byte, but
-  it makes the API process hold large bodies and makes it own storage. Rejected.
+- **Bytes through the engine for every backend.** Simpler for clients and checks
+  every byte, but the API process holds large bodies. Object storage avoids this
+  by taking the bytes directly, so only the local backend pays it.
 - **Storage URLs supplied by the client.** Rejected. The engine would trust a
   caller-chosen location (threat model, ADR-0066).
 - **Fail open when scanning is down.** Rejected. A file that could not be
   scanned is treated as unsafe.
+- **Opaque object IDs instead of digests.** Keeps files unlinkable across
+  uploads. The cost is no free dedup and no built-in integrity check on read.
+  Not chosen, because the grant check protects access and the digest is only a
+  name.
 
 ## History
 
-- 2026-12-20: Proposed. Draft for review. The open decisions are not accepted.
+- 2026-12-20: Proposed. Draft for review.
+- 2026-12-20: Owner answers recorded. Local filesystem backend and digest-named
+  storage added. Scanner and window decided as above. Still Proposed.
