@@ -285,6 +285,16 @@ the outcome in the relevant ADR or spec.
   locales. Not now. The bundle is the place for them (ADR-0051).
 - **Engine codes in event names.** Resolved: the API stays in English, including
   event type names (ADR-0051).
+- **Voting scenarios for UI test data.** Need a second small bundle with
+  `pw:quorum`. The team example has no voting. Ask the owner before writing the
+  bundle.
+- **Several bundles for human UI testing.** Load more than one process
+  definition so people can click through different processes. Not a priority. No
+  design yet.
+- **Link field marker (ADR-0082).** Open: is `format: "uri"` enough, or is a
+  marker needed to say that the engine checks the field? Decide before the link
+  check is built. The check is needed either way, because the default format
+  checker accepts `javascript:` URIs.
 
 ## Bridges we will cross later
 

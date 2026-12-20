@@ -36,6 +36,10 @@ says:
   characters.
 - A host is required.
 
+The JSON Schema library’s default format checker does not check `uri`. It
+accepts `javascript:alert(1)` as a URI. The engine must run these checks itself,
+and must not rely on `format` alone.
+
 A field that is not a link is not affected.
 
 **Access.** Links are form data. The same field grants apply as for text
