@@ -86,6 +86,7 @@ def test_deploy(
     [
         ([], {"limit": "50"}),
         (["--limit", "2", "--cursor", ID], {"limit": "2", "cursor": ID}),
+        (["--startable"], {"limit": "50", "startable": "true"}),
     ],
 )
 def test_list(

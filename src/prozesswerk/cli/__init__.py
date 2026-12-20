@@ -187,10 +187,14 @@ def deploy(
 def list_definitions(
     limit: Annotated[int, typer.Option(min=1, max=200)] = 50,
     cursor: UUID | None = None,
+    startable: Annotated[
+        bool,
+        typer.Option(help=_("Only the latest versions this account may start.")),
+    ] = False,
     server: Server = None,
 ) -> None:
     """Show one page of deployed versions."""
-    client.run(client.ListDefinitions(limit, cursor), server)
+    client.run(client.ListDefinitions(limit, cursor, startable), server)
 
 
 @definitions.command("show", help=_("Show a deployed definition."))

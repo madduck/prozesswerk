@@ -107,10 +107,11 @@ class Deploy:
 
 @dataclass(frozen=True)
 class ListDefinitions:
-    """Page through deployed versions."""
+    """Page through deployed versions, optionally only startable ones."""
 
     limit: int
     cursor: UUID | None
+    startable: bool = False
 
 
 @dataclass(frozen=True)
@@ -406,6 +407,8 @@ async def _request(
             params = {"limit": str(action.limit)}
             if action.cursor is not None:
                 params["cursor"] = str(action.cursor)
+            if isinstance(action, ListDefinitions) and action.startable:
+                params["startable"] = "true"
             endpoint: str
             page: type[SystemEvents | DefinitionPage | RunPage | TaskPage]
             if isinstance(action, ListWork):

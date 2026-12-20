@@ -93,11 +93,14 @@ def register_definitions(
         access: Annotated[Access, Depends(current)],
         limit: Annotated[int, Query(ge=1, le=200)] = 50,
         cursor: UUID | None = None,
+        startable: bool = False,
     ) -> DefinitionPage:
         response.headers["Cache-Control"] = "no-store"
         with Session(engine) as db:
             try:
-                return deployment.page(db, limit, cursor)
+                return deployment.page(
+                    db, limit, cursor, access.user_id if startable else None
+                )
             except ValueError:
                 raise HTTPException(422) from None
 

@@ -5,6 +5,7 @@ from hashlib import sha256
 from uuid import UUID
 
 from sqlalchemy import func, tuple_
+from sqlalchemy.orm import aliased
 from sqlmodel import Session, col, select
 
 from ..api.schemas import DefinitionPage, DefinitionView
@@ -21,6 +22,7 @@ from ..db.definitions import (
 from .actors import bind_slots
 from .bpmn import BPMN, PW
 from .checklist import check_bundle
+from .execution import startable
 
 
 def deploy(
@@ -144,11 +146,24 @@ def _views(db: Session, rows: list[Definition]) -> list[DefinitionView]:
     ]
 
 
-def page(db: Session, limit: int, cursor: UUID | None) -> DefinitionPage:
-    """List newest versions first, rejecting invalid limits and cursors."""
+def page(
+    db: Session, limit: int, cursor: UUID | None, startable_by: UUID | None = None
+) -> DefinitionPage:
+    """List newest versions first, rejecting invalid limits and cursors.
+
+    With `startable_by`, list only the latest version of each name that the
+    user may start (ADR-0079).
+    """
     if not 1 <= limit <= 200:
         raise ValueError("invalid_limit")
     query = select(Definition)
+    if startable_by is not None:
+        newer = aliased(Definition)
+        latest = select(func.max(newer.version)).where(newer.name == Definition.name)
+        query = query.where(
+            startable(startable_by),
+            Definition.version == latest.scalar_subquery(),
+        )
     if cursor is not None:
         previous = db.get(Definition, cursor)
         if previous is None:

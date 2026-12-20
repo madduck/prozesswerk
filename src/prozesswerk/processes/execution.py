@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import func
+from sqlalchemy import ColumnElement, and_, exists, func, or_
 from sqlmodel import Session, col, select
 
 from ..api.schemas import RunNotice
@@ -42,6 +42,30 @@ def _members(db: Session, definition_id: UUID, slot: str) -> list[UUID]:
             .distinct()
         )
     return list(db.exec(users.order_by(col(User.id))))
+
+
+def startable(user_id: UUID) -> ColumnElement[bool]:
+    """Match definitions whose start rule admits the user, as `_members` does.
+
+    `start` and the catalogue filter both use this clause, so they cannot drift.
+    """
+    member = exists().where(
+        col(GroupMembership.group_id) == col(DefinitionActor.ref),
+        col(GroupMembership.user_id) == user_id,
+    )
+    return exists().where(
+        col(DefinitionStartRule.definition_id) == col(Definition.id),
+        col(DefinitionActor.definition_id) == col(Definition.id),
+        col(DefinitionActor.name) == col(DefinitionStartRule.ref),
+        or_(
+            and_(
+                col(DefinitionActor.kind) == "person",
+                col(DefinitionActor.ref) == user_id,
+            ),
+            and_(col(DefinitionActor.kind) == "group", member),
+        ),
+        exists().where(col(User.id) == user_id, col(User.is_active).is_(True)),
+    )
 
 
 def _event(
@@ -176,13 +200,10 @@ def start(db: Session, definition_id: UUID, access: Access, at: datetime) -> Run
     definition = db.get(Definition, definition_id)
     if definition is None:
         raise LookupError
-    rule = db.exec(
-        select(DefinitionStartRule).where(
-            DefinitionStartRule.definition_id == definition_id
-        )
-    ).one()
-    assert rule.ref is not None
-    if access.user_id not in _members(db, definition_id, rule.ref):
+    admitted = select(Definition.id).where(
+        Definition.id == definition_id, startable(access.user_id)
+    )
+    if db.exec(admitted).first() is None:
         raise PermissionError
     latest = db.exec(
         select(func.max(Definition.version)).where(Definition.name == definition.name)

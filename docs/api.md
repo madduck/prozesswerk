@@ -96,7 +96,7 @@ and exits with status 1.
 | Method and path                 | Purpose                                                                                                                    | Who                    | CLI                      |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ---------------------- | ------------------------ |
 | `POST /definitions`             | Deploys a checklist ZIP with BPMN, templates and assets (ADR-0048). The BPMN includes the start rule (ADR-0035).           | `Designers`            | `definitions deploy`     |
-| `GET /definitions`              | Lists versions by deployment time, newest first.                                                                           | Any authenticated user | `definitions list`       |
+| `GET /definitions`              | Lists versions by deployment time, newest first. With `startable=true`, lists only the latest version of each name that the caller may start. | Any authenticated user | `definitions list`       |
 | `GET /definitions/{id}`         | One definition, with its start rule and declared actors.                                                                   | Any authenticated user | `definitions show`       |
 | `GET /definitions/{id}/summary` | **Planned:** each step with its actor source, form, retry and escalation summary, and any unsupported element (US-DIS-02). | Any authenticated user | `definitions summary`    |
 | `GET /definitions/{id}/xml`     | **Planned:** the deployed BPMN.                                                                                            | Any authenticated user | `definitions show --xml` |
@@ -113,10 +113,11 @@ invitation exchange and session transport are not available yet.
 
 After login, follow these steps:
 
-1. `GET /definitions` lists deployed versions. `POST /runs` takes
-   `{"definition_id":"<uuid>"}`. Choose the latest version. The caller must
-   satisfy the start rule (`any_authenticated`, `person` or `group`). A
-   superseded version returns 409. An existing run keeps its original version.
+1. `GET /definitions?startable=true` lists the latest versions you may start.
+   `POST /runs` takes `{"definition_id":"<uuid>"}`. Choose the latest version.
+   The caller must satisfy the start rule (`any_authenticated`, `person` or
+   `group`). A superseded version returns 409. An existing run keeps its
+   original version.
 2. `GET /runs` lists runs visible to you. `GET /runs/{id}` returns the current
    `status`, `head_seq` and `active_steps`. Each active step has its `id`, its
    `name` and `waiting_on`, the people whose tasks are still waiting (ADR-0071).
