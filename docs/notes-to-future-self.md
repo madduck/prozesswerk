@@ -42,6 +42,17 @@ the outcome in the relevant ADR or spec.
 - **Horizontal scaling.** Single worker (ADR-0025). Trigger: sustained queue
   backlog or the availability target being missed.
 
+## Requested by the UI (Werkbank wishlist)
+
+- **Deadlines in views.** Werkbank wants to show what is overdue and what the
+  engine did about it. Trigger: timers land (implementation plan step 5, after
+  the ADR-0022 strategy catalogue). Then add a nullable `deadline_at` to
+  `TaskView` and to each active step in the run view, from the activation’s
+  deadline. Extend US-RUN-14 and US-DIS-04 with the deadline criteria. Decide
+  whether actors see that a step escalated. A reassignment or route already
+  shows in `waiting_on` and the active steps, but only event readers see
+  `EscalationFired`.
+
 ## Resolved while walking stories
 
 - Deployment group is `Designers` (ADR-0035).
