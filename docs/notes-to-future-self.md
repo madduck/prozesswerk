@@ -296,6 +296,9 @@ the outcome in the relevant ADR or spec.
 
 ## File deliverables (deferred proposal)
 
+[ADR-0081](decisions/0081-attachments-on-submissions.md) answers the questions
+below as a proposal. It is not accepted, so this entry stays open.
+
 When a process needs files, keep their contents in private object storage that
 an operator provides. Evaluate an S3-compatible service first. Prozesswerk
 coordinates the handover, not folders, file editing or general storage. For
