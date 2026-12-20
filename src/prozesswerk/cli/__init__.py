@@ -29,19 +29,25 @@ from ..db.engine import database_engine
 from . import administration, client
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
-admin = typer.Typer(no_args_is_help=True)
+admin = typer.Typer(
+    no_args_is_help=True, help=_("Set up the server as an administrator.")
+)
 app.add_typer(admin, name="admin")
 app.add_typer(administration.users, name="users")
 app.add_typer(administration.groups, name="groups")
-definitions = typer.Typer(no_args_is_help=True)
+definitions = typer.Typer(
+    no_args_is_help=True, help=_("Deploy and inspect process definitions.")
+)
 app.add_typer(definitions, name="definitions")
-runs = typer.Typer(no_args_is_help=True)
+runs = typer.Typer(no_args_is_help=True, help=_("Start, follow and inspect runs."))
 app.add_typer(runs, name="runs")
-tasks = typer.Typer(no_args_is_help=True)
+tasks = typer.Typer(no_args_is_help=True, help=_("List, show and submit your tasks."))
 app.add_typer(tasks, name="tasks")
-sessions = typer.Typer(no_args_is_help=True)
+sessions = typer.Typer(no_args_is_help=True, help=_("Manage user sessions."))
 app.add_typer(sessions, name="sessions")
-system_events = typer.Typer(no_args_is_help=True)
+system_events = typer.Typer(
+    no_args_is_help=True, help=_("Read the administrator audit log.")
+)
 app.add_typer(system_events, name="system-events")
 completion = typer.Typer(
     no_args_is_help=True, help=_("Install or print the shell completion script.")

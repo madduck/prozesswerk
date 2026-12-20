@@ -12,8 +12,10 @@ from ..api.admin_schemas import CreateGroup, GroupPage, UserPage
 from ..api.schemas import LocalCredentials
 from . import client
 
-users = typer.Typer(no_args_is_help=True)
-groups = typer.Typer(no_args_is_help=True)
+users = typer.Typer(no_args_is_help=True, help=_("Manage local user accounts."))
+groups = typer.Typer(
+    no_args_is_help=True, help=_("Manage groups and their memberships.")
+)
 Server = Annotated[
     str | None,
     typer.Option("--server", help=_("Server URL (HTTPS, or HTTP for localhost)")),
