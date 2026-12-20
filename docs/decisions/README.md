@@ -99,4 +99,5 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0078](0078-local-password-change.md)                           | Local password change                             | Accepted                                                                      |
 | [0079](0079-start-forms-and-startable-definitions.md)           | Start forms and startable definitions             | Accepted                                                                      |
 | [0080](0080-participants-rename-slots.md)                       | Participants replace slots                        | Accepted                                                                      |
-| [0081](0081-attachments-on-submissions.md)                      | Attachments on task submissions                   | Accepted                                                                      |
+| [0081](0081-attachments-on-submissions.md)                      | Attachments on task submissions                   | Superseded by ADR-0082                                                        |
+| [0082](0082-links-to-external-documents.md)                     | Links to external documents on submissions        | Accepted                                                                      |

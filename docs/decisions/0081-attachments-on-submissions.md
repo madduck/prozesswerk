@@ -1,6 +1,7 @@
 # ADR-0081: Attachments on task submissions
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR-0082. The code from `9416357` on branch
+  `docs/attachments-adr` is kept only in history.
 - **Specs:** `docs/processes.md`, `docs/api.md`, `docs/data-model.md`,
   `docs/operations.md`, `docs/threat-model.md`
 - **Date:** 2026-12-20
@@ -175,3 +176,5 @@ Still to confirm: nothing.
 - 2026-12-20: Scanner set to ClamAV `clamd`, speaking its own protocol.
   Unscanned attachments require `scanner = "none"`. Still Proposed.
 - 2026-12-20: Accepted by the owner.
+- 2026-12-20: Superseded by ADR-0082. The owner chose links to external
+  documents. The store and scanner code from `9416357` is removed from the tree.

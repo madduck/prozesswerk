@@ -294,29 +294,11 @@ the outcome in the relevant ADR or spec.
 - **Lower-level data model decisions.** Exact table definitions are part of the
   data model spec, not yet written.
 
-## File deliverables (deferred proposal)
+## Files in submissions (superseded)
 
-[ADR-0081](decisions/0081-attachments-on-submissions.md) answers the questions
-below and is accepted. Implementation is pending, so this entry stays open until
-the attachment routes exist. The S3-compatible backend needs a client library,
-which is not yet approved.
-
-When a process needs files, keep their contents in private object storage that
-an operator provides. Evaluate an S3-compatible service first. Prozesswerk
-coordinates the handover, not folders, file editing or general storage. For
-example, Joe and Alice each submit a file. Emily needs both results, not access
-to the bucket or their other work.
-
-- Bind each upload to an assignment and an opaque object ID. Store the immutable
-  object version, size, media type and digest with the protected submission.
-  Keep filenames, credentials and download URLs out of events and logs.
-- Authorise uploads and downloads against the same field grants as text. Never
-  trust a caller-supplied storage URL. Verify size, checksum and scan status
-  before accepting a submission. Replay uses references, not file contents.
-- Decide whether a short-lived signed URL gives an acceptable window after
-  revocation. If access must stop immediately, use a download gateway that
-  checks each request. Decide limits, scanning, abandoned upload cleanup,
-  storage outages, retention, erasure and backup consistency before adoption.
+ADR-0082 replaces file storage with links to external documents. Submitted files
+are out of scope. Revisit only if a real need appears, and then start from
+ADR-0081 and commit `9416357` on `docs/attachments-adr`.
 
 ## Open: guest assignments (ADR-0065)
 
