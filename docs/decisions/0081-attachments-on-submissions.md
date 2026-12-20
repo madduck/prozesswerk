@@ -1,6 +1,6 @@
 # ADR-0081: Attachments on task submissions
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Specs:** `docs/processes.md`, `docs/api.md`, `docs/data-model.md`,
   `docs/operations.md`, `docs/threat-model.md`
 - **Date:** 2026-12-20
@@ -174,3 +174,4 @@ Still to confirm: nothing.
   Still Proposed.
 - 2026-12-20: Scanner set to ClamAV `clamd`, speaking its own protocol.
   Unscanned attachments require `scanner = "none"`. Still Proposed.
+- 2026-12-20: Accepted by the owner.

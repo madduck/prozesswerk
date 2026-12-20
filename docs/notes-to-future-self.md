@@ -297,7 +297,9 @@ the outcome in the relevant ADR or spec.
 ## File deliverables (deferred proposal)
 
 [ADR-0081](decisions/0081-attachments-on-submissions.md) answers the questions
-below as a proposal. It is not accepted, so this entry stays open.
+below and is accepted. Implementation is pending, so this entry stays open until
+the attachment routes exist. The S3-compatible backend needs a client library,
+which is not yet approved.
 
 When a process needs files, keep their contents in private object storage that
 an operator provides. Evaluate an S3-compatible service first. Prozesswerk
