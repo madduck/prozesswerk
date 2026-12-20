@@ -11,6 +11,7 @@ import typer
 from pydantic import TypeAdapter, ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session
+from typer import _completion_shared  # Typer has no public completion API.
 
 from ..api.schemas import (
     Deliverables,
@@ -27,7 +28,7 @@ from ..config.bundle import BundleConfig
 from ..db.engine import database_engine
 from . import administration, client
 
-app = typer.Typer(no_args_is_help=True)
+app = typer.Typer(no_args_is_help=True, add_completion=False)
 admin = typer.Typer(no_args_is_help=True)
 app.add_typer(admin, name="admin")
 app.add_typer(administration.users, name="users")
@@ -42,6 +43,13 @@ sessions = typer.Typer(no_args_is_help=True)
 app.add_typer(sessions, name="sessions")
 system_events = typer.Typer(no_args_is_help=True)
 app.add_typer(system_events, name="system-events")
+completion = typer.Typer(
+    no_args_is_help=True, help=_("Install or print the shell completion script.")
+)
+app.add_typer(completion, name="completion")
+
+PROG_NAME = "pwk"
+COMPLETE_VAR = "_PWK_COMPLETE"
 
 
 def _configure_logging(verbose: bool, quiet: bool) -> None:
@@ -65,6 +73,34 @@ def _configure_logging(verbose: bool, quiet: bool) -> None:
         logging.getLogger(name).setLevel(
             logging.INFO if verbose and not quiet else logging.WARNING
         )
+
+
+@completion.command("install", help=_("Install shell completion for pwk."))
+def install_completion(
+    shell: Annotated[
+        str | None,
+        typer.Argument(help=_("bash, zsh, fish or powershell. Detected if omitted.")),
+    ] = None,
+) -> None:
+    """Write the completion script and source it from the shell config."""
+    name, path = _completion_shared.install(
+        shell=shell, prog_name=PROG_NAME, complete_var=COMPLETE_VAR
+    )
+    typer.echo(
+        _("Installed {shell} completion in {path}.").format(shell=name, path=path)
+    )
+
+
+@completion.command("show", help=_("Print the shell completion script for pwk."))
+def show_completion(
+    shell: Annotated[str, typer.Argument(help=_("bash, zsh, fish or powershell."))],
+) -> None:
+    """Print the script without writing any file."""
+    typer.echo(
+        _completion_shared.get_completion_script(
+            prog_name=PROG_NAME, complete_var=COMPLETE_VAR, shell=shell
+        )
+    )
 
 
 @app.callback()
