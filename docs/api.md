@@ -81,11 +81,11 @@ fit in 5 MiB. The BPMN declares the start rule. For example,
 `pwk definitions deploy draft.zip` reads the rule from `process.bpmn`.
 
 Deploy and show return `id`, `name`, `version`, `bundle_hash`, `start_kind`,
-`start_ref` (the slot name or null for `any_authenticated`) and `actors` (slot
-names mapped to kinds). List returns these records in `items` with
-`next_cursor`. Repacking the same files returns the existing version. Reusing an
-unexpired key for different files returns 409. The server checks `Designers`
-membership on every upload.
+`start_ref` (the slot name or null for `any_authenticated`), `actors` (slot
+names mapped to kinds) and `start_form` (the start form schema, or null). List
+returns these records in `items` with `next_cursor`. Repacking the same files
+returns the existing version. Reusing an unexpired key for different files
+returns 409. The server checks `Designers` membership on every upload.
 
 For an invalid bundle, the 422 problem includes `type` and `path` (null if there
 is no file). BPMN errors include `element`, `line` and `column`. Locations start
@@ -93,14 +93,14 @@ at 1. If a person or group cannot be resolved, `slot` names its declaration.
 `definitions deploy` writes these diagnostic fields as JSON to standard error
 and exits with status 1.
 
-| Method and path                 | Purpose                                                                                                                    | Who                    | CLI                      |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ---------------------- | ------------------------ |
-| `POST /definitions`             | Deploys a checklist ZIP with BPMN, templates and assets (ADR-0048). The BPMN includes the start rule (ADR-0035).           | `Designers`            | `definitions deploy`     |
-| `GET /definitions`              | Lists versions by deployment time, newest first. With `startable=true`, lists only the latest version of each name that the caller may start. | Any authenticated user | `definitions list`       |
-| `GET /definitions/{id}`         | One definition, with its start rule and declared actors.                                                                   | Any authenticated user | `definitions show`       |
-| `GET /definitions/{id}/summary` | **Planned:** each step with its actor source, form, retry and escalation summary, and any unsupported element (US-DIS-02). | Any authenticated user | `definitions summary`    |
-| `GET /definitions/{id}/xml`     | **Planned:** the deployed BPMN.                                                                                            | Any authenticated user | `definitions show --xml` |
-| `POST /definitions/validate`    | **Planned:** validates a bundle without deploying: BPMN subset, templates, variables. Used by the modeler (ADR-0033).      | `Designers`            | `definitions validate`   |
+| Method and path                 | Purpose                                                                                                                                                  | Who                    | CLI                      |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- | ------------------------ |
+| `POST /definitions`             | Deploys a checklist ZIP with BPMN, templates and assets (ADR-0048). The BPMN includes the start rule (ADR-0035).                                         | `Designers`            | `definitions deploy`     |
+| `GET /definitions`              | Lists versions by deployment time, newest first. With `startable=true`, lists only the latest version of each name that the caller may start (ADR-0079). | Any authenticated user | `definitions list`       |
+| `GET /definitions/{id}`         | One definition, with its start rule and declared actors.                                                                                                 | Any authenticated user | `definitions show`       |
+| `GET /definitions/{id}/summary` | **Planned:** each step with its actor source, form, retry and escalation summary, and any unsupported element (US-DIS-02).                               | Any authenticated user | `definitions summary`    |
+| `GET /definitions/{id}/xml`     | **Planned:** the deployed BPMN.                                                                                                                          | Any authenticated user | `definitions show --xml` |
+| `POST /definitions/validate`    | **Planned:** validates a bundle without deploying: BPMN subset, templates, variables. Used by the modeler (ADR-0033).                                    | `Designers`            | `definitions validate`   |
 
 ## Guest tasks (planned)
 
@@ -114,10 +114,10 @@ invitation exchange and session transport are not available yet.
 After login, follow these steps:
 
 1. `GET /definitions?startable=true` lists the latest versions you may start.
-   `POST /runs` takes `{"definition_id":"<uuid>"}`. Choose the latest version.
-   The caller must satisfy the start rule (`any_authenticated`, `person` or
-   `group`). A superseded version returns 409. An existing run keeps its
-   original version.
+   `POST /runs` takes `{"definition_id":"<uuid>"}` and optional `kickoff`
+   values. Choose the latest version. The caller must satisfy the start rule
+   (`any_authenticated`, `person` or `group`). A superseded version returns 409.
+   An existing run keeps its original version.
 2. `GET /runs` lists runs visible to you. `GET /runs/{id}` returns the current
    `status`, `head_seq` and `active_steps`. Each active step has its `id`, its
    `name` and `waiting_on`, the people whose tasks are still waiting (ADR-0071).
@@ -146,8 +146,7 @@ The server returns the original run view while the key is valid. Changing the
 request under that key returns 409.
 
 The checklist path uses one submission per step, including steps assigned to a
-group. It does not yet support kickoff fields, worklist filters, prefill,
-notifications.
+group. It does not yet support worklist filters, prefill, notifications.
 
 `/api/v1/updates` is a WebSocket for change notices (ADR-0072). It sends
 `{"run_id": "<uuid>", "head_seq": 7}` when a run you started, or are or were an
@@ -180,7 +179,7 @@ neither repairs rows nor reads submitted values.
 
 | Method and path               | Purpose                                                                                                                    | Who                                                                     | CLI                 |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------- |
-| `POST /runs`                  | Starts a run from the latest version of a definition.                                                                      | Start rule of the definition                                            | `runs start`        |
+| `POST /runs`                  | Starts a run of a definition. Optional `kickoff` values are checked against its start form (ADR-0079).                     | Start rule of the definition                                            | `runs start`        |
 | `GET /runs`                   | Lists runs by latest activity, newest first. `?team=` keeps runs with an open step bound to that group (US-DIS-06).        | Starter and past or present actors; auditors and administrators see all | `runs list --team`  |
 | `/updates` (WebSocket)        | Change notices for runs you take part in (ADR-0072).                                                                       | Starter and past or present actors                                      | `runs watch`        |
 | `GET /runs/{id}`              | One run, with its projections.                                                                                             | As above                                                                | `runs show`         |
@@ -195,7 +194,6 @@ A run or task you cannot see returns `404`, the same as one that does not exist
 (ADR-0074). Failing the start rule still returns `403`, because the definition
 is already known to the caller.
 
-**Planned:** `POST /runs` will accept optional kickoff data (ADR-0036).
 `GET /runs` will support filters by definition, status, starter and current
 actor (US-DIS-01).
 
@@ -389,9 +387,13 @@ Content-Type: application/json
 If the caller does not match the start rule, the server returns 403. If it
 cannot resolve the first actor, it returns 422 and does not create a run.
 
-**Planned:** a definition can allow kickoff data such as
-`"kickoff": { "first_actor": "group:Finance" }`. If the definition does not
-allow `first_actor`, the server returns 422 (ADR-0036).
+A definition may declare a start form (`pw:startForm`, ADR-0079). Kickoff values
+are checked against it, as task submissions are. For example,
+`"kickoff": { "note": "Urgent", "first_actor": "finance" }` chooses the actor of
+the first step from the declared slots. Values are stored, and the run records
+the reference, not the values. Kickoff values for a definition with no start
+form return 422 with field code `unexpected`. Invalid values return 422 with
+`fields`, and no run is created.
 
 ## Problem types
 

@@ -27,6 +27,15 @@ class Run(SQLModel, table=True):
     completed_at: datetime | None = Field(
         default=None, sa_type=sa.DateTime(timezone=True)
     )
+    kickoff_ref: UUID | None = Field(
+        default=None,
+        sa_column=sa.Column(
+            sa.Uuid,
+            sa.ForeignKey(
+                "data_record.id", use_alter=True, name="run_kickoff_ref_fkey"
+            ),
+        ),
+    )
 
 
 class CommandReceipt(SQLModel, table=True):
@@ -70,7 +79,9 @@ class DataRecord(SQLModel, table=True):
 
     __tablename__ = "data_record"
     __table_args__ = (
-        sa.CheckConstraint("kind = 'form_submission'", name="data_record_kind"),
+        sa.CheckConstraint(
+            "kind IN ('form_submission', 'kickoff')", name="data_record_kind"
+        ),
         sa.CheckConstraint(
             "schema_version > 0 AND created_seq > 0", name="data_record_version_seq"
         ),

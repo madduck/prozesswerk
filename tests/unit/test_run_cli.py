@@ -49,10 +49,23 @@ TASK = {
 }
 
 
+@pytest.mark.parametrize("data", ["[1]", "{", '{"note": "a\\u0000b"}'])
+def test_start_rejects_malformed_kickoff(data: str) -> None:
+    """Refuse kickoff text that is not a storable JSON object, before any request."""
+    result = CliRunner().invoke(app, ["runs", "start", ID, "--data", data])
+    assert result.exit_code == 2, result.output
+
+
 @pytest.mark.parametrize(
     "args, url, body, reply",
     [
-        (["runs", "start", ID], "runs", {"definition_id": ID}, RUN),
+        (["runs", "start", ID], "runs", {"definition_id": ID, "kickoff": {}}, RUN),
+        (
+            ["runs", "start", ID, "--data", '{"note":"x"}'],
+            "runs",
+            {"definition_id": ID, "kickoff": {"note": "x"}},
+            RUN,
+        ),
         (
             ["runs", "list", "--limit", "2", "--cursor", ID],
             f"runs?limit=2&cursor={ID}",

@@ -24,8 +24,10 @@ tasks, shared tasks, parallel branches and optional forms.
 
 - Designers deploy a BPMN process diagram and its files as a ZIP bundle. A
   change creates a new version. Existing runs keep their original version.
-- An authorised starter starts a run from the latest version. Each actor can
-  list their waiting tasks, inspect a form and submit work.
+- An authorised starter starts a run from the latest version. A start form can
+  collect kickoff values and choose the first actor. Starters can list the
+  definitions they may start. Each actor can list their waiting tasks, inspect a
+  form and submit work.
 - Everyone who can see a run sees its open steps and who each step waits on.
 - PostgreSQL stores progress between requests and across server restarts. The
   starter, auditors and administrators can read the ordered history of a run.

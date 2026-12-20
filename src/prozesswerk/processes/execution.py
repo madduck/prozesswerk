@@ -20,7 +20,7 @@ from ..db.runs import Activation, DataRecord, Event, Run, Task
 from . import notices
 from .bpmn import BPMN, PW, parse_bpmn
 from .director import replay
-from .forms import form_errors, task_forms
+from .forms import form_errors, start_form, task_forms
 
 
 class InvalidSubmission(ValueError):
@@ -100,7 +100,12 @@ def _advance(
     xml: bytes,
     finished: Activation | None = None,
     output: UUID | None = None,
+    actor_slot: str | None = None,
 ) -> None:
+    """Open the steps that became ready, overriding their slot if `actor_slot` is set.
+
+    Only `start` sets `actor_slot`, for the single step its start event leads to.
+    """
     completed = db.exec(
         select(Event)
         .where(Event.run_id == run.id, Event.type == "StepCompleted")
@@ -144,7 +149,7 @@ def _advance(
             continue
         actor = node.find(f"{{{BPMN}}}extensionElements/{{{PW}}}actor")
         assert actor is not None
-        slot = actor.attrib["ref"]
+        slot = actor_slot or actor.attrib["ref"]
         members = _members(db, run.definition_id, slot)
         if not members:
             raise ValueError("actor_resolution_failed")
@@ -195,8 +200,20 @@ def _advance(
         )
 
 
-def start(db: Session, definition_id: UUID, access: Access, at: datetime) -> Run:
-    """Check the pinned start rule and open the first assignments."""
+def start(
+    db: Session,
+    definition_id: UUID,
+    access: Access,
+    at: datetime,
+    kickoff: dict[str, object] | None = None,
+) -> Run:
+    """Check the start rule, validate kickoff data and open the first assignments.
+
+    Raises:
+        InvalidSubmission: The kickoff data does not match the start form.
+        ValueError: The chosen first actor has no active members.
+    """
+    kickoff = kickoff or {}
     definition = db.get(Definition, definition_id)
     if definition is None:
         raise LookupError
@@ -210,6 +227,11 @@ def start(db: Session, definition_id: UUID, access: Access, at: datetime) -> Run
     ).one()
     if definition.version != latest:
         raise RequestConflict("superseded_definition")
+    xml = db.get_one(DefinitionAsset, (definition_id, "process.bpmn")).content
+    form = start_form(parse_bpmn(xml))
+    errors = form_errors(form[1] if form else None, kickoff)
+    if errors:
+        raise InvalidSubmission(errors)
     run = Run(
         definition_id=definition_id,
         starter_id=access.user_id,
@@ -219,9 +241,30 @@ def start(db: Session, definition_id: UUID, access: Access, at: datetime) -> Run
     )
     db.add(run)
     db.flush()
-    _event(db, run, at, "RunStarted", access, version=definition.version)
-    xml = db.get_one(DefinitionAsset, (definition_id, "process.bpmn")).content
-    _advance(db, run, at, xml, None)
+    payload: dict[str, object] = {}
+    if kickoff:
+        record = DataRecord(
+            run_id=run.id,
+            kind="kickoff",
+            body=kickoff,
+            schema_version=1,
+            created_seq=1,
+            created_at=at,
+        )
+        db.add(record)
+        db.flush()
+        run.kickoff_ref = record.id
+        payload["kickoff_ref"] = str(record.id)
+    _event(db, run, at, "RunStarted", access, version=definition.version, **payload)
+    first = kickoff.get("first_actor")
+    _advance(
+        db,
+        run,
+        at,
+        xml,
+        None,
+        actor_slot=first if isinstance(first, str) and first else None,
+    )
     return run
 
 

@@ -21,6 +21,7 @@ VIEW = {
     "start_kind": "group",
     "start_ref": "Editors",
     "actors": {"reviewer": "person"},
+    "start_form": None,
 }
 PAGE = {"items": [VIEW], "next_cursor": ID}
 

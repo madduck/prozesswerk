@@ -9,7 +9,7 @@ from ..notifications.templates import compile_template
 from .actors import Slot, actor_slots
 from .bpmn import BPMN, PW, Document, parse_bpmn
 from .bundle import Bundle, read_bundle
-from .forms import task_forms
+from .forms import start_form, task_forms
 from .graph import validate_graph
 
 _B = f"{{{BPMN}}}"
@@ -31,6 +31,7 @@ _ATTRIBUTES = {
     _P + "label": {"action", "done"},
     _P + "completion": {"expr"},
     _P + "form": set[str](),
+    _P + "startForm": set[str](),
     _P + "input": {"step", "field"},
     _P + "deliverable": {"field", "recipient"},
 }
@@ -45,6 +46,41 @@ class Checklist:
     forms: dict[str, dict[str, object]]
     bundle: Bundle
     key: str
+
+
+def _check_start_form(doc: Document, slots: Mapping[str, Slot]) -> None:
+    """Allow `first_actor` only as one declared slot, before a user task.
+
+    Raises:
+        DefinitionError: The start form offers an undeclared or unusable actor.
+    """
+    form = start_form(doc)
+    if form is None:
+        return
+    node, schema = form
+    properties = schema.get("properties")
+    first = properties.get("first_actor") if isinstance(properties, dict) else None
+    if first is None:
+        return
+    start = doc.process.find(_B + "startEvent")
+    assert start is not None
+    (flow,) = (
+        flow
+        for flow in doc.process.findall(_B + "sequenceFlow")
+        if flow.get("sourceRef") == start.get("id")
+    )
+    targets = doc.process.findall(_B + "userTask")
+    first_step = any(task.get("id") == flow.get("targetRef") for task in targets)
+    choices = first.get("enum") if isinstance(first, dict) else None
+    if (
+        not isinstance(first, dict)
+        or first.get("type") != "string"
+        or not isinstance(choices, list)
+        or not choices
+        or not all(isinstance(choice, str) and choice in slots for choice in choices)
+        or not first_step
+    ):
+        raise doc.error("invalid_start_form", node)
 
 
 def check_bundle(raw: bytes) -> Checklist:
@@ -70,9 +106,10 @@ def check_bundle(raw: bytes) -> Checklist:
     for node in doc.lines:
         if node.tag not in _ATTRIBUTES or node.attrib.keys() - _ATTRIBUTES[node.tag]:
             raise doc.error("unsupported_element", node)
-        if (node.tag != _P + "form" and (node.text or "").strip()) or (
-            node.tail or ""
-        ).strip():
+        if (
+            node.tag not in (_P + "form", _P + "startForm")
+            and (node.text or "").strip()
+        ) or (node.tail or "").strip():
             raise doc.error("unexpected_text", node)
         if node.tag.startswith(_P) and any(
             node.tag != _P + "actors" or child.tag != _P + "actor" for child in node
@@ -93,11 +130,17 @@ def check_bundle(raw: bytes) -> Checklist:
         extensions = node.findall(_EXT)
         if not extensions:
             continue
-        if len(extensions) != 1 or node.tag not in (_B + "process", _B + "userTask"):
+        if len(extensions) != 1 or node.tag not in (
+            _B + "process",
+            _B + "startEvent",
+            _B + "userTask",
+        ):
             raise doc.error("unsupported_extensions", node)
         allowed = (
             {"actors", "startRule"}
             if node is process
+            else {"startForm"}
+            if node.tag == _B + "startEvent"
             else {"actor", "label", "completion", "form", "input", "deliverable"}
         )
         seen: set[tuple[str, str, str]] = set()
@@ -145,6 +188,7 @@ def check_bundle(raw: bytes) -> Checklist:
             if name == "actor" and child.get("source") != "slot":
                 raise doc.error("unsupported_actor", child)
 
+    _check_start_form(doc, slots)
     rule = process.find(f"{_EXT}/{_P}startRule")
     if rule is None:
         raise doc.error("missing_start_rule", process)

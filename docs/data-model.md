@@ -97,7 +97,7 @@ rebuildable from events.
 | `park_reason`   | enum, nullable                           | Set while `status` is `parked`. Values: `ServiceExhausted`, `ActorResolutionFailed`, `InvalidCompletion`, `InvalidQuorum`, `NoRouteAvailable`, `OutcomeUnknown`. |
 | `head_seq`      | integer                                  | Sequence number of the last event. Used to order writes (see below).                                                                                             |
 | `started_at`    | timestamptz                              |                                                                                                                                                                  |
-| `kickoff_ref`   | uuid, nullable, references `data_record` | Kickoff data, if the start form was used (ADR-0036). Set at start, never updated.                                                                                |
+| `kickoff_ref`   | uuid, nullable, references `data_record` | Kickoff data, if the start form was used (ADR-0079). Set once, in the start transaction.                                                                         |
 | `completed_at`  | timestamptz, nullable                    | Cleared when a completed run is reopened (ADR-0038). The history stays in the events.                                                                            |
 
 Constraints: `park_reason` is null unless `status = 'parked'`.
@@ -336,8 +336,8 @@ can rely on the record existing unless it has been redacted.
   (ADR-0037).
 - **Service results.** `service_attempt.result_ref` points to the record. Replay
   uses the recorded result and never calls the tool again.
-- **Kickoff.** `run.kickoff_ref` points to the start-form record, if one was
-  used.
+- **Kickoff.** `run.kickoff_ref` points to the kickoff record
+  (`kind = 'kickoff'`), if the start form was given values (ADR-0079).
 
 ### Field hashes
 

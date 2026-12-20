@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Mapping
+from xml.etree.ElementTree import Element
 
 from jsonschema import Draft202012Validator, FormatChecker, SchemaError  # type: ignore[import-untyped]
 from referencing import Registry
@@ -38,6 +39,21 @@ def _check(schema: object, definitions: dict[str, object], ancestors: set[int]) 
         _check(child, definitions, path)
 
 
+def _schema(doc: Document, node: Element, code: str) -> dict[str, object]:
+    """Read one embedded object schema, rejecting anything the validator cannot check."""
+    try:
+        if len(node):
+            raise ValueError
+        schema = json.loads(node.text or "")
+        if not isinstance(schema, dict) or schema.get("type") != "object":
+            raise ValueError
+        Draft202012Validator.check_schema(schema)
+        _check(schema, schema.get("$defs", {}), set())
+    except (ValueError, KeyError, TypeError, RecursionError, SchemaError) as error:
+        raise doc.error(code, node) from error
+    return schema
+
+
 def task_forms(doc: Document) -> dict[str, dict[str, object]]:
     """Return checked forms keyed by task ID after graph validation."""
     forms = {}
@@ -45,19 +61,19 @@ def task_forms(doc: Document) -> dict[str, dict[str, object]]:
         nodes = task.findall(f"{{{BPMN}}}extensionElements/{{{PW}}}form")
         if not nodes:
             continue
-        node = nodes[0]
-        try:
-            if len(nodes) > 1 or len(node):
-                raise ValueError
-            schema = json.loads(node.text or "")
-            if not isinstance(schema, dict) or schema.get("type") != "object":
-                raise ValueError
-            Draft202012Validator.check_schema(schema)
-            _check(schema, schema.get("$defs", {}), set())
-        except (ValueError, KeyError, TypeError, RecursionError, SchemaError) as error:
-            raise doc.error("invalid_form", node) from error
-        forms[task.attrib["id"]] = schema
+        if len(nodes) > 1:
+            raise doc.error("invalid_form", nodes[0])
+        forms[task.attrib["id"]] = _schema(doc, nodes[0], "invalid_form")
     return forms
+
+
+def start_form(doc: Document) -> tuple[Element, dict[str, object]] | None:
+    """Return the start event's checked form and its node, if it has one."""
+    (start,) = doc.process.findall(f"{{{BPMN}}}startEvent")
+    nodes = start.findall(f"{{{BPMN}}}extensionElements/{{{PW}}}startForm")
+    if not nodes:
+        return None
+    return nodes[0], _schema(doc, nodes[0], "invalid_start_form")
 
 
 def form_errors(

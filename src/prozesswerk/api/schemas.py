@@ -1,15 +1,40 @@
 """Wire models shared by the API and command-line client."""
 
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+)
 
 from ..auth.fields import StoredText
 from ..config.oidc import Endpoint
 
 StartKind = Literal["any_authenticated", "group", "person"]
+
+
+def _storable(data: dict[str, object]) -> dict[str, object]:
+    """Reject NUL in JSONB keys and strings, including nested values."""
+    pending: list[object] = [data]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, dict):
+            pending.extend(item.keys())
+            pending.extend(item.values())
+        elif isinstance(item, list):
+            pending.extend(item)
+        elif isinstance(item, str) and "\x00" in item:
+            raise ValueError("nul_in_text")
+    return data
+
+
+StoredData = Annotated[dict[str, object], AfterValidator(_storable)]
 
 
 class Deliverables(BaseModel):
@@ -40,6 +65,7 @@ class DefinitionView(BaseModel):
     start_kind: StartKind
     start_ref: str | None
     actors: dict[str, str]
+    start_form: dict[str, object] | None
 
 
 class DefinitionPage(BaseModel):
@@ -50,10 +76,11 @@ class DefinitionPage(BaseModel):
 
 
 class StartRun(BaseModel):
-    """Start a checklist pinned to one version."""
+    """Start a checklist pinned to one version, with optional kickoff data."""
 
     model_config = ConfigDict(extra="forbid")
     definition_id: UUID
+    kickoff: StoredData = Field(default_factory=dict)
 
 
 class Submission(BaseModel):
@@ -61,23 +88,7 @@ class Submission(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     head_seq: int = Field(strict=True, ge=1)
-    data: dict[str, object] = Field(default_factory=dict)
-
-    @field_validator("data")
-    @classmethod
-    def storable(cls, data: dict[str, object]) -> dict[str, object]:
-        """Reject NUL in JSONB keys and strings, including nested values."""
-        pending: list[object] = [data]
-        while pending:
-            item = pending.pop()
-            if isinstance(item, dict):
-                pending.extend(item.keys())
-                pending.extend(item.values())
-            elif isinstance(item, list):
-                pending.extend(item)
-            elif isinstance(item, str) and "\x00" in item:
-                raise ValueError("nul_in_text")
-        return data
+    data: StoredData = Field(default_factory=dict)
 
 
 class ReplayReport(BaseModel):

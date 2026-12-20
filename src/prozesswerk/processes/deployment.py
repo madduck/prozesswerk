@@ -20,9 +20,10 @@ from ..db.definitions import (
     DeploymentReceipt,
 )
 from .actors import bind_slots
-from .bpmn import BPMN, PW
+from .bpmn import BPMN, PW, parse_bpmn
 from .checklist import check_bundle
 from .execution import startable
+from .forms import start_form
 
 
 def deploy(
@@ -133,6 +134,15 @@ def _views(db: Session, rows: list[Definition]) -> list[DefinitionView]:
         select(DefinitionActor).where(col(DefinitionActor.definition_id).in_(ids))
     ):
         actors[slot.definition_id][slot.name] = slot.kind
+    forms: dict[UUID, dict[str, object] | None] = {}
+    for definition_id, content in db.exec(
+        select(DefinitionAsset.definition_id, DefinitionAsset.content).where(
+            col(DefinitionAsset.definition_id).in_(ids),
+            DefinitionAsset.path == "process.bpmn",
+        )
+    ):
+        form = start_form(parse_bpmn(content))
+        forms[definition_id] = form[1] if form else None
     return [
         DefinitionView.model_validate(
             {
@@ -140,6 +150,7 @@ def _views(db: Session, rows: list[Definition]) -> list[DefinitionView]:
                 "start_kind": rules[row.id].kind,
                 "start_ref": rules[row.id].ref,
                 "actors": actors[row.id],
+                "start_form": forms[row.id],
             }
         )
         for row in rows

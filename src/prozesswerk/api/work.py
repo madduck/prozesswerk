@@ -64,7 +64,7 @@ def _command(
             raise RequestConflict
         return RunView.model_validate(previous.result)
     if isinstance(body, StartRun):
-        run = execution.start(db, body.definition_id, access, at)
+        run = execution.start(db, body.definition_id, access, at, body.kickoff)
     else:
         assert task_id is not None
         run = execution.submit(db, task_id, access, body.head_seq, body.data, at)

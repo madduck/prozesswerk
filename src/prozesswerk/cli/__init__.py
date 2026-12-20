@@ -1,5 +1,6 @@
 """Command-line entry point for prozesswerk."""
 
+import json
 import logging
 from datetime import UTC, datetime
 from gettext import gettext as _
@@ -208,10 +209,21 @@ Limit = Annotated[int, typer.Option(min=1, max=200)]
 
 @runs.command("start", help=_("Start a run from a deployed definition."))
 def start_run(
-    definition_id: UUID, idempotency_key: UUID | None = None, server: Server = None
+    definition_id: UUID,
+    data: Annotated[
+        str | None,
+        typer.Option(help=_("Kickoff values as a JSON object, for its start form.")),
+    ] = None,
+    idempotency_key: UUID | None = None,
+    server: Server = None,
 ) -> None:
     """Start a run and show its progress."""
-    body = StartRun(definition_id=definition_id)
+    try:
+        body = StartRun.model_validate(
+            {"definition_id": definition_id, "kickoff": json.loads(data or "{}")}
+        )
+    except ValueError:
+        raise typer.BadParameter(_("--data must be a JSON object.")) from None
     client.run(client.RunChange("runs", body, idempotency_key or uuid4()), server)
 
 

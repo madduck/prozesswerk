@@ -146,7 +146,7 @@ and events. We allow seven node types and sequence flows:
 
 | Element            | Notes                                                                   |
 | ------------------ | ----------------------------------------------------------------------- |
-| `startEvent`       | One per process. Starts a run.                                          |
+| `startEvent`       | One per process. Starts a run. May carry `pw:startForm` (ADR-0079).     |
 | `endEvent`         | Completes the run. Several are allowed.                                 |
 | `userTask`         | Requires `pw:actor`. A form is optional.                                |
 | `serviceTask`      | Calls a named engine tool. Requires `pw:call`.                          |
@@ -273,7 +273,8 @@ Rules:
   inactive or a group is empty. That parks the run (see Parking).
 - Group membership is read at activation and frozen for the step.
 - The kickoff's first actor is chosen from declared slots, or fixed by the
-  definition.
+  definition. A start form offers the choice through a `first_actor` enum, and
+  only when the start event leads straight to a user task (ADR-0079).
 - Visibility follows the people who have been actors on a run. A person in no
   declared slot never sees the run through the process.
 
