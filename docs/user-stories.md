@@ -85,6 +85,20 @@ account that must no longer sign in, so a leaver cannot act with it.
   enabled login method.
 - Only members of `Administrators` may deactivate an account.
 
+**US-AUTH-07. Changing a local password.** As an account holder, I change my
+local password, and as an administrator I set one for an account, so people can
+recover access without an identity provider.
+
+- I give my current password to change my own, and the login limits apply to
+  wrong attempts.
+- The new password has at least 12 characters.
+- The change ends the account’s other sessions. My current session stays signed
+  in.
+- An administrator can set another account’s password without the current one.
+  The change ends all of that account’s sessions.
+- The change is recorded in the system log as `PasswordChanged`.
+- A retry with the same key does not change the password again.
+
 ## Designing processes
 
 **US-DES-01. Deploying a definition.** As a holder of the deployment privilege,

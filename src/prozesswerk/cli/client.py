@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import sys
 from asyncio import sleep
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from gettext import gettext as _
 from hashlib import sha256
 from pathlib import Path
@@ -38,6 +38,7 @@ from ..api.admin_schemas import (
     GroupPage,
     GroupView,
     MembershipResult,
+    PasswordChange,
     UserPage,
     UserView,
 )
@@ -170,6 +171,16 @@ class Create:
 
 
 @dataclass(frozen=True)
+class SetPassword:
+    """One local password change and its retry key. Passwords stay out of reprs."""
+
+    user_id: UUID
+    password: str = field(repr=False)
+    current_password: str | None = field(repr=False)
+    key: str
+
+
+@dataclass(frozen=True)
 class Membership:
     """Change one local membership."""
 
@@ -181,6 +192,7 @@ Action = (
     Get
     | Create
     | Membership
+    | SetPassword
     | RunChange
     | ListWork
     | Literal["login", "whoami", "logout"]
@@ -362,6 +374,17 @@ async def _request(
             )
             response.raise_for_status()
             typer.echo(view.model_validate_json(response.content).model_dump_json())
+        elif isinstance(action, SetPassword):
+            headers["Idempotency-Key"] = action.key
+            change = PasswordChange(
+                password=action.password, current_password=action.current_password
+            )
+            response = await http.post(
+                f"users/{action.user_id}/password",
+                json=change.model_dump(exclude_none=True),
+                headers=headers,
+            )
+            response.raise_for_status()
         elif isinstance(action, Membership):
             response = await http.request(
                 action.method, action.endpoint, headers=headers

@@ -347,6 +347,12 @@ To deactivate an account, run
 refuses while the account holds waiting tasks. Reassign those tasks first
 (ADR-0077).
 
+To set a local password as an administrator, run
+`uv run pwk users set-password USER_ID`. The command prompts for the new
+password twice. To change your own password, add `--current` and answer the
+current password prompt first. The account’s other sessions end, and your
+current session stays signed in (ADR-0078).
+
 For device login, run `uv run pwk auth login`. Open the displayed verification
 URL and enter the code. Your provider must advertise a device authorisation
 endpoint and allow the confidential client to use that grant. If it does not,

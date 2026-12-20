@@ -56,6 +56,16 @@ class DeactivateRequest(BaseModel):
     reason: StoredText = Field(min_length=1, max_length=1024, pattern=r"\S")
 
 
+class PasswordChange(BaseModel):
+    """A new local password, and the current one when changing your own."""
+
+    model_config = ConfigDict(hide_input_in_errors=True, extra="forbid")
+    password: str = Field(min_length=12, max_length=4096, repr=False)
+    current_password: str | None = Field(
+        default=None, min_length=1, max_length=4096, repr=False
+    )
+
+
 class MembershipResult(BaseModel):
     """Whether the request changed the account or its local membership."""
 

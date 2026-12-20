@@ -1,10 +1,13 @@
 """Administer accounts and local grants in the caller’s transaction."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
+from hashlib import sha256
+from ipaddress import IPv4Address, IPv6Address
 from uuid import UUID
 
 from argon2 import PasswordHasher, Type
-from sqlalchemy import or_, text
+from argon2.exceptions import VerificationError
+from sqlalchemy import func, or_, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import Session, col, select
 
@@ -17,9 +20,12 @@ from ..db.identity import (
     Source,
     User,
 )
-from ..db.runs import Task
+from ..db.runs import CommandReceipt, Task
 from .groups import effective_groups
+from .local import LocalLogin, Refusal
 from .sessions import end_open_sessions
+
+_PASSWORD_OPERATION = "set_password"
 
 
 def require_admin(db: Session, actor_id: UUID) -> None:
@@ -236,3 +242,86 @@ def deactivate_user(
     )
     db.flush()
     return True
+
+
+def change_password(
+    db: Session,
+    actor_id: UUID,
+    user_id: UUID,
+    password: str,
+    *,
+    current: str | None,
+    session_id: UUID,
+    login: LocalLogin,
+    address: IPv4Address | IPv6Address,
+    key: UUID,
+    retention: timedelta,
+    at: datetime,
+) -> Refusal | None:
+    """Set a local password and end the account’s other sessions.
+
+    An account holder must give the current password, checked with the login
+    limits. An administrator may set another account’s password without it.
+    A retry with the same key succeeds when the new password matches the
+    stored hash, without asking for the current password again.
+
+    Returns:
+        ``Refusal`` when the current password is wrong or limited. The caller
+        must commit before it reports the refusal.
+
+    Raises:
+        PermissionError: The actor may not change this password.
+        LookupError: The account has no local password.
+        ValueError: The key was used for a different account or password.
+    """
+    identity = (actor_id, _PASSWORD_OPERATION, key)
+    db.exec(select(func.pg_advisory_xact_lock(func.hashtext(f"command:{identity}"))))
+    if actor_id != user_id:
+        require_admin(db, actor_id)
+    credential = db.get(LocalCredential, user_id, with_for_update=True)
+    if credential is None:
+        raise LookupError("local_account_not_found")
+    fingerprint = sha256(user_id.bytes).digest()
+    previous = db.get(CommandReceipt, identity)
+    if previous is not None and previous.expires_at > at:
+        if previous.fingerprint != fingerprint:
+            raise ValueError
+        try:
+            PasswordHasher(type=Type.ID).verify(credential.password_hash, password)
+        except VerificationError:
+            raise ValueError from None
+        return None
+    if actor_id == user_id:
+        if current is None:
+            raise PermissionError("current_password_required")
+        username = db.exec(
+            select(Identity.subject).where(
+                Identity.provider == "local", Identity.user_id == user_id
+            )
+        ).one()
+        checked = login.verify(db, username, current, address, at=at)
+        if isinstance(checked, Refusal):
+            return checked
+    credential.password_hash = PasswordHasher(type=Type.ID).hash(password)
+    db.add(credential)
+    end_open_sessions(
+        db,
+        actor_id,
+        user_id,
+        "password changed",
+        at=at,
+        keep=session_id if actor_id == user_id else None,
+    )
+    _audit(db, actor_id, at, SystemEventType.PasswordChanged, user_id=user_id)
+    db.merge(
+        CommandReceipt(
+            actor_id=actor_id,
+            operation=_PASSWORD_OPERATION,
+            key=key,
+            fingerprint=fingerprint,
+            result={},
+            expires_at=at + retention,
+        )
+    )
+    db.flush()
+    return None

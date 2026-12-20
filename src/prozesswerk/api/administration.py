@@ -4,17 +4,19 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from hashlib import sha256
+from ipaddress import ip_address
 from typing import Annotated, TypeVar
 from uuid import UUID
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from sqlalchemy import Engine, func
 from sqlalchemy.exc import NoResultFound
 from sqlmodel import Session, select
 
 from ..auth import administration
+from ..auth.local import LocalLogin, Refusal
 from ..auth.tokens import Access
 from ..db.identity import Group, LocalCredential, User
 from ..db.runs import CommandReceipt
@@ -25,6 +27,7 @@ from .admin_schemas import (
     GroupPage,
     GroupView,
     MembershipResult,
+    PasswordChange,
     UserPage,
     UserView,
 )
@@ -58,6 +61,7 @@ def register_administration(
     clock: Callable[[], datetime],
     enabled_providers: frozenset[str],
     retention: timedelta,
+    login: LocalLogin | None,
 ) -> None:
     """Register account, group and local membership operations."""
     current = authentication.current_user
@@ -214,6 +218,45 @@ def register_administration(
                     enabled_providers=enabled_providers,
                 )
             )
+
+    if login is not None:
+
+        @app.post(
+            "/api/v1/users/{user_id}/password",
+            status_code=204,
+            responses=problems(401, 403, 404, 409, 422, 429),
+        )
+        def set_password(
+            user_id: UUID,
+            body: PasswordChange,
+            key: Key,
+            request: Request,
+            response: Response,
+            access: Annotated[Access, Depends(current)],
+        ) -> None:
+            if request.client is None:
+                raise HTTPException(400)
+            with transaction(response) as db:
+                refusal = administration.change_password(
+                    db,
+                    access.user_id,
+                    user_id,
+                    body.password,
+                    current=body.current_password,
+                    session_id=access.session_id,
+                    login=login,
+                    address=ip_address(request.client.host),
+                    key=key,
+                    retention=retention,
+                    at=clock(),
+                )
+            if refusal is Refusal.limited:
+                raise HTTPException(429)
+            if refusal is not None:
+                raise HTTPException(
+                    403,
+                    detail={"type": problem_type("current_password_incorrect")},
+                )
 
     @app.put(
         "/api/v1/users/{user_id}/local-groups/{group}",

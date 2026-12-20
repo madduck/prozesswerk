@@ -5,6 +5,7 @@ from enum import Enum
 from hashlib import sha256
 from ipaddress import IPv4Address, IPv6Address
 from secrets import token_urlsafe
+from uuid import UUID
 
 from argon2 import PasswordHasher, Type
 from argon2.exceptions import VerifyMismatchError
@@ -43,7 +44,25 @@ class LocalLogin:
         *,
         at: datetime,
     ) -> Tokens | Refusal:
-        """Check credentials. The caller must commit refusals to retain failures."""
+        """Check credentials and issue a session. Refusals need committing."""
+        result = self.verify(db, username, password, address, at=at)
+        if isinstance(result, Refusal):
+            return result
+        return issue_local(db, self.sessions, result, at=at)
+
+    def verify(
+        self,
+        db: Session,
+        username: str,
+        password: str,
+        address: IPv4Address | IPv6Address,
+        *,
+        at: datetime,
+    ) -> UUID | Refusal:
+        """Return the active account’s ID for valid credentials, without a session.
+
+        The caller must commit refusals to retain failures.
+        """
         counters = []
         # Lock IP first so a blocked client cannot allocate rows for new usernames.
         for name, limit in (
@@ -81,7 +100,7 @@ class LocalLogin:
             pass
         else:
             if active and user_id is not None:
-                return issue_local(db, self.sessions, user_id, at=at)
+                return user_id
         for counter in counters:
             counter.failures += 1
         return Refusal.invalid

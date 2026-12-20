@@ -25,7 +25,8 @@ would remain. Count both sources. Never change an OIDC grant.
 Use command receipts for creation (ADR-0045). Fingerprint only the account or
 group name. On a user retry, verify the supplied password against the account’s
 Argon2 hash. Never store a password or fast password digest in a receipt.
-Revisit this check before adding password changes.
+Reviewed on 2026-12-20 before password changes; the rules hold for them too
+(ADR-0078).
 
 Record `LocalUserCreated`, `GroupCreated`, `MembershipAdded` or
 `MembershipRemoved` in the same transaction as the change. Record the actor,
@@ -41,3 +42,5 @@ removals. A provider can still withdraw its own grants during sync.
 ## History
 
 - 2026-12-17: Accepted.
+- 2026-12-20: Creation retries reviewed before password changes (ADR-0078). No
+  change to the creation path was needed.

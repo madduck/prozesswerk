@@ -66,7 +66,8 @@ sizes. _Test:_ an oversized body is refused before parsing.
 
 **T-08. Credential stuffing on local accounts.** _Control:_ rate limits per
 username and per IP, and identical responses for unknown users and wrong
-passwords (ADR-0004). _Test:_ repeated failures are limited.
+passwords (ADR-0004). A password change that checks the current password uses
+the same limits (ADR-0078). _Test:_ repeated failures are limited.
 
 **T-09. Stolen access token.** _Control:_ 5-minute lifetime; revocation at
 refresh; administrator revocation (ADR-0046). _Test:_ a revoked session cannot

@@ -164,8 +164,8 @@ the outcome in the relevant ADR or spec.
 - `prozesswerk.auth.administration` uses `ON CONFLICT DO NOTHING` and locks
   `group_membership` in `SHARE ROW EXCLUSIVE` mode.
   `prozesswerk.api.administration` serialises retries with a transaction
-  advisory lock. Before adding password changes, review creation retries
-  (ADR-0067).
+  advisory lock. The creation retries were reviewed before password changes
+  (ADR-0067, ADR-0078).
 
 - `prozesswerk.auth.local` inserts missing counters with
   `ON CONFLICT DO NOTHING` and locks them with `FOR UPDATE`.

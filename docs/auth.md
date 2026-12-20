@@ -35,8 +35,8 @@ explicit admin action and is out of scope for now.
 Local auth is off by default and enabled with `AuthConfig.local_enabled`.
 
 - Accounts are created by `pwk users create`. There is no self-registration, and
-  no self-service or email-based password reset. Administrator password changes
-  are planned.
+  no self-service or email-based password reset. Passwords change through
+  `POST /users/{id}/password` (ADR-0078), described below.
 - Usernames, provider profile fields, group names and audit reasons must be
   valid UTF-8 text without NUL characters. Reject invalid claims before changing
   the profile or memberships.
@@ -154,6 +154,29 @@ digests in `spent_refresh`.
 
 Only the engine verifies access tokens. If another service must verify them,
 move to asymmetric signing first and record that decision below.
+
+## Password changes
+
+`POST /users/{id}/password` sets a local password. The new password has 12 to
+4096 characters, and the request needs an `Idempotency-Key`.
+
+- An account holder changes their own password with `current_password`. The
+  check uses the login limits and counts failures for the same username and IP
+  as login. A wrong password returns 403 `current_password_incorrect`. A limited
+  account returns 429.
+- An administrator sets another account’s password without the current one.
+- The change ends the account’s other sessions in the same transaction. The
+  holder keeps the session that made the request. An administrator’s change ends
+  all of the target’s sessions. Access tokens already issued last until the
+  5-minute TTL.
+- The change is recorded as `PasswordChanged`, with the actor and the account.
+  Each ended session is recorded as `SessionRevoked` with the reason “password
+  changed”.
+- A retry with the same key returns 204 when the new password matches the stored
+  hash. It does not ask for the current password again. A different password
+  under that key returns 409 `idempotency_conflict`.
+- Accounts without a local password, such as identity-provider-only accounts,
+  return 404.
 
 ## Group membership
 

@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 import typer
 from pydantic import ValidationError
 
-from ..api.admin_schemas import CreateGroup, GroupPage, UserPage
+from ..api.admin_schemas import CreateGroup, GroupPage, PasswordChange, UserPage
 from ..api.schemas import LocalCredentials
 from . import client
 
@@ -81,6 +81,40 @@ def deactivate_user(
     """Print whether the account changed."""
     client.run(
         client.Deactivate(user_id, reason, str(idempotency_key or uuid4())), server
+    )
+
+
+@users.command("set-password", help=_("Set a local account’s password."))
+def set_password(
+    user_id: UUID,
+    current: Annotated[
+        bool,
+        typer.Option(help=_("Prompt for your current password (your own account).")),
+    ] = False,
+    idempotency_key: UUID | None = None,
+    server: Server = None,
+) -> None:
+    """Prompt for the passwords without displaying them."""
+    current_password = (
+        typer.prompt(_("Current password"), hide_input=True, err=True)
+        if current
+        else None
+    )
+    password = typer.prompt(
+        _("New password"),
+        hide_input=True,
+        confirmation_prompt=_("Repeat new password"),
+        err=True,
+    )
+    try:
+        PasswordChange(password=password, current_password=current_password)
+    except ValidationError:
+        raise typer.BadParameter(_("Invalid password.")) from None
+    client.run(
+        client.SetPassword(
+            user_id, password, current_password, str(idempotency_key or uuid4())
+        ),
+        server,
     )
 
 

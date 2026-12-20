@@ -96,3 +96,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0075](0075-team-queue-within-run-visibility.md)                | Team queue within run visibility                  | Accepted                                                                      |
 | [0076](0076-public-sign-in-methods.md)                          | Public sign-in methods                            | Accepted                                                                      |
 | [0077](0077-account-deactivation.md)                            | Account deactivation                              | Accepted                                                                      |
+| [0078](0078-local-password-change.md)                           | Local password change                             | Accepted                                                                      |

@@ -26,6 +26,7 @@ ADMIN_ROUTES = {
     ("put", "/api/v1/users/{user_id}/local-groups/{group}"),
     ("delete", "/api/v1/users/{user_id}/local-groups/{group}"),
     ("post", "/api/v1/users/{user_id}/deactivate"),
+    ("post", "/api/v1/users/{user_id}/password"),
 }
 
 
@@ -110,9 +111,18 @@ def test_administration_commands(
             assert json.loads(command("groups", verb, user_id, name)) == {
                 "changed": changed
             }
+    command("users", "set-password", user_id, stdin="short\nshort\n", code=2)
+    command("users", "set-password", user_id, stdin=(password + "\n") * 2)
     command("auth", "login", "--local", "joe", stdin=password + "\n")
     assert name not in json.loads(command("auth", "whoami"))["groups"]
     command("users", "list", code=1)
+    command(
+        "users",
+        "set-password",
+        user_id,
+        "--current",
+        stdin=f"{password}\n{password}\n{password}\n",
+    )
     command("auth", "login", "--local", "jane", stdin=CREDS["password"] + "\n")
     deactivate = ("users", "deactivate", user_id, "--reason", "left the team")
     assert json.loads(command(*deactivate)) == {"changed": True}
@@ -165,6 +175,8 @@ def test_administration_errors(app_database: Engine) -> None:
                 body = local if route.endswith("users") else {"name": "Review"}
                 if route.endswith("deactivate"):
                     body = {"reason": "left the team"}
+                if route.endswith("password"):
+                    body = {"password": "a-long-enough-password"}
                 response = await http.request(
                     method, url, json=body if method == "post" else None
                 )

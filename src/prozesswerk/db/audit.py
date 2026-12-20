@@ -19,6 +19,7 @@ class SystemEventType(StrEnum):
     MembershipAdded = "MembershipAdded"
     MembershipRemoved = "MembershipRemoved"
     UserDeactivated = "UserDeactivated"
+    PasswordChanged = "PasswordChanged"
 
 
 class SystemEvent(SQLModel, table=True):

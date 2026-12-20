@@ -214,7 +214,13 @@ def create_app(
     if federation:
         enabled_providers.add(f"oidc:{federation.provider.issuer}")
     register_administration(
-        app, engine, authentication, clock, frozenset(enabled_providers), retention
+        app,
+        engine,
+        authentication,
+        clock,
+        frozenset(enabled_providers),
+        retention,
+        login,
     )
     register_definitions(app, engine, authentication, clock, retention)
     register_work(app, engine, authentication, clock, retention, data_engine)

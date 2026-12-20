@@ -331,19 +331,23 @@ def revoke_user_sessions(
 
 
 def end_open_sessions(
-    db: Session, actor_id: UUID, user_id: UUID, reason: str, *, at: datetime
+    db: Session,
+    actor_id: UUID,
+    user_id: UUID,
+    reason: str,
+    *,
+    at: datetime,
+    keep: UUID | None = None,
 ) -> int:
-    """End every open session of a user, auditing each one, and return the count."""
-    rows = db.exec(
-        select(LoginSession)
-        .where(
-            LoginSession.user_id == user_id,
-            col(LoginSession.revoked_at).is_(None),
-            LoginSession.expires_at > at,
-        )
-        .order_by(col(LoginSession.id))
-        .with_for_update()
-    ).all()
+    """End a user’s open sessions except `keep`, audit each one, and count them."""
+    statement = select(LoginSession).where(
+        LoginSession.user_id == user_id,
+        col(LoginSession.revoked_at).is_(None),
+        LoginSession.expires_at > at,
+    )
+    if keep is not None:
+        statement = statement.where(col(LoginSession.id) != keep)
+    rows = db.exec(statement.order_by(col(LoginSession.id)).with_for_update()).all()
     for row in rows:
         _revoke(db, row.id, at=at)
         db.add(

@@ -278,28 +278,36 @@ in each deployment (ADR-0049).
 ## Administration (`admin`)
 
 Active administrators can create and list users and groups and change local
-memberships. Password changes are planned. Use `X-Prozesswerk-Request: 1` for
-POST, PUT and DELETE. On creation, send a UUID `Idempotency-Key` and either
-`username` and `password` for a user or `name` for a group. Creation
-returns 201. Reuse the key only with identical input. A conflict returns 409.
-Both lists accept `limit` and `cursor` and return `items` and `next_cursor`.
+memberships. Use `X-Prozesswerk-Request: 1` for POST, PUT and DELETE. On
+creation, send a UUID `Idempotency-Key` and either `username` and `password` for
+a user or `name` for a group. Creation returns 201. Reuse the key only with
+identical input. A conflict returns 409. Both lists accept `limit` and `cursor`
+and return `items` and `next_cursor`.
 
 Use the user UUID and group name to change a local membership. Repeating the
 change returns `{"changed":false}`. A missing target returns 404. Removing the
 last administrator with an enabled login method returns 409 (ADR-0067).
 
-| Method and path                                | Purpose                                                                 | Who              | CLI                  |
-| ---------------------------------------------- | ----------------------------------------------------------------------- | ---------------- | -------------------- |
-| `GET /users`                                   | Lists accounts.                                                         | `Administrators` | `users list`         |
-| `GET /groups`                                  | Lists groups.                                                           | `Administrators` | `groups list`        |
-| `POST /groups`                                 | Creates an empty group.                                                 | `Administrators` | `groups create`      |
-| `POST /users`                                  | Creates a local account (ADR-0004).                                     | `Administrators` | `users create`       |
-| `POST /users/{id}/password`                    | **Planned:** sets a local password. No email reset exists.              | `Administrators` | `users set-password` |
-| `POST /users/{user_id}/deactivate`             | Sets `is_active` false and ends open sessions (ADR-0077).               | `Administrators` | `users deactivate`   |
-| `PUT /users/{user_id}/local-groups/{group}`    | Adds a `local` membership (ADR-0003).                                   | `Administrators` | `groups add`         |
-| `DELETE /users/{user_id}/local-groups/{group}` | Removes a `local` membership.                                           | `Administrators` | `groups remove`      |
-| `POST /users/{user_id}/sessions/revoke`        | Revokes all open sessions of a user. Body requires `reason` (ADR-0046). | `Administrators` | `sessions revoke`    |
-| `GET /system-events`                           | Lists the system log (ADR-0043).                                        | `Administrators` | `system-events list` |
+`POST /users/{user_id}/password` requires `X-Prozesswerk-Request: 1` and an
+`Idempotency-Key`. The body is `password` (12–4096 characters) and, when you
+change your own password, `current_password`. It returns 204 and ends the
+account’s other sessions (ADR-0078). A wrong current password returns 403
+`current_password_incorrect`. A missing one returns 403. Limited attempts
+return 429. Retries follow the rules in
+[Password changes](#authentication-auth).
+
+| Method and path                                | Purpose                                                                                                                 | Who                        | CLI                  |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------- | -------------------- |
+| `GET /users`                                   | Lists accounts.                                                                                                         | `Administrators`           | `users list`         |
+| `GET /groups`                                  | Lists groups.                                                                                                           | `Administrators`           | `groups list`        |
+| `POST /groups`                                 | Creates an empty group.                                                                                                 | `Administrators`           | `groups create`      |
+| `POST /users`                                  | Creates a local account (ADR-0004).                                                                                     | `Administrators`           | `users create`       |
+| `POST /users/{user_id}/password`               | Sets a local password. Holders give `current_password`; see Password changes in [Authentication](#authentication-auth). | Holder or `Administrators` | `users set-password` |
+| `POST /users/{user_id}/deactivate`             | Sets `is_active` false and ends open sessions (ADR-0077).                                                               | `Administrators`           | `users deactivate`   |
+| `PUT /users/{user_id}/local-groups/{group}`    | Adds a `local` membership (ADR-0003).                                                                                   | `Administrators`           | `groups add`         |
+| `DELETE /users/{user_id}/local-groups/{group}` | Removes a `local` membership.                                                                                           | `Administrators`           | `groups remove`      |
+| `POST /users/{user_id}/sessions/revoke`        | Revokes all open sessions of a user. Body requires `reason` (ADR-0046).                                                 | `Administrators`           | `sessions revoke`    |
+| `GET /system-events`                           | Lists the system log (ADR-0043).                                                                                        | `Administrators`           | `system-events list` |
 
 `GET /system-events` returns `items` and `next_cursor`. Each entry includes
 `id`, `type`, `actor`, `occurred_at` (UTC), `payload` and `schema_version`. The
@@ -390,19 +398,20 @@ Errors are RFC 9457 problem details (ADR-0073). An error with its own meaning
 has the type `https://prozesswerk.example/problems/<name>`. Other errors use
 `about:blank` and mean only their HTTP status.
 
-| Name                        | Status | Meaning and what to do                                                         |
-| --------------------------- | ------ | ------------------------------------------------------------------------------ |
-| `idempotency_conflict`      | 409    | The `Idempotency-Key` was used for a different request. Do not resubmit.       |
-| `stale_revision`            | 409    | `head_seq` is outdated. Read the task again and let the person review it.      |
-| `already_submitted`         | 409    | You already submitted this task.                                               |
-| `activation_closed`         | 409    | The step closed before your submission, for example another member signed off. |
-| `superseded_definition`     | 409    | A newer version of the definition exists. Start the latest one.                |
-| `username_taken`            | 409    | An account with this username exists.                                          |
-| `group_taken`               | 409    | A group with this name exists.                                                 |
-| `last_active_administrator` | 409    | The change would leave no administrator who can log in.                        |
-| `user_has_waiting_tasks`    | 409    | Reassign the account’s waiting tasks, then deactivate it again.                |
-| `invalid_request`           | 422    | `fields` maps each invalid field to an error code.                             |
-| Definition errors           | 422    | For example `invalid_archive`. See [Definitions](#definitions-processes).      |
+| Name                         | Status | Meaning and what to do                                                         |
+| ---------------------------- | ------ | ------------------------------------------------------------------------------ |
+| `idempotency_conflict`       | 409    | The `Idempotency-Key` was used for a different request. Do not resubmit.       |
+| `stale_revision`             | 409    | `head_seq` is outdated. Read the task again and let the person review it.      |
+| `already_submitted`          | 409    | You already submitted this task.                                               |
+| `activation_closed`          | 409    | The step closed before your submission, for example another member signed off. |
+| `superseded_definition`      | 409    | A newer version of the definition exists. Start the latest one.                |
+| `username_taken`             | 409    | An account with this username exists.                                          |
+| `group_taken`                | 409    | A group with this name exists.                                                 |
+| `last_active_administrator`  | 409    | The change would leave no administrator who can log in.                        |
+| `user_has_waiting_tasks`     | 409    | Reassign the account’s waiting tasks, then deactivate it again.                |
+| `current_password_incorrect` | 403    | The current password is wrong. Repeated failures are limited.                  |
+| `invalid_request`            | 422    | `fields` maps each invalid field to an error code.                             |
+| Definition errors            | 422    | For example `invalid_archive`. See [Definitions](#definitions-processes).      |
 
 ```json
 {
