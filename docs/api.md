@@ -278,12 +278,11 @@ in each deployment (ADR-0049).
 ## Administration (`admin`)
 
 Active administrators can create and list users and groups and change local
-memberships. Password changes and account deactivation are planned. Use
-`X-Prozesswerk-Request: 1` for POST, PUT and DELETE. On creation, send a UUID
-`Idempotency-Key` and either `username` and `password` for a user or `name` for
-a group. Creation returns 201. Reuse the key only with identical input. A
-conflict returns 409. Both lists accept `limit` and `cursor` and return `items`
-and `next_cursor`.
+memberships. Password changes are planned. Use `X-Prozesswerk-Request: 1` for
+POST, PUT and DELETE. On creation, send a UUID `Idempotency-Key` and either
+`username` and `password` for a user or `name` for a group. Creation
+returns 201. Reuse the key only with identical input. A conflict returns 409.
+Both lists accept `limit` and `cursor` and return `items` and `next_cursor`.
 
 Use the user UUID and group name to change a local membership. Repeating the
 change returns `{"changed":false}`. A missing target returns 404. Removing the
@@ -296,7 +295,7 @@ last administrator with an enabled login method returns 409 (ADR-0067).
 | `POST /groups`                                 | Creates an empty group.                                                 | `Administrators` | `groups create`      |
 | `POST /users`                                  | Creates a local account (ADR-0004).                                     | `Administrators` | `users create`       |
 | `POST /users/{id}/password`                    | **Planned:** sets a local password. No email reset exists.              | `Administrators` | `users set-password` |
-| `POST /users/{id}/deactivate`                  | **Planned:** sets `is_active` false. Refresh then fails (ADR-0006).     | `Administrators` | `users deactivate`   |
+| `POST /users/{user_id}/deactivate`             | Sets `is_active` false and ends open sessions (ADR-0077).               | `Administrators` | `users deactivate`   |
 | `PUT /users/{user_id}/local-groups/{group}`    | Adds a `local` membership (ADR-0003).                                   | `Administrators` | `groups add`         |
 | `DELETE /users/{user_id}/local-groups/{group}` | Removes a `local` membership.                                           | `Administrators` | `groups remove`      |
 | `POST /users/{user_id}/sessions/revoke`        | Revokes all open sessions of a user. Body requires `reason` (ADR-0046). | `Administrators` | `sessions revoke`    |
@@ -315,6 +314,13 @@ character in the reason or a local username returns 422. The response is
 `{"revoked": 2}` for two sessions. The same administrator can repeat the request
 with the same key to retrieve the count. Changing the reason or target with the
 same key returns 409 until expiry. The default retention is 24 hours.
+
+`POST /users/{user_id}/deactivate` takes the same headers and a JSON `reason` of
+1–1024 characters. The response is `{"changed": true}`, or `{"changed": false}`
+when the account is already inactive. It returns 409 `user_has_waiting_tasks`
+while the account holds a waiting task, and `last_active_administrator` for the
+last administrator with an enabled login method. Reassign the waiting tasks,
+then repeat the request.
 
 ## Queue (`operations`, planned)
 
@@ -394,6 +400,7 @@ has the type `https://prozesswerk.example/problems/<name>`. Other errors use
 | `username_taken`            | 409    | An account with this username exists.                                          |
 | `group_taken`               | 409    | A group with this name exists.                                                 |
 | `last_active_administrator` | 409    | The change would leave no administrator who can log in.                        |
+| `user_has_waiting_tasks`    | 409    | Reassign the account’s waiting tasks, then deactivate it again.                |
 | `invalid_request`           | 422    | `fields` maps each invalid field to an error code.                             |
 | Definition errors           | 422    | For example `invalid_archive`. See [Definitions](#definitions-processes).      |
 

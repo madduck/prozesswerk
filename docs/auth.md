@@ -142,8 +142,12 @@ digests in `spent_refresh`.
 - **Revocation:** setting `revoked_at` ends the session. It is checked at
   refresh, so the staleness bound is the access token TTL. API and WebSocket
   requests do not query the session table.
-- **Deactivation:** a user with `is_active = false` cannot refresh, for any
-  provider.
+- **Deactivation:** an administrator sets `is_active` to false with
+  `POST /users/{id}/deactivate` or `pwk users deactivate`. The user’s open
+  sessions end in the same transaction, so refresh fails for every provider.
+  Access tokens already issued last until the access token TTL (5 minutes).
+  Deactivation is refused while the account holds waiting tasks, and for the
+  last active administrator (ADR-0077).
 - **Admin revocation:** administrators revoke a user's sessions through
   `POST /users/{id}/sessions/revoke` or the CLI. Each revocation is recorded in
   the system log with a reason (ADR-0046).

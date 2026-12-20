@@ -19,7 +19,7 @@ reason where one is given, and a schema version. Its application role has no
 update or delete rights, as for the run event log. Recorded actions include:
 `DefinitionDeployed`, `AdminBootstrapped`, `LocalUserCreated`, `GroupCreated`,
 `MembershipAdded`, `MembershipRemoved` (local source only), `SessionRevoked`,
-`QueuePruned`, `DataRedacted`, and `NotificationsPruned`.
+`UserDeactivated`, `QueuePruned`, `DataRedacted`, and `NotificationsPruned`.
 
 Reads of the system log need the `Administrators` group. Its payloads contain no
 form data.
@@ -49,3 +49,4 @@ up.
 - 2026-12-15: Migration `0003` introduces the table and `AdminBootstrapped`. Add
   each remaining event code with its feature (ADR-0031). The runtime login can
   append but cannot alter records (ADR-0060).
+- 2026-12-20: `UserDeactivated` added with account deactivation (ADR-0077).

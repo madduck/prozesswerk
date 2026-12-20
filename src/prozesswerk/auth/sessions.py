@@ -316,6 +316,24 @@ def revoke_user_sessions(
         return receipt.revoked
     if db.get(User, user_id) is None:
         raise LookupError("user_not_found")
+    count = end_open_sessions(db, actor_id, user_id, reason, at=at)
+    db.merge(
+        RevocationReceipt(
+            actor_id=actor_id,
+            key=key,
+            request_hash=fingerprint,
+            revoked=count,
+            expires_at=at + retention,
+        )
+    )
+    db.flush()
+    return count
+
+
+def end_open_sessions(
+    db: Session, actor_id: UUID, user_id: UUID, reason: str, *, at: datetime
+) -> int:
+    """End every open session of a user, auditing each one, and return the count."""
     rows = db.exec(
         select(LoginSession)
         .where(
@@ -340,14 +358,4 @@ def revoke_user_sessions(
                 },
             )
         )
-    db.merge(
-        RevocationReceipt(
-            actor_id=actor_id,
-            key=key,
-            request_hash=fingerprint,
-            revoked=len(rows),
-            expires_at=at + retention,
-        )
-    )
-    db.flush()
     return len(rows)

@@ -72,6 +72,19 @@ flow. The CLI never stores identity provider tokens.
   for me.
 - If device flow is unavailable, the CLI falls back to the loopback redirect.
 
+**US-AUTH-06. Account deactivation.** As an administrator, I deactivate an
+account that must no longer sign in, so a leaver cannot act with it.
+
+- The change, its reason and my identity are recorded in the system log as
+  `UserDeactivated`.
+- The user’s open sessions end in the same transaction, and refresh fails for
+  them.
+- The change is refused with 409 while the account holds waiting tasks. I
+  reassign those tasks first.
+- The change is refused with 409 for the last active administrator with an
+  enabled login method.
+- Only members of `Administrators` may deactivate an account.
+
 ## Designing processes
 
 **US-DES-01. Deploying a definition.** As a holder of the deployment privilege,

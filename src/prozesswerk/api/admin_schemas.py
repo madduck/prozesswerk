@@ -50,7 +50,13 @@ class GroupPage(BaseModel):
     next_cursor: UUID | None
 
 
+class DeactivateRequest(BaseModel):
+    """Administrator-supplied reason for deactivating an account."""
+
+    reason: StoredText = Field(min_length=1, max_length=1024, pattern=r"\S")
+
+
 class MembershipResult(BaseModel):
-    """Whether the request changed local membership."""
+    """Whether the request changed the account or its local membership."""
 
     changed: bool

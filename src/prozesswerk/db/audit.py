@@ -18,6 +18,7 @@ class SystemEventType(StrEnum):
     LocalUserCreated = "LocalUserCreated"
     MembershipAdded = "MembershipAdded"
     MembershipRemoved = "MembershipRemoved"
+    UserDeactivated = "UserDeactivated"
 
 
 class SystemEvent(SQLModel, table=True):

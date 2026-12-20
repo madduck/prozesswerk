@@ -71,6 +71,19 @@ def list_users(
     client.run(client.Get("users", UserPage, _params(limit, cursor)), server)
 
 
+@users.command("deactivate", help=_("Deactivate an account and end its sessions."))
+def deactivate_user(
+    user_id: UUID,
+    reason: Annotated[str, typer.Option("--reason")],
+    idempotency_key: UUID | None = None,
+    server: Server = None,
+) -> None:
+    """Print whether the account changed."""
+    client.run(
+        client.Deactivate(user_id, reason, str(idempotency_key or uuid4())), server
+    )
+
+
 @groups.command("list", help=_("List groups."))
 def list_groups(
     limit: Limit = 50, cursor: UUID | None = None, server: Server = None

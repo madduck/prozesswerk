@@ -34,6 +34,7 @@ from websockets.exceptions import ConnectionClosedError, WebSocketException
 
 from ..api.admin_schemas import (
     CreateGroup,
+    DeactivateRequest,
     GroupPage,
     GroupView,
     MembershipResult,
@@ -72,6 +73,15 @@ logger = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class Revoke:
     """One administrative revocation command and its retry key."""
+
+    user_id: UUID
+    reason: str
+    key: str
+
+
+@dataclass(frozen=True)
+class Deactivate:
+    """One account deactivation and its retry key."""
 
     user_id: UUID
     reason: str
@@ -175,6 +185,7 @@ Action = (
     | ListWork
     | Literal["login", "whoami", "logout"]
     | Revoke
+    | Deactivate
     | ListEvents
     | Deploy
     | ListDefinitions
@@ -398,6 +409,17 @@ async def _request(
             )
             response.raise_for_status()
             typer.echo(RevokeResult.model_validate_json(response.content).revoked)
+        elif isinstance(action, Deactivate):
+            headers["Idempotency-Key"] = action.key
+            response = await http.post(
+                f"users/{action.user_id}/deactivate",
+                json=DeactivateRequest(reason=action.reason).model_dump(),
+                headers=headers,
+            )
+            response.raise_for_status()
+            typer.echo(
+                MembershipResult.model_validate_json(response.content).model_dump_json()
+            )
         return tokens.access_token
 
 

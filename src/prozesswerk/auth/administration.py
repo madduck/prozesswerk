@@ -17,6 +17,9 @@ from ..db.identity import (
     Source,
     User,
 )
+from ..db.runs import Task
+from .groups import effective_groups
+from .sessions import end_open_sessions
 
 
 def require_admin(db: Session, actor_id: UUID) -> None:
@@ -172,3 +175,64 @@ def remove_local_membership(
         add=False,
         enabled_providers=enabled_providers,
     )
+
+
+def deactivate_user(
+    db: Session,
+    actor_id: UUID,
+    user_id: UUID,
+    reason: str,
+    *,
+    at: datetime,
+    enabled_providers: frozenset[str] = frozenset({"local"}),
+) -> bool:
+    """End an account’s sessions and record why, returning whether it changed.
+
+    Raises:
+        PermissionError: The actor is not an administrator.
+        ValueError: The reason is blank, the account holds waiting tasks, or it
+            is the last active administrator with an enabled login method.
+        LookupError: The account does not exist.
+    """
+    db.execute(text("LOCK TABLE group_membership IN SHARE ROW EXCLUSIVE MODE"))
+    require_admin(db, actor_id)
+    if not reason.strip():
+        raise ValueError("reason_required")
+    user = db.get(User, user_id, with_for_update=True)
+    if user is None:
+        raise LookupError("user_not_found")
+    if not user.is_active:
+        return False
+    waiting = db.exec(
+        select(Task.id).where(Task.actor_id == user_id, col(Task.status) == "waiting")
+    ).first()
+    if waiting is not None:
+        raise ValueError("user_has_waiting_tasks")
+    remaining = (
+        select(User.id)
+        .join(GroupMembership, col(GroupMembership.user_id) == User.id)
+        .join(Group, col(Group.id) == GroupMembership.group_id)
+        .join(Identity, col(Identity.user_id) == User.id)
+        .where(
+            User.id != user_id,
+            User.is_active,
+            col(Identity.provider).in_(enabled_providers),
+            Group.name == "Administrators",
+        )
+    )
+    admin = "Administrators" in effective_groups(db, user_id)
+    if admin and db.exec(remaining).first() is None:
+        raise ValueError("last_active_administrator")
+    user.is_active = False
+    db.add(user)
+    end_open_sessions(db, actor_id, user_id, reason, at=at)
+    db.add(
+        SystemEvent(
+            type=SystemEventType.UserDeactivated,
+            actor=str(actor_id),
+            occurred_at=at,
+            payload={"user_id": str(user_id), "reason": reason},
+        )
+    )
+    db.flush()
+    return True

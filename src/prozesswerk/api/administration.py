@@ -20,6 +20,7 @@ from ..db.identity import Group, LocalCredential, User
 from ..db.runs import CommandReceipt
 from .admin_schemas import (
     CreateGroup,
+    DeactivateRequest,
     GroupName,
     GroupPage,
     GroupView,
@@ -188,6 +189,30 @@ def register_administration(
             return GroupPage(
                 items=[GroupView.model_validate(row) for row in rows],
                 next_cursor=following,
+            )
+
+    @app.post(
+        "/api/v1/users/{user_id}/deactivate",
+        responses=problems(401, 403, 404, 409, 422),
+    )
+    def deactivate(
+        user_id: UUID,
+        body: DeactivateRequest,
+        key: Key,
+        response: Response,
+        access: Annotated[Access, Depends(current)],
+    ) -> MembershipResult:
+        # Repeating the request changes nothing, so the key is checked but not replayed.
+        with transaction(response) as db:
+            return MembershipResult(
+                changed=administration.deactivate_user(
+                    db,
+                    access.user_id,
+                    user_id,
+                    body.reason,
+                    at=clock(),
+                    enabled_providers=enabled_providers,
+                )
             )
 
     @app.put(

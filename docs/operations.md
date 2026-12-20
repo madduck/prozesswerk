@@ -342,6 +342,11 @@ reuse it only for retries. Without the flag, each invocation gets a new key.
 `PROZESSWERK_CLEANUP__IDEMPOTENCY_RETENTION` sets the retention period (default
 `PT24H`).
 
+To deactivate an account, run
+`uv run pwk users deactivate USER_ID --reason 'Left the team'`. The command
+refuses while the account holds waiting tasks. Reassign those tasks first
+(ADR-0077).
+
 For device login, run `uv run pwk auth login`. Open the displayed verification
 URL and enter the code. Your provider must advertise a device authorisation
 endpoint and allow the confidential client to use that grant. If it does not,
