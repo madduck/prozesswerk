@@ -53,6 +53,11 @@ share this random password. Use `jane` to start a run. Use `mary` or `ben`, then
 real data or reuse this password. Keep `.dev/` private. It contains credentials
 and the container ID.
 
+To fill the team with runs in four states (waiting at draft, waiting at
+sign-off, half joined, completed), run `./dev scenarios` after the seed. It
+signs in as each person and uses the public API. It does nothing if runs already
+exist.
+
 Run the UI separately. Proxy `/api/v1/` from its HTTPS development server to
 `http://127.0.0.1:8001` so the browser can use secure cookies.
 

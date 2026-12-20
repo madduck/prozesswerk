@@ -20,6 +20,7 @@ from sqlmodel import Session
 from prozesswerk.api.server import create_server
 from prozesswerk.auth.bootstrap import AdministratorExists, bootstrap
 from prozesswerk.db.engine import database_engine
+from scripts.scenarios import populate
 
 
 async def seed(password: str) -> None:
@@ -90,6 +91,7 @@ async def seed(password: str) -> None:
         ).raise_for_status()
 
 
+IN_PROCESS = ("seed", "scenarios")
 STATE = Path(".dev")
 CID = STATE / "container"
 STOP = STATE / "stop"
@@ -190,7 +192,10 @@ def _start() -> None:
 
 def _main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["start", "seed", "stop", "status", "reset"])
+    parser.add_argument(
+        "action",
+        choices=["start", "seed", "scenarios", "stop", "status", "reset"],
+    )
     action = parser.parse_args().action
     os.umask(0o077)
     STATE.mkdir(mode=0o700, exist_ok=True)
@@ -226,7 +231,7 @@ def _main() -> None:
     if action == "stop":
         STOP.touch()
     with (STATE / "lock").open("a") as lock:
-        if action != "seed":
+        if action not in IN_PROCESS:
             try:
                 fcntl.flock(
                     lock, fcntl.LOCK_EX | (0 if action == "stop" else fcntl.LOCK_NB)
@@ -242,7 +247,7 @@ def _main() -> None:
                 raise SystemExit("Cancelled.")
             _podman("rm", "-f", "-v", CID.read_text())
             CID.unlink()
-        if action != "seed":
+        if action not in IN_PROCESS:
             STOP.unlink(missing_ok=True)
             _start()
         elif (
@@ -269,6 +274,10 @@ def _main() -> None:
             print(
                 "Team installed. The shared development password is in .dev/password."
             )
+            return
+        if action == "scenarios":
+            created = asyncio.run(populate((STATE / "password").read_text().strip()))
+            print("Scenario runs created." if created else "Scenario runs exist.")
             return
         with subprocess.Popen(
             [

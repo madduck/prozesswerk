@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 from secrets import token_hex
-from unittest.mock import ANY, MagicMock, Mock
+from unittest.mock import ANY, AsyncMock, MagicMock, Mock
 
 import pytest
 from sqlalchemy import Engine
@@ -73,6 +73,36 @@ def test_start_uses_named_development_database(
         assert dev._url(role) == (
             f"postgresql+psycopg://{role}:dev-password@127.0.0.1:15433/prozesswerk_dev"
         )
+
+
+def test_scenarios_use_the_running_database_without_a_server(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Populate through the API, with the database running and no server started."""
+    monkeypatch.chdir(tmp_path)
+    Path(".dev").mkdir()
+    Path(".dev/container").write_text("dev-container")
+    Path(".dev/password").write_text("dev-password\n")
+    Path(".dev/key").write_text("dev-signing-key\n")
+    monkeypatch.setattr(sys, "argv", ["dev", "scenarios"])
+    monkeypatch.setattr(os, "environ", {})
+    monkeypatch.setattr(os, "umask", Mock())
+    monkeypatch.setattr(
+        dev,
+        "_podman",
+        Mock(side_effect=lambda *args: "true" if "info" in args else "running"),
+    )
+    monkeypatch.setattr(dev, "_url", lambda role: f"dev-database-{role}")
+    start = Mock()
+    monkeypatch.setattr(dev, "_start", start)
+    populate = AsyncMock(return_value=True)
+    monkeypatch.setattr(dev, "populate", populate)
+
+    dev._main()
+
+    start.assert_not_called()
+    populate.assert_awaited_once_with("dev-password")
+    assert capsys.readouterr().out == "Scenario runs created.\n"
 
 
 def test_start_passes_federation_only_to_the_server(
