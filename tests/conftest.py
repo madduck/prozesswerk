@@ -1,5 +1,6 @@
 """Shared PostgreSQL fixtures and story checks."""
 
+import os
 import re
 from collections.abc import Iterator
 from contextlib import ExitStack
@@ -15,9 +16,9 @@ from testcontainers.core.wait_strategies import LogMessageWaitStrategy
 
 from scripts.check_stories import ROOT, story_errors
 
-# The Podman host runs the container, so the socket directory must sit in a
-# part of the checkout that both sides see. A temporary directory would not.
-SOCKET_DIR = ROOT / ".pg"
+# The Podman host runs the container, so the socket directory must be bind-mounted
+# into this sandbox at the same path. Each run gets its own directory inside it.
+SOCKET_DIR = Path(os.environ["XDG_RUNTIME_DIR"]) / "pwk"
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -69,7 +70,6 @@ def postgres() -> Iterator[Engine]:
     No port is published, so parallel runs cannot collide on a host port.
     """
     with ExitStack() as stack:
-        SOCKET_DIR.mkdir(exist_ok=True)
         run_dir = Path(
             stack.enter_context(
                 TemporaryDirectory(dir=SOCKET_DIR, ignore_cleanup_errors=True)

@@ -10,8 +10,9 @@ description:
 # Run database tests with Podman
 
 The database fixture in `tests/conftest.py` starts PostgreSQL 17 with
-testcontainers. The server listens on a Unix socket in `.pg/` under the
-checkout. No host port is published. The full rules are in
+testcontainers. The server listens on a Unix socket in `$XDG_RUNTIME_DIR/pwk`, a
+directory bind-mounted into the sandbox. Each run gets its own subdirectory. No
+host port is published. The full rules are in
 [repository setup](../../../docs/repository-setup.md#run-the-tests) and
 [testing](../../../docs/testing.md#integration). This skill gives the steps.
 
@@ -97,14 +98,14 @@ belongs to the development database (`./dev`). Keep it out of test runs.
 | Socket missing, or `podman --remote info` fails         | Podman service not running                                  | Step 1: ask the user                       |
 | `Cannot start PostgreSQL` with a socket error           | Wrong `DOCKER_HOST`, or the socket is gone                  | Step 1                                     |
 | Pull or image error                                     | Image missing, and no network                               | Step 2                                     |
-| Bind mount error (`statfs … no such file or directory`) | Podman cannot see the checkout's `.pg/` directory           | Tell the user and ask: retry, wait or skip |
+| Bind mount error (`statfs … no such file or directory`) | Podman cannot see `$XDG_RUNTIME_DIR/pwk`                    | Tell the user and ask: retry, wait or skip |
 | `Unix-domain socket path … is too long`                 | The checkout path is too deep for a socket path (107 bytes) | Tell the user and ask                      |
 | `Failed to connect to user scope bus`                   | No systemd user session                                     | Sandbox rule: ask the user                 |
 
 ## Limits
 
-- The checkout must sit at the same path on the Podman host. The Podman host
-  creates the socket in `.pg/`, and this process connects to it there.
-- A socket path is limited to 107 bytes. A deep checkout path can make the
-  fixture fail. Move the checkout to a shorter path if that happens.
+- `$XDG_RUNTIME_DIR/pwk` must be read-write in the sandbox and visible to the
+  Podman host at the same path. Check with a write probe before a long run.
+- A socket path is limited to 107 bytes. The run directory name is short, so
+  this only matters if `XDG_RUNTIME_DIR` is unusually long.
 - `/tmp` is not shared with the Podman host, so the fixture does not use it.

@@ -90,10 +90,9 @@ without printing the input values.
 
 Testcontainers needs a Docker-compatible API and the PostgreSQL 17 image
 `docker.io/library/postgres:17`. The database fixture listens on a Unix socket
-in `.pg/` under the checkout, so no host port is published and runs do not
-compete for one. The Podman host must see the checkout at the same path. A
-socket path is limited to 107 bytes, so a deep checkout path can make the
-fixture fail.
+in `$XDG_RUNTIME_DIR/pwk`, which must be bind-mounted into the sandbox at the
+same path. Each run gets its own subdirectory, so no host port is published and
+runs do not compete for one. A socket path is limited to 107 bytes.
 
 If the container API uses the default Docker socket, run:
 

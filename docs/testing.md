@@ -46,9 +46,9 @@ Pure logic includes:
 
 Against PostgreSQL, through the application's service layer. The tests start a
 PostgreSQL container with testcontainers. The server listens on a Unix socket in
-`.pg/` under the checkout, so no host port is published. With rootless Podman,
-point the tests at the Podman socket and turn off the Ryuk clean-up container,
-because Ryuk cannot start there:
+`/pwk`, so no host port is published. With rootless Podman, point the tests at
+the Podman socket and turn off the Ryuk clean-up container, because Ryuk cannot
+start there:
 
 ```sh
 export DOCKER_HOST="unix:///run/user/$(id -u)/podman/podman.sock"
