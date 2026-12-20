@@ -9,8 +9,8 @@ from sqlmodel import Session, col, select
 
 from ..api import schemas
 from ..auth.groups import effective_groups
-from ..db.definitions import Definition, DefinitionAsset
-from ..db.identity import User
+from ..db.definitions import Definition, DefinitionActor, DefinitionAsset
+from ..db.identity import Group, User
 from ..db.runs import Activation, Event, Run, Task
 from .bpmn import BPMN, PW, parse_bpmn
 from .forms import task_forms
@@ -90,9 +90,13 @@ def _run_views(db: Session, rows: Sequence[Run]) -> list[schemas.RunView]:
 
 
 def runs(
-    db: Session, user_id: UUID, limit: int, cursor: UUID | None
+    db: Session, user_id: UUID, limit: int, cursor: UUID | None, team: str | None = None
 ) -> schemas.RunPage:
-    """List visible runs by most recent event, newest first."""
+    """List visible runs by most recent event, newest first.
+
+    With ``team``, keep only runs with an open step bound to that group. The
+    caller's visibility still applies, so the team queue adds no access.
+    """
     activity = func.coalesce(
         select(Event.recorded_at)
         .where(Event.run_id == Run.id, Event.seq == Run.head_seq)
@@ -102,6 +106,26 @@ def runs(
     query = select(Run, activity)
     if not _oversight(db, user_id):
         query = query.where(_participant(user_id))
+    if team is not None:
+        waiting_for_team = (
+            select(Activation.run_id)
+            .join(Run, col(Run.id) == Activation.run_id)
+            .join(
+                DefinitionActor,
+                and_(
+                    col(DefinitionActor.definition_id) == col(Run.definition_id),
+                    col(DefinitionActor.name) == col(Activation.actor_slot),
+                ),
+            )
+            .join(Group, col(Group.id) == col(DefinitionActor.ref))
+            .where(
+                col(Activation.status) == "open",
+                col(DefinitionActor.kind) == "group",
+                col(Group.name) == team,
+            )
+            .correlate(None)
+        )
+        query = query.where(col(Run.id).in_(waiting_for_team))
     if cursor is not None:
         previous = db.exec(query.where(Run.id == cursor)).one_or_none()
         if previous is None:

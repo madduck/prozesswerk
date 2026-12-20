@@ -143,6 +143,7 @@ class ListWork:
     limit: int
     cursor: UUID | None
     run: UUID | None = None
+    team: str | None = None
 
 
 @dataclass(frozen=True)
@@ -377,6 +378,8 @@ async def _request(
                 endpoint = action.endpoint
                 if action.run is not None:
                     params["run"] = str(action.run)
+                if action.team is not None:
+                    params["team"] = action.team
                 page = RunPage if endpoint == "runs" else TaskPage
             elif isinstance(action, ListEvents):
                 endpoint, page = "system-events", SystemEvents

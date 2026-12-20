@@ -25,6 +25,7 @@ from .test_api import AUTH, HEADERS, NOW, SESSIONS
 @pytest.mark.story("US-AUD-02")
 @pytest.mark.story("US-DES-03")
 @pytest.mark.story("US-RUN-14")
+@pytest.mark.story("US-DIS-06")
 def test_restart_and_parallel_work(app_database: Engine) -> None:
     reader = create_engine(
         app_database.url.set(username="reader"), hide_parameters=True
@@ -131,6 +132,8 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
         await request("jane", "runs", 404, body={"definition_id": str(uuid4())})
         key = uuid4()
         initial = await request("jane", "runs", body=start, key=key)
+        # Draft is a person step, so no team waits yet.
+        assert (await request("jane", "runs?team=Editors"))["items"] == []
         run = "runs/" + initial["id"]
         values = run + "/deliverables"
         await request("ben", values, 404)
@@ -217,6 +220,21 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
         await request("jane", values, 503, data_reader=None)
         await request("jane", values, 503, data_reader=app_database)
         assert steps(signed) == ["signoff"]
+        queue = await request("ben", "runs?team=Editors")
+        assert [run["id"] for run in queue["items"]] == [initial["id"]]
+        # Jane started the run, so she sees it in the queue.
+        jane_queue = await request("jane", "runs?team=Editors")
+        assert [run["id"] for run in jane_queue["items"]] == [initial["id"]]
+        # Alice joins the team after the signoff opened. She takes no part in
+        # the run, so the queue does not show it to her.
+        with Session(app_database) as db, db.begin():
+            db.add(
+                GroupMembership(
+                    user_id=users["alice"].id, group_id=team.id, source=Source.local
+                )
+            )
+        assert (await request("alice", "runs?team=Editors"))["items"] == []
+        assert (await request("jane", "runs?team=Nobody"))["items"] == []
         assert await request("jane", "runs", body=start, key=key) == initial
         assert await request("jane", url, body=data, key=submit_key) == signed
         assert (await request("emily", "tasks"))["items"] == []

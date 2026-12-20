@@ -516,6 +516,16 @@ moments when it changes, so my screen stays current without reloading.
 - If the server loses track of changes, it closes my connection. After I
   reconnect, I read everything again.
 
+**US-DIS-06. Runs waiting on my team.** As a team member, auditor or
+administrator, I can list the runs that wait on a team, so I see where the team
+is needed.
+
+- The list keeps only runs I can see (ADR-0075). Being a team member does not
+  show me runs I take no part in.
+- A run waits on a team when an open step is bound to that group. Only the
+  binding counts, not the current members.
+- An unknown team name gives an empty list.
+
 ## Open items
 
 - Escalation strategy catalogue: the strategies, their parameters, and whether a

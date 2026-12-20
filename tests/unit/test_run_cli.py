@@ -59,6 +59,12 @@ TASK = {
             None,
             {"items": [RUN], "next_cursor": ID},
         ),
+        (
+            ["runs", "list", "--team", "Editors"],
+            "runs?limit=50&team=Editors",
+            None,
+            {"items": [RUN], "next_cursor": None},
+        ),
         (["runs", "show", ID], f"runs/{ID}", None, RUN),
         (
             ["runs", "events", ID],

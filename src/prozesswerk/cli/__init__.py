@@ -167,10 +167,15 @@ def start_run(
 
 @runs.command("list", help=_("List visible runs."))
 def list_runs(
-    limit: Limit = 50, cursor: UUID | None = None, server: Server = None
+    limit: Limit = 50,
+    cursor: UUID | None = None,
+    team: Annotated[
+        str | None, typer.Option(help=_("Only runs waiting on this group."))
+    ] = None,
+    server: Server = None,
 ) -> None:
     """Show one page of runs."""
-    client.run(client.ListWork("runs", limit, cursor), server)
+    client.run(client.ListWork("runs", limit, cursor, team=team), server)
 
 
 @runs.command("watch", help=_("Print a line each time one of your runs changes."))

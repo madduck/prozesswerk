@@ -147,9 +147,13 @@ def register_work(
 
     @app.get("/api/v1/runs", responses=problems(401, 422))
     def runs(
-        access: Principal, db: Database, limit: Limit = 50, cursor: UUID | None = None
+        access: Principal,
+        db: Database,
+        limit: Limit = 50,
+        cursor: UUID | None = None,
+        team: str | None = None,
     ) -> RunPage:
-        return queries.runs(db, access.user_id, limit, cursor)
+        return queries.runs(db, access.user_id, limit, cursor, team)
 
     @app.get("/api/v1/runs/{id}", responses=problems(401, 403, 404, 422))
     def show_run(id: UUID, access: Principal, db: Database) -> RunView:
