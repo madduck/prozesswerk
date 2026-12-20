@@ -89,8 +89,11 @@ without printing the input values.
 ## Run the tests
 
 Testcontainers needs a Docker-compatible API and the PostgreSQL 17 image
-`docker.io/library/postgres:17`. The database fixture uses `127.0.0.1:15432`.
-Keep that port free. Run one database suite at a time per host.
+`docker.io/library/postgres:17`. The database fixture listens on a Unix socket
+in `.pg/` under the checkout, so no host port is published and runs do not
+compete for one. The Podman host must see the checkout at the same path. A
+socket path is limited to 107 bytes, so a deep checkout path can make the
+fixture fail.
 
 If the container API uses the default Docker socket, run:
 
@@ -98,18 +101,30 @@ If the container API uses the default Docker socket, run:
 uv run pytest --cov-fail-under=100
 ```
 
-For rootless Podman on Linux with a systemd user session, run:
+For rootless Podman, with the user socket already running, run:
 
 ```sh
-systemctl --user start podman.socket
 DOCKER_HOST="unix://${XDG_RUNTIME_DIR}/podman/podman.sock" \
   TESTCONTAINERS_RYUK_DISABLED=true \
   uv run pytest --cov-fail-under=100
 ```
 
 Keep the socket private to your user. The fixture removes the container on
-normal exit. With the Ryuk cleanup service disabled, an interrupted test can
-leave a container behind.
+normal exit.
+
+Ryuk is the testcontainers cleanup container. It removes a run's containers when
+the test process exits, even if the process was killed. Rootless Podman cannot
+start it here, so the setting above turns it off. Without Ryuk, a killed run can
+leave its container behind. Find it with
+`podman --remote --url "$DOCKER_HOST" ps --filter label=org.testcontainers=true`
+and remove it with `podman --remote --url "$DOCKER_HOST" rm -f ID`.
+
+### Sandboxed agents
+
+An agent working in a sandbox most likely cannot control systemd or the Podman
+service, and must not try to. Do not run `systemctl`. If the user socket exists,
+use it. If it does not, tell the user and ask whether to retry the socket, wait
+for it, or skip the database tests.
 
 Before committing, follow the [contributor instructions](../AGENTS.md) and
 [review the README](testing.md#readme-review). See [operations](operations.md)

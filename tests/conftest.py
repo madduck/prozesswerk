@@ -1,15 +1,23 @@
 """Shared PostgreSQL fixtures and story checks."""
 
+import re
 from collections.abc import Iterator
 from contextlib import ExitStack
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import pytest
 from docker.errors import DockerException
 from sqlalchemy import Connection, Engine, create_engine
-from testcontainers.community.postgres import PostgresContainer
+from sqlalchemy.engine import URL
+from testcontainers.core.container import DockerContainer
+from testcontainers.core.wait_strategies import LogMessageWaitStrategy
 
 from scripts.check_stories import ROOT, story_errors
+
+# The Podman host runs the container, so the socket directory must sit in a
+# part of the checkout that both sides see. A temporary directory would not.
+SOCKET_DIR = ROOT / ".pg"
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -56,22 +64,59 @@ def pytest_sessionfinish(session: pytest.Session) -> None:
 
 @pytest.fixture(scope="session")
 def postgres() -> Iterator[Engine]:
-    """Start a disposable PostgreSQL server for database tests."""
+    """Start a disposable PostgreSQL server that listens on a Unix socket.
+
+    No port is published, so parallel runs cannot collide on a host port.
+    """
     with ExitStack() as stack:
-        try:
-            server = PostgresContainer(
-                "docker.io/library/postgres:17", driver="psycopg"
+        SOCKET_DIR.mkdir(exist_ok=True)
+        run_dir = Path(
+            stack.enter_context(
+                TemporaryDirectory(dir=SOCKET_DIR, ignore_cleanup_errors=True)
             )
-            # Use the Docker SDK binding because with_bind_ports accepts only a port.
-            server.ports["5432"] = ("127.0.0.1", 15432)
+        )
+        # The container's postgres user writes the socket. "U" hands ownership over.
+        run_dir.chmod(0o777)
+        try:
+            server = (
+                DockerContainer("docker.io/library/postgres:17")
+                .with_env("POSTGRES_USER", "test")
+                .with_env("POSTGRES_PASSWORD", "test")
+                .with_env("POSTGRES_DB", "test")
+                .with_volume_mapping(str(run_dir), "/sock", mode="rw,U")
+                # Keep the default socket directory: the image's init step uses it.
+                .with_command(
+                    [
+                        "postgres",
+                        "-c",
+                        "listen_addresses=",
+                        "-c",
+                        "unix_socket_directories=/var/run/postgresql,/sock",
+                    ]
+                )
+                # The init server also logs "ready", but only the final server runs as PID 1.
+                .waiting_for(
+                    LogMessageWaitStrategy(
+                        re.compile(r"\[1\] LOG: +database system is ready")
+                    )
+                )
+            )
             stack.enter_context(server)
         except DockerException as exc:
             pytest.fail(
-                f"Cannot start PostgreSQL. Check the container socket, DOCKER_HOST "
-                f"and whether 127.0.0.1:15432 is free: {exc}",
+                f"Cannot start PostgreSQL. Check the container socket and DOCKER_HOST: "
+                f"{exc}",
                 pytrace=False,
             )
-        engine = create_engine(server.get_connection_url())
+        engine = create_engine(
+            URL.create(
+                "postgresql+psycopg",
+                username="test",
+                password="test",
+                database="test",
+                query={"host": str(run_dir)},
+            )
+        )
         stack.callback(engine.dispose)
         with engine.begin() as conn:
             conn.exec_driver_sql("CREATE ROLE prozesswerk_owner NOLOGIN")
