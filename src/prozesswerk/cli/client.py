@@ -439,7 +439,7 @@ def _status_error(exc: HTTPStatusError, origin: str, username: str | None) -> st
     if status == 401:
         if username is not None:
             return _("Login failed. The server rejected the username or password.")
-        return _("Not logged in, or the session ended. Run pwk login again.")
+        return _("Not logged in, or the session ended. Run pwk auth login again.")
     if status == 429:
         return _("The server rate-limited this request. Wait, then try again.")
     request = exc.response.request
@@ -505,7 +505,7 @@ def run(
     except FileNotFoundError:
         # No stored token: the user never logged in to this server here.
         typer.echo(
-            _("Not logged in, or the session ended. Run pwk login again."),
+            _("Not logged in, or the session ended. Run pwk auth login again."),
             err=True,
         )
         raise typer.Exit(1) from None

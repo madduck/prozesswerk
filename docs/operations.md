@@ -324,9 +324,9 @@ On a POSIX client:
 
 ```sh
 export PROZESSWERK_SERVER=https://example.org
-uv run pwk login --local jane
-uv run pwk whoami
-uv run pwk logout
+uv run pwk auth login --local jane
+uv run pwk auth whoami
+uv run pwk auth logout
 ```
 
 To inspect privileged actions, sign in as an administrator and run
@@ -342,10 +342,10 @@ reuse it only for retries. Without the flag, each invocation gets a new key.
 `PROZESSWERK_CLEANUP__IDEMPOTENCY_RETENTION` sets the retention period (default
 `PT24H`).
 
-For device login, run `uv run pwk login`. Open the displayed verification URL
-and enter the code. Your provider must advertise a device authorisation endpoint
-and allow the confidential client to use that grant. If it does not, use local
-login where enabled. The loopback fallback is pending.
+For device login, run `uv run pwk auth login`. Open the displayed verification
+URL and enter the code. Your provider must advertise a device authorisation
+endpoint and allow the confidential client to use that grant. If it does not,
+use local login where enabled. The loopback fallback is pending.
 
 For local login, the client prompts for the password. Both flows store only the
 engine refresh token. If a refresh response is lost, log in again instead of

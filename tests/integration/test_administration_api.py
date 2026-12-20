@@ -70,7 +70,7 @@ def test_administration_commands(
         assert result.exit_code == code, result.output
         return result.stdout
 
-    command("login", "--local", "jane", stdin=CREDS["password"] + "\n")
+    command("auth", "login", "--local", "jane", stdin=CREDS["password"] + "\n")
     command("groups", "create", "..", code=2)
     command("users", "create", "x" * 256, stdin=(password + "\n") * 2, code=2)
     user = json.loads(command("users", "create", "joe", stdin=(password + "\n") * 2))
@@ -110,8 +110,8 @@ def test_administration_commands(
                 "changed": changed
             }
     assert calls == ADMIN_ROUTES
-    command("login", "--local", "joe", stdin=password + "\n")
-    assert name not in json.loads(command("whoami"))["groups"]
+    command("auth", "login", "--local", "joe", stdin=password + "\n")
+    assert name not in json.loads(command("auth", "whoami"))["groups"]
     command("users", "list", code=1)
 
 

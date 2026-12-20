@@ -95,13 +95,16 @@ def test_t14_cli_covers_api_and_rotates(
     monkeypatch.delenv("PROZESSWERK_SERVER", raising=False)
     runner = CliRunner()
     failed = runner.invoke(
-        app, ["login", "--local", "jane"], input="wrong\n", catch_exceptions=False
+        app,
+        ["auth", "login", "--local", "jane"],
+        input="wrong\n",
+        catch_exceptions=False,
     )
     assert failed.exit_code == 1
     assert "wrong" not in failed.output
     logged = runner.invoke(
         app,
-        ["login", "--local", "jane"],
+        ["auth", "login", "--local", "jane"],
         input=CREDS["password"] + "\n",
         catch_exceptions=False,
     )
@@ -113,13 +116,15 @@ def test_t14_cli_covers_api_and_rotates(
     assert len(first) == 43
     assert first not in logged.output
     token_file.chmod(0o644)
-    assert runner.invoke(app, ["whoami"], catch_exceptions=False).exit_code == 1
+    assert runner.invoke(app, ["auth", "whoami"], catch_exceptions=False).exit_code == 1
     assert token_file.read_text() == first
     token_file.chmod(0o600)
     monkeypatch.setenv("PROZESSWERK_SERVER", "https://other.example.org")
-    assert runner.invoke(app, ["whoami"], catch_exceptions=False).exit_code == 1
+    assert runner.invoke(app, ["auth", "whoami"], catch_exceptions=False).exit_code == 1
     result = runner.invoke(
-        app, ["whoami", "--server", "https://example.org"], catch_exceptions=False
+        app,
+        ["auth", "whoami", "--server", "https://example.org"],
+        catch_exceptions=False,
     )
     assert result.exit_code == 0, result.output
     assert str(uid) in result.stdout
@@ -219,7 +224,7 @@ def test_t14_cli_covers_api_and_rotates(
         "StepCompleted",
         "RunCompleted",
     ]
-    assert runner.invoke(app, ["logout"], catch_exceptions=False).exit_code == 0
+    assert runner.invoke(app, ["auth", "logout"], catch_exceptions=False).exit_code == 0
     assert not token_file.exists()
     with Session(app_database) as db:
         assert (
@@ -241,7 +246,7 @@ def test_t14_cli_covers_api_and_rotates(
 
     monkeypatch.setattr(client, "sleep", wait)
     with patch.object(jwt.PyJWKClient, "fetch_data", return_value=issuer.jwks):
-        device = runner.invoke(app, ["login"], catch_exceptions=False)
+        device = runner.invoke(app, ["auth", "login"], catch_exceptions=False)
     assert device.exit_code == 0, device.output
     assert len(issuer.polls) == 2
     assert "Open https://example.org/confirm?code=ABCD-EFGH." in device.stderr
@@ -285,7 +290,7 @@ def test_device_login_without_complete_uri_prints_code(
     monkeypatch.setattr(client, "user_config_path", lambda _: tmp_path)
     (tmp_path / "config.toml").write_text('server = "https://example.org"')
     with patch.object(jwt.PyJWKClient, "fetch_data", return_value=issuer.jwks):
-        result = CliRunner().invoke(app, ["login"], catch_exceptions=False)
+        result = CliRunner().invoke(app, ["auth", "login"], catch_exceptions=False)
     assert result.exit_code == 0, result.output
     assert "Open https://example.org/confirm and enter ABCD-EFGH." in result.stderr
 
@@ -345,7 +350,7 @@ def test_http_localhost_login(
     monkeypatch.setattr(client, "user_state_path", lambda _: tmp_path / "state")
     monkeypatch.setenv("PROZESSWERK_SERVER", "http://localhost:8001")
     runner = CliRunner()
-    login = ["login", "--local", CREDS["username"]]
+    login = ["auth", "login", "--local", CREDS["username"]]
     password_input = CREDS["password"] + "\n"
     result = runner.invoke(
         app,
@@ -354,10 +359,10 @@ def test_http_localhost_login(
         catch_exceptions=False,
     )
     assert result.exit_code == 0, result.output
-    assert runner.invoke(app, ["whoami"], catch_exceptions=False).exit_code == 1
+    assert runner.invoke(app, ["auth", "whoami"], catch_exceptions=False).exit_code == 1
     result = runner.invoke(app, login, input=password_input, catch_exceptions=False)
     assert result.exit_code == 0, result.output
-    result = runner.invoke(app, ["whoami"], catch_exceptions=False)
+    result = runner.invoke(app, ["auth", "whoami"], catch_exceptions=False)
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout)["id"] == str(user)
 
@@ -386,7 +391,7 @@ def test_invalid_origin_fails_closed(
         client, "user_state_path", lambda _: pytest.fail("Invalid origin accepted")
     )
     result = CliRunner().invoke(
-        app, ["whoami", "--server", url], catch_exceptions=False
+        app, ["auth", "whoami", "--server", url], catch_exceptions=False
     )
     assert result.exit_code == 1
     assert "Invalid server URL" in result.output
@@ -397,7 +402,7 @@ def test_invalid_origin_fails_closed(
 def test_no_server_configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(client, "user_config_path", lambda _: tmp_path)
     monkeypatch.delenv("PROZESSWERK_SERVER", raising=False)
-    result = CliRunner().invoke(app, ["whoami"], catch_exceptions=False)
+    result = CliRunner().invoke(app, ["auth", "whoami"], catch_exceptions=False)
     assert result.exit_code == 1
     assert "No server configured" in result.output
     assert "PROZESSWERK_SERVER" in result.output
@@ -410,7 +415,7 @@ def test_broken_configuration_file(
     (tmp_path / "config.toml").write_text("not [ valid", encoding="utf-8")
     monkeypatch.setattr(client, "user_config_path", lambda _: tmp_path)
     monkeypatch.delenv("PROZESSWERK_SERVER", raising=False)
-    result = CliRunner().invoke(app, ["whoami"], catch_exceptions=False)
+    result = CliRunner().invoke(app, ["auth", "whoami"], catch_exceptions=False)
     assert result.exit_code == 1
     assert "Could not read the CLI configuration" in result.output
 
@@ -425,6 +430,7 @@ def test_oversized_username_is_rejected_before_any_request(
     result = CliRunner().invoke(
         app,
         [
+            "auth",
             "login",
             "--local",
             "a" * 256,
@@ -457,7 +463,9 @@ def test_connection_refused_is_named(
     monkeypatch.setattr(client, "user_state_path", lambda _: tmp_path / "state")
     _store_stale_token(tmp_path / "state", f"http://localhost:{port}/")
     result = CliRunner().invoke(
-        app, ["whoami", "--server", f"http://localhost:{port}"], catch_exceptions=False
+        app,
+        ["auth", "whoami", "--server", f"http://localhost:{port}"],
+        catch_exceptions=False,
     )
     assert result.exit_code == 1
     assert f"Could not reach http://localhost:{port}/" in result.output
@@ -472,7 +480,9 @@ def test_local_state_error_is_named(
     monkeypatch.setattr(client, "user_config_path", lambda _: tmp_path)
     monkeypatch.setattr(client, "user_state_path", lambda _: blocker)
     result = CliRunner().invoke(
-        app, ["whoami", "--server", "https://example.org"], catch_exceptions=False
+        app,
+        ["auth", "whoami", "--server", "https://example.org"],
+        catch_exceptions=False,
     )
     assert result.exit_code == 1
     assert "The command failed" in result.output
@@ -500,11 +510,13 @@ def test_whoami_without_login_says_so(
     monkeypatch.setattr(client, "user_config_path", lambda _: tmp_path)
     monkeypatch.setattr(client, "user_state_path", lambda _: tmp_path / "state")
     result = CliRunner().invoke(
-        app, ["whoami", "--server", "https://example.org"], catch_exceptions=False
+        app,
+        ["auth", "whoami", "--server", "https://example.org"],
+        catch_exceptions=False,
     )
     assert result.exit_code == 1
     assert "Not logged in" in result.output
-    assert "pwk login" in result.output
+    assert "pwk auth login" in result.output
 
 
 @pytest.mark.story("US-OPS-01")
@@ -514,11 +526,13 @@ def test_stale_token_is_named(
     _local_login_app(app_database, tmp_path, monkeypatch)
     _store_stale_token(tmp_path / "state", "https://example.org/")
     result = CliRunner().invoke(
-        app, ["whoami", "--server", "https://example.org"], catch_exceptions=False
+        app,
+        ["auth", "whoami", "--server", "https://example.org"],
+        catch_exceptions=False,
     )
     assert result.exit_code == 1
     assert "Not logged in" in result.output
-    assert "pwk login" in result.output
+    assert "pwk auth login" in result.output
 
 
 @pytest.mark.story("US-OPS-01")
@@ -530,7 +544,14 @@ def test_local_login_rejection_is_named(
     _local_login_app(app_database, tmp_path, monkeypatch)
     result = CliRunner().invoke(
         app,
-        ["login", "--local", CREDS["username"], "--server", "https://example.org"],
+        [
+            "auth",
+            "login",
+            "--local",
+            CREDS["username"],
+            "--server",
+            "https://example.org",
+        ],
         input="wrong\n",
         catch_exceptions=False,
     )
@@ -547,6 +568,7 @@ def test_rate_limited_login_is_named(
     _local_login_app(app_database, tmp_path, monkeypatch)
     runner = CliRunner()
     login = [
+        "auth",
         "login",
         "--local",
         CREDS["username"],
@@ -569,7 +591,9 @@ def test_unexpected_status_is_named(
     # The in-process app has no federation, so the device endpoint 404s.
     _local_login_app(app_database, tmp_path, monkeypatch)
     result = CliRunner().invoke(
-        app, ["login", "--server", "https://example.org"], catch_exceptions=False
+        app,
+        ["auth", "login", "--server", "https://example.org"],
+        catch_exceptions=False,
     )
     assert result.exit_code == 1
     assert "answered HTTP 404" in result.output
@@ -621,14 +645,14 @@ def test_failure_cause_shown_unless_quiet(
         root.handlers.clear()
         default = runner.invoke(
             app,
-            ["whoami", "--server", f"http://localhost:{port}"],
+            ["auth", "whoami", "--server", f"http://localhost:{port}"],
             catch_exceptions=False,
         )
         assert default.exit_code == 1
         assert "INFO prozesswerk.cli.client Connection failed" in default.output
         plain = runner.invoke(
             app,
-            ["--quiet", "whoami", "--server", f"http://localhost:{port}"],
+            ["--quiet", "auth", "whoami", "--server", f"http://localhost:{port}"],
             catch_exceptions=False,
         )
         assert plain.exit_code == 1
@@ -655,7 +679,7 @@ def test_verbose_logs_the_failure_cause(
     with caplog.at_level(logging.DEBUG, logger="prozesswerk.cli.client"):
         result = CliRunner().invoke(
             app,
-            ["--verbose", "whoami", "--server", f"http://localhost:{port}"],
+            ["--verbose", "auth", "whoami", "--server", f"http://localhost:{port}"],
             catch_exceptions=False,
         )
     assert result.exit_code == 1

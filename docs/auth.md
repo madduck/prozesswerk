@@ -283,8 +283,8 @@ The engine brokers the login, so the CLI never handles IdP tokens.
   is configured with the regular expression `http://127\.0\.0\.1:\d+/callback`
   as an allowed redirect URI, so any port works. The pattern covers only that
   path on loopback.
-- **Local accounts.** `pwk login --local` prompts for the password and posts it
-  to the local login endpoint.
+- **Local accounts.** `pwk auth login --local` prompts for the password and
+  posts it to the local login endpoint.
 
 After login the CLI stores the refresh token and renews its access token through
 `POST /auth/refresh`, like any other client. On POSIX the CLI locks its state

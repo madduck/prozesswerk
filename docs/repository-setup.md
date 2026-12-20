@@ -43,8 +43,8 @@ the CLI, run:
 
 ```sh
 export PROZESSWERK_SERVER=http://localhost:8001
-uv run pwk login --local jane
-uv run pwk whoami
+uv run pwk auth login --local jane
+uv run pwk auth whoami
 ```
 
 Enter the password from `.dev/password` when prompted. All eight local accounts

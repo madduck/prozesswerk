@@ -35,6 +35,10 @@ admin = typer.Typer(
 app.add_typer(admin, name="admin")
 app.add_typer(administration.users, name="users")
 app.add_typer(administration.groups, name="groups")
+auth = typer.Typer(
+    no_args_is_help=True, help=_("Sign in, check who you are and sign out.")
+)
+app.add_typer(auth, name="auth")
 definitions = typer.Typer(
     no_args_is_help=True, help=_("Deploy and inspect process definitions.")
 )
@@ -138,7 +142,7 @@ Server = Annotated[
 ]
 
 
-@app.command(help=_("Sign in with a device code or a local account."))
+@auth.command(help=_("Sign in with a device code or a local account."))
 def login(
     local: Annotated[
         str | None, typer.Option("--local", help=_("Local username"))
@@ -149,13 +153,13 @@ def login(
     client.run("login", server, username=local)
 
 
-@app.command(help=_("Show the current user and groups."))
+@auth.command(help=_("Show the current user and groups."))
 def whoami(server: Server = None) -> None:
     """Fetch current grants from the server."""
     client.run("whoami", server)
 
 
-@app.command(help=_("End this session and remove its local token."))
+@auth.command(help=_("End this session and remove its local token."))
 def logout(server: Server = None) -> None:
     """Revoke the current session over HTTP."""
     client.run("logout", server)

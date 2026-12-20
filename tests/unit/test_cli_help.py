@@ -24,3 +24,10 @@ def test_group_help_shows_summary(group: str, summary: str) -> None:
     result = CliRunner().invoke(app, [group, "--help"], catch_exceptions=False)
     assert result.exit_code == 0
     assert summary in result.output
+
+
+@pytest.mark.parametrize("command", ["login", "whoami", "logout"])
+def test_session_commands_only_exist_under_auth(command: str) -> None:
+    assert CliRunner().invoke(app, [command]).exit_code == 2
+    result = CliRunner().invoke(app, ["auth", "--help"], catch_exceptions=False)
+    assert command in result.output

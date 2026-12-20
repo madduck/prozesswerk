@@ -63,14 +63,14 @@ attempts return 429.
 | ------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------- |
 | `GET /auth/login`         | Seamless login redirect. `?all=1` shows the chooser (ADR-0005).                | Exempt: browser                             |
 | `GET /auth/callback`      | OIDC callback. Checks `state` and `nonce`.                                     | Exempt: browser                             |
-| `POST /auth/local/login`  | Local password login. 404 when local auth is disabled.                         | `login --local USERNAME`                    |
+| `POST /auth/local/login`  | Local password login. 404 when local auth is disabled.                         | `auth login --local USERNAME`               |
 | `POST /auth/refresh`      | Rotates the refresh token and returns a new access token (ADR-0006).           | Automatic before authenticated CLI requests |
-| `POST /auth/logout`       | Revokes the current session.                                                   | `logout`                                    |
+| `POST /auth/logout`       | Revokes the current session.                                                   | `auth logout`                               |
 | `GET /auth/methods`       | Enabled sign-in methods, `{"oidc": bool, "local": bool}`. No token (ADR-0076). | Exempt: read before login                   |
-| `GET /auth/me`            | The current user, groups and rights.                                           | `whoami`                                    |
-| `POST /auth/cli/device`   | Starts the device flow (ADR-0011).                                             | `login`                                     |
-| `POST /auth/cli/token`    | Polls the device flow until approved.                                          | `login`                                     |
-| `POST /auth/cli/loopback` | **Planned:** exchanges a one-time loopback code.                               | `login --loopback`                          |
+| `GET /auth/me`            | The current user, groups and rights.                                           | `auth whoami`                               |
+| `POST /auth/cli/device`   | Starts the device flow (ADR-0011).                                             | `auth login`                                |
+| `POST /auth/cli/token`    | Polls the device flow until approved.                                          | `auth login`                                |
+| `POST /auth/cli/loopback` | **Planned:** exchanges a one-time loopback code.                               | `auth login --loopback`                     |
 
 ## Definitions (`processes`)
 
