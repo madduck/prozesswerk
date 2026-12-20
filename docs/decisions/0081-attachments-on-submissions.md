@@ -19,15 +19,16 @@ The notes already hold a deferred proposal for private object storage
 (`docs/notes-to-future-self.md`, "File deliverables"). This ADR answers its open
 questions. It is not accepted until the owner accepts it.
 
+Deployment assumption: one API process. Scaling out is not planned. If that
+changes, revisit the local backend and the cleanup job (see Consequences).
+
 ## Decision
 
 Proposed. The engine stores references to files, never the files in a submission
 row. Storage is one of two backends behind one interface:
 
-- **Object storage** (S3-compatible), provided by the operator. This is the
-  preferred backend for multi-node deployments.
-- **Local filesystem**, the fallback when no object storage is configured. It is
-  enough for a single-node deployment.
+- **Object storage** (S3-compatible), provided by the operator.
+- **Local filesystem**, the fallback when no object storage is configured.
 
 **Identity.** Each stored file is named by its SHA-256 digest. The engine
 computes the digest itself while it reads the bytes. It never trusts a digest
@@ -43,13 +44,13 @@ else refers to it.
 short-lived signed PUT URL. The engine signs it for one pending upload, one size
 bound and one media type. The client never supplies a storage URL. At
 submission, the engine reads the object, recomputes its digest, and checks the
-size, media type and scan status before it accepts the submission.
+size, media type and scan result before it accepts the submission.
 
 **Upload, local filesystem.** The client uploads to the engine. The engine
 streams the body to a temporary file in the store directory, counting bytes and
 hashing as it goes. It refuses the upload as soon as a limit is exceeded. It
 then moves the file to its digest name. A failed or aborted upload leaves no
-file under a digest name. No object is served until it has been moved there.
+file under a digest name.
 
 **Binding.** A pending upload belongs to one user, one assignment and one field.
 A submission may reference only uploads bound to its own assignment and field.
@@ -62,21 +63,29 @@ engine checks the grant on every request.
   revoked grant stops new downloads at once, and an issued URL stops working
   within five minutes. This window is accepted.
 - Local filesystem: the engine streams the bytes itself after the grant check.
-  Revocation therefore takes effect on the next request, with no window.
+  Revocation takes effect on the next request.
 
-Replays use references, never bytes or URLs.
+Downloads are sent as attachments (`Content-Disposition: attachment`) with
+`X-Content-Type-Options: nosniff`, so a browser does not render an uploaded file
+inline. Replays use references, never bytes or URLs.
 
 **Abandoned uploads.** A pending upload that has no submission after 24 hours is
 deleted by a cleanup job, together with its file if no other row refers to it.
 The job writes no event, because no run state changes. It logs counts only,
 never filenames.
 
-**Scanning.** A scan is required before a submission is accepted. Its purpose is
-to catch malware in a file that one person uploads and another later downloads.
-Attachment fields need a configured scanner, and this applies to both backends.
-Deployments that accept no scanning must say so in config (`scanner = "none"`),
-so the choice is visible. If the scanner is down, or a scan has not finished,
-the submission is refused and the upload stays pending. Failure is closed.
+**Scanning.** An external scanner service is optional. The engine calls it over
+HTTP with the file’s bytes and the digest, and it gets back a verdict: clean,
+infected or error. The scanner’s URL and timeout are config. The engine ships no
+scanner.
+
+- Scanner configured: a submission is accepted only after a clean verdict. If
+  the scanner errors, times out or is unreachable, the submission is refused and
+  the upload stays pending. Failure is closed.
+- No scanner configured: attachments are accepted unscanned. This is an explicit
+  deployment choice in config (`scanner = "none"` or no scanner section). The
+  deployment then accepts that a malicious file can reach another person’s
+  download. The download headers above reduce, but do not remove, that risk.
 
 **Limits.** Limits are engine configuration (`AttachmentConfig`), following the
 pattern of `BundleConfig` (ADR-0048). Proposed defaults: 25 MiB per file, 100
@@ -90,13 +99,17 @@ with the protected submission and shown only to readers with the grant.
 
 ## Consequences
 
-The local filesystem backend needs no extra service, but it has limits. All API
-processes must see the same store directory, so it is one node or a shared
-volume. There is no failover for the files. The directory must be backed up
+The local backend needs no extra service. Its files live on the one node that
+runs the API, and there is no failover for them. The directory must be backed up
 together with the database (see below). It must not be served as static files.
 
-Object storage needs operator effort: versioning, a scanner and a backup plan.
-Attachments stay off unless a deployment configures a backend and a scanner.
+The cleanup job and the local store assume a single API process. Two processes
+would race on the same temporary files and digest names. A move to several
+processes needs this ADR revisited.
+
+Object storage needs operator effort: versioning and a backup plan. A scanner is
+optional, so a deployment can run attachments without one, but then it has no
+malware check.
 
 Identity by digest makes identical uploads share storage and makes the digest a
 built-in integrity check on each read. It also means that anyone who holds the
@@ -104,8 +117,7 @@ exact file can confirm that it is stored, so the digest must never be a
 credential. Access always goes through the grant check.
 
 Object storage keeps the five-minute window after revocation. The local backend
-does not have it. That asymmetry is deliberate: the engine streams the bytes
-there, so checking each request costs nothing extra.
+does not have it, because the engine streams the bytes there.
 
 Retention and erasure follow the deferred data erasure decision
 (`docs/notes-to-future-self.md`). Attachments are in its scope, so no file is
@@ -119,20 +131,20 @@ file is missing is marked, and nobody can download it.
 
 Answered by the owner on 2026-12-20:
 
-- Scanner: required for attachments. Explanation in the scanning section.
 - Window after revocation: accepted for object storage.
 - Limits and the allow-list: proposed defaults accepted.
 - Abandoned uploads: 24 hours.
 - Backup consistency: verify each reference and mark broken ones.
 - Erasure: attachments fall under the deferred erasure decision.
+- Scanner: external and optional. Without one, attachments are unscanned unless
+  the deployment refuses them. The draft allows them, with the risk stated.
+- Scaling: one API process for now.
 
 Still to confirm:
 
-1. **Scanner opt-out.** `scanner = "none"` is the only way to run attachments
-   without scanning. Keep it, or refuse attachments without a scanner outright?
-2. **Local backend in a multi-node setup.** The draft says a shared volume. Is
-   that acceptable, or should the local backend refuse to start when more than
-   one API process is configured?
+1. **Unscanned attachments.** The draft accepts them when no scanner is
+   configured. Confirm, or should attachments require a scanner (or an explicit
+   `scanner = "none"`)?
 
 ## Alternatives considered
 
@@ -141,15 +153,19 @@ Still to confirm:
   by taking the bytes directly, so only the local backend pays it.
 - **Storage URLs supplied by the client.** Rejected. The engine would trust a
   caller-chosen location (threat model, ADR-0066).
-- **Fail open when scanning is down.** Rejected. A file that could not be
-  scanned is treated as unsafe.
+- **Fail open when a configured scanner is down.** Rejected. A file that could
+  not be scanned is treated as unsafe.
 - **Opaque object IDs instead of digests.** Keeps files unlinkable across
   uploads. The cost is no free dedup and no built-in integrity check on read.
   Not chosen, because the grant check protects access and the digest is only a
   name.
+- **Built-in scanner.** Rejected. It would add a dependency and a malware
+  signature update process to the engine. An external service keeps that out.
 
 ## History
 
 - 2026-12-20: Proposed. Draft for review.
 - 2026-12-20: Owner answers recorded. Local filesystem backend and digest-named
-  storage added. Scanner and window decided as above. Still Proposed.
+  storage added. Scanning and the window decided. Still Proposed.
+- 2026-12-20: Scanner made external and optional. Single API process assumed.
+  Still Proposed.
