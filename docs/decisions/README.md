@@ -94,3 +94,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0072](0072-run-change-notices-over-postgresql-notify.md)       | Run change notices over PostgreSQL NOTIFY         | Accepted                                                                      |
 | [0074](0074-hidden-runs-return-404.md)                          | Hidden runs and tasks return 404                  | Accepted                                                                      |
 | [0075](0075-team-queue-within-run-visibility.md)                | Team queue within run visibility                  | Accepted                                                                      |
+| [0076](0076-public-sign-in-methods.md)                          | Public sign-in methods                            | Accepted                                                                      |

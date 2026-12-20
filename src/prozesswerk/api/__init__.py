@@ -51,6 +51,7 @@ from .schemas import (
     RefreshRequest,
     RevokeRequest,
     RevokeResult,
+    SignInMethods,
     SystemEvents,
     TokenPair,
 )
@@ -328,6 +329,10 @@ def create_app(
                 headers={"Cache-Control": "no-store"},
             )
         return _pair(result, response, "bearer")
+
+    @app.get("/api/v1/auth/methods")
+    def methods() -> SignInMethods:
+        return SignInMethods(oidc=federation is not None, local=auth.local_enabled)
 
     @app.get("/api/v1/auth/me", responses=problems(401))
     def me(

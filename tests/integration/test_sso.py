@@ -76,6 +76,27 @@ def test_chooser(app_database: Engine) -> None:
     asyncio.run(exercise())
 
 
+@pytest.mark.story("US-AUTH-02")
+def test_methods_report_enabled_sign_in_without_a_token(app_database: Engine) -> None:
+    async def exercise() -> None:
+        for local, oidc in [(True, True), (True, False), (False, True)]:
+            app = create_app(
+                app_database,
+                AUTH if local else AuthConfig(),
+                SESSIONS,
+                clock=lambda: NOW,
+                federation=Federation(provider=CONFIG, keys=KEYS) if oidc else None,
+            )
+            async with httpx2.AsyncClient(
+                transport=httpx2.ASGITransport(app=app), base_url=URL
+            ) as client:
+                response = await client.get("methods")
+                assert response.status_code == 200
+                assert response.json() == {"oidc": oidc, "local": local}
+
+    asyncio.run(exercise())
+
+
 def test_discovery_outage_keeps_local_chooser_available(app_database: Engine) -> None:
     transport = httpx2.MockTransport(lambda request: httpx2.Response(503))
     app = create_app(

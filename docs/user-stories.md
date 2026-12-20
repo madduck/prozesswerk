@@ -43,6 +43,8 @@ login method, so I can sign in when the identity provider is unavailable.
   enabled.
 - With local auth disabled, the page shows OIDC only and the local endpoint
   returns 404.
+- Before I sign in, `GET /auth/methods` reports which methods are enabled,
+  without a token.
 
 **US-AUTH-03. Group membership follows the identity provider.** As an actor
 whose group membership changes in the identity provider, my access changes at my

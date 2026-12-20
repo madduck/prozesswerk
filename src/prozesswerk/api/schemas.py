@@ -261,6 +261,13 @@ class RevokeResult(BaseModel):
     revoked: int
 
 
+class SignInMethods(BaseModel):
+    """Sign-in methods the deployment enables, without labels."""
+
+    oidc: bool
+    local: bool
+
+
 class CurrentUser(BaseModel):
     """Current account and effective database grants."""
 

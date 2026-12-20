@@ -64,6 +64,8 @@ Local auth is off by default and enabled with `AuthConfig.local_enabled`.
   method, users never see an intermediate page.
 - `?all=1` renders the chooser: OIDC, plus the local form if local auth is
   enabled. With local auth disabled, the chooser offers OIDC only.
+- `GET /auth/methods` returns `{"oidc": bool, "local": bool}` without a token,
+  so a client can show the sign-in controls the deployment enables (ADR-0076).
 - `?all=1` changes what is shown and nothing else. No other query parameter may
   change authentication behaviour.
 - `return_to` defaults to `/`. Use a path starting with one slash, or an

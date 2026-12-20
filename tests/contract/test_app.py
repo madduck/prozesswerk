@@ -108,7 +108,12 @@ def test_fastapi_cli_explains_missing_signing_key() -> None:
 
 
 # Routes a browser or CLI reaches before it holds an engine token.
-_PUBLIC = {"/api/v1/auth/login", "/api/v1/auth/callback", "/api/v1/auth/cli/device"}
+_PUBLIC = {
+    "/api/v1/auth/login",
+    "/api/v1/auth/callback",
+    "/api/v1/auth/cli/device",
+    "/api/v1/auth/methods",
+}
 
 
 def test_errors_are_declared_as_problems() -> None:
