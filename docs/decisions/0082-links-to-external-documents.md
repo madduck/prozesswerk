@@ -25,7 +25,8 @@ system. The engine stores the URL as text. It never fetches, opens, scans or
 copies the target.
 
 **Form declaration.** A link is a string field in the JSON Schema form, using
-`"format": "uri"`. The existing deploy-time rules already require `maxLength` on
+the standard `"format": "uri"`, with no custom marker. Every `uri` field gets
+the checks below. The existing deploy-time rules already require `maxLength` on
 every string (`processes/forms.py`), so the length bound is set by the designer.
 The engine adds these checks at deploy and at submission, whatever the schema
 says:
@@ -84,3 +85,5 @@ show the host, and the process owner must trust the designer’s link fields.
 
 - 2026-12-20: Accepted. Supersedes ADR-0081. The store, scanner and config from
   `9416357` on branch `docs/attachments-adr` are removed from the tree.
+- 2026-12-20: The owner chose the standard `format: "uri"` over a custom marker.
+  Designers who need another scheme later must come back to this ADR.

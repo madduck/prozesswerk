@@ -291,10 +291,6 @@ the outcome in the relevant ADR or spec.
 - **Several bundles for human UI testing.** Load more than one process
   definition so people can click through different processes. Not a priority. No
   design yet.
-- **Link field marker (ADR-0082).** Open: is `format: "uri"` enough, or is a
-  marker needed to say that the engine checks the field? Decide before the link
-  check is built. The check is needed either way, because the default format
-  checker accepts `javascript:` URIs.
 
 ## Bridges we will cross later
 
