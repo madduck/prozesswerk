@@ -46,6 +46,8 @@ unknown references rather than assigning a similarly named identity.
 
 ## History
 
+- 2026-12-20: Terms renamed: a slot is now a participant (ADR-0080). The rules
+  are unchanged.
 - 2026-12-16: Scope named people to their provider and bind stable IDs at
   deployment.
 

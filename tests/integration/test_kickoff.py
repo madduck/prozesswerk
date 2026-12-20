@@ -23,13 +23,13 @@ from .test_api import AUTH, HEADERS, NOW, SESSIONS
 _EXAMPLE = Path("examples/team-signoff/bundle/process.bpmn").read_text(encoding="utf-8")
 _RULE = '<pw:startRule kind="person" ref="jane"/>'
 _START = '<startEvent id="start"/>'
-_EMPTY = '<pw:actor name="empty" group="Empty"/>'
+_EMPTY = '<pw:participant name="empty" group="Empty"/>'
 _FORM: dict[str, object] = {
     "type": "object",
     "required": ["note"],
     "properties": {
         "note": {"type": "string", "maxLength": 200},
-        "first_actor": {
+        "first_participant": {
             "type": "string",
             "maxLength": 16,
             "enum": ["jane", "finance", "empty"],
@@ -61,7 +61,7 @@ def _bundle(
         _EXAMPLE.replace(_START, start)
         .replace(_RULE, rule)
         .replace('name="Team sign-off"', f'name="{name}"')
-        .replace("</pw:actors>", f"{actors}</pw:actors>")
+        .replace("</pw:participants>", f"{actors}</pw:participants>")
         .replace("<definitions ", f"<!-- {variant} --><definitions ", 1)
     )
     data = BytesIO()
@@ -146,7 +146,7 @@ def _runs(engine: Engine) -> list[Run]:
 
 
 @pytest.mark.story("US-RUN-01")
-def test_kickoff_validates_and_chooses_the_first_actor(api: _Api) -> None:
+def test_kickoff_validates_and_chooses_the_first_participant(api: _Api) -> None:
     """Kickoff data is validated, recorded, and can choose the first actor."""
     api("jane", "POST", "definitions", upload=_bundle(form=_FORM, variant="a"))
     definition = api("jane", "GET", "definitions?limit=1")["items"][0]
@@ -155,14 +155,14 @@ def test_kickoff_validates_and_chooses_the_first_actor(api: _Api) -> None:
     api("joe", "POST", "runs", 403, body={**start, "kickoff": {"note": "x"}})
     missing = api("jane", "POST", "runs", 422, body={**start, "kickoff": {}})
     assert missing["fields"] == {"note": "required"}
-    refused = {"note": "x", "first_actor": "joe"}
+    refused = {"note": "x", "first_participant": "joe"}
     invalid = api("jane", "POST", "runs", 422, body={**start, "kickoff": refused})
-    assert invalid["fields"] == {"first_actor": "enum"}
-    unresolved = {"note": "x", "first_actor": "empty"}
+    assert invalid["fields"] == {"first_participant": "enum"}
+    unresolved = {"note": "x", "first_participant": "empty"}
     api("jane", "POST", "runs", 422, body={**start, "kickoff": unresolved})
     assert _runs(api.engine) == []
 
-    chosen = {"note": "x", "first_actor": "finance"}
+    chosen = {"note": "x", "first_participant": "finance"}
     run = api("jane", "POST", "runs", body={**start, "kickoff": chosen})["id"]
     (task,) = api("ben", "GET", f"tasks?run={run}")["items"]
     assert task["step_id"] == "draft"

@@ -12,7 +12,7 @@ from sqlmodel import Session, select
 
 from prozesswerk.auth.sessions import RequestConflict
 from prozesswerk.db.audit import SystemEvent, SystemEventType
-from prozesswerk.db.definitions import DefinitionActor, DefinitionAsset
+from prozesswerk.db.definitions import DefinitionAsset, DefinitionParticipant
 from prozesswerk.db.identity import Group, GroupMembership, Identity, Source, User
 from prozesswerk.processes.deployment import deploy, page, show
 
@@ -51,9 +51,11 @@ def test_versions(session: Session, designer: GroupMembership) -> None:
     first = deploy(session, actor, raw, key, _AT, _TTL)
     assert (first.name, first.version) == ("Team sign-off", 1)
     assert (first.start_kind, first.start_ref) == ("person", "jane")
-    assert first.actors["finance"] == "group"
+    assert first.participants["finance"] == "group"
     assert (
-        session.exec(select(DefinitionActor).where(DefinitionActor.name == "jane"))
+        session.exec(
+            select(DefinitionParticipant).where(DefinitionParticipant.name == "jane")
+        )
         .one()
         .ref
         == actor

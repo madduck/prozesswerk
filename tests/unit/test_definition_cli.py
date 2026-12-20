@@ -20,7 +20,7 @@ VIEW = {
     "bundle_hash": "a" * 64,
     "start_kind": "group",
     "start_ref": "Editors",
-    "actors": {"reviewer": "person"},
+    "participants": {"reviewer": "person"},
     "start_form": None,
 }
 PAGE = {"items": [VIEW], "next_cursor": ID}

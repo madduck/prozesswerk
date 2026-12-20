@@ -12,10 +12,10 @@ _FORM = '<pw:form>{"type":"object","properties":{"summary":{},"extra":{}}}</pw:f
 _XML = f"""<definitions xmlns="{BPMN}" xmlns:pw="{PW}">
   <process id="sharing">
     <extensionElements>
-      <pw:actors>
-        <pw:actor name="joe" person="joe"/>
-        <pw:actor name="finance" group="Finance"/>
-      </pw:actors>
+      <pw:participants>
+        <pw:participant name="joe" person="joe"/>
+        <pw:participant name="finance" group="Finance"/>
+      </pw:participants>
       <pw:startRule kind="person" ref="joe"/>
     </extensionElements>
     <startEvent id="start"/>
@@ -24,9 +24,7 @@ _XML = f"""<definitions xmlns="{BPMN}" xmlns:pw="{PW}">
     <endEvent id="end"/>
 """
 for _task in ("draft", "signoff", "joe_task", "alice_task", "finalise"):
-    _XML += (
-        f'<userTask id="{_task}"><extensionElements><pw:actor source="slot" ref="joe"/>'
-    )
+    _XML += f'<userTask id="{_task}"><extensionElements><pw:actor source="participant" ref="joe"/>'
     if _task in ("draft", "alice_task"):
         _XML += _FORM
     _XML += "</extensionElements></userTask>"
@@ -117,9 +115,10 @@ def test_invalid_sharing(task: str, extension: str) -> None:
 
 
 def test_ambiguous_starter() -> None:
-    """A slot named starter is ambiguous only when used as a recipient."""
+    """A participant named starter is ambiguous only when used as a recipient."""
     xml = _XML.replace(
-        "</pw:actors>", '<pw:actor name="starter" person="sam"/></pw:actors>'
+        "</pw:participants>",
+        '<pw:participant name="starter" person="sam"/></pw:participants>',
     )
     check_bundle(_bundle("draft", _GRANT.replace("starter", "finance"), xml))
     with pytest.raises(DefinitionError, match="invalid_deliverable"):

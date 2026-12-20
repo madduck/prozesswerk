@@ -191,7 +191,7 @@ The panel, tool and retry policy belong to this example.
 ```xml
 <userTask id="review" name="Vote on proposal">
   <extensionElements>
-    <pw:actor source="slot" ref="panel"/>
+    <pw:actor source="participant" ref="panel"/>
     <pw:quorum expr="majority"/>
     <pw:veto allowed="true"/>
     <pw:close actor="group:Chairs"/>
@@ -232,51 +232,52 @@ Sequence flow conditions are CEL. CEL is deterministic and not Turing-complete.
 
 ## Actors
 
-A definition declares its actors as named slots, each a person or a group
-(ADR-0052). Steps refer to slots by name. The declared slots are the complete
-set of people the process can involve.
+A definition declares its participants by name, each a person or a group
+(ADR-0052). Steps refer to participants by name. The declared participants are
+the complete set of people the process can involve.
 
 ```xml
-<pw:actors>
-  <pw:actor name="jane" person="jane"/>
-  <pw:actor name="finance" group="Finance"/>
-  <pw:actor name="joe" person="joe"/>
-  <pw:actor name="alice" person="alice"/>
-  <pw:actor name="emily" person="emily"/>
-</pw:actors>
+<pw:participants>
+  <pw:participant name="jane" person="jane"/>
+  <pw:participant name="finance" group="Finance"/>
+  <pw:participant name="joe" person="joe"/>
+  <pw:participant name="alice" person="alice"/>
+  <pw:participant name="emily" person="emily"/>
+</pw:participants>
 ```
 
-Slot names must be unique. Each slot names exactly one `person` or `group`. A
-bare `person` names a local username. For an OIDC subject, specify the provider,
-for example
-`<pw:actor name="writer" person="123" provider="oidc:https://example.org"/>`.
+Participant names must be unique. Each participant names exactly one `person` or
+`group`. A bare `person` names a local username. For an OIDC subject, specify
+the provider, for example
+`<pw:participant name="writer" person="123" provider="oidc:https://example.org"/>`.
 Deployment resolves the provider and subject to a user ID, or a group name to a
-group ID. Unknown references fail deployment. Group slots cannot name a
+group ID. Unknown references fail deployment. Group participants cannot name a
 provider. Only activation resolves the members.
 
-A user task has one `pw:actor`. Set `source="slot"` and `ref` to the slot name,
-not the group name or username. For `source="starter"` or `source="previous"`,
-omit `ref`.
+A user task has one `pw:actor`. Set `source="participant"` and `ref` to the
+participant name, not the group name or username. For `source="starter"` or
+`source="previous"`, omit `ref`.
 
 A step's actor is one of:
 
-| Source      | Resolves to                                                          |
-| ----------- | -------------------------------------------------------------------- |
-| A slot name | The person, or the current members of the group.                     |
-| `previous`  | The actors who completed the previous step, within the declared set. |
-| `starter`   | The person who started the run.                                      |
+| Source             | Resolves to                                                          |
+| ------------------ | -------------------------------------------------------------------- |
+| A participant name | The person, or the current members of the group.                     |
+| `previous`         | The actors who completed the previous step, within the declared set. |
+| `starter`          | The person who started the run.                                      |
 
 Rules:
 
-- A step may name only a declared slot. Anything else is rejected at deploy.
+- A step may name only a declared participant. Anything else is rejected at
+  deploy.
 - Resolution fails the step, rather than defaulting, when a named person is
   inactive or a group is empty. That parks the run (see Parking).
 - Group membership is read at activation and frozen for the step.
-- The kickoff's first actor is chosen from declared slots, or fixed by the
-  definition. A start form offers the choice through a `first_actor` enum, and
-  only when the start event leads straight to a user task (ADR-0079).
+- The kickoff's first actor is chosen from declared participants, or fixed by
+  the definition. A start form offers the choice through a `first_participant`
+  enum, and only when the start event leads straight to a user task (ADR-0079).
 - Visibility follows the people who have been actors on a run. A person in no
-  declared slot never sees the run through the process.
+  declared participant never sees the run through the process.
 
 ## Completing work
 
@@ -398,10 +399,10 @@ prefill a form. Each submitter can read their own submission.
 
 On the producing task, use
 `<pw:deliverable field="report" recipient="starter"/>` to share a field with the
-starter after the run completes. A declared slot name can replace `starter`. For
-group slots, current active membership determines access. Use declared top-level
-form fields only. An administrator or auditor needs the same grant as anyone
-else (ADR-0066).
+starter after the run completes. A declared participant name can replace
+`starter`. For group participants, current active membership determines access.
+Use declared top-level form fields only. An administrator or auditor needs the
+same grant as anyone else (ADR-0066).
 
 ## Tasks
 

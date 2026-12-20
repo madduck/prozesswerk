@@ -31,7 +31,7 @@ def test_team_signoff(completion: str) -> None:
     result = check_bundle(_archive(xml))
     assert result.key == result.document.process.attrib["id"] == "team_signoff"
     assert result.bundle.files["process.bpmn"] == xml.encode()
-    assert result.slots["finance"].ref == "Finance"
+    assert result.participants["finance"].ref == "Finance"
     assert set(result.forms) == {"draft", "joe_task", "alice_task", "finalise"}
     assert result.forms["draft"]["required"] == ["summary"]
 
@@ -48,12 +48,12 @@ def test_team_signoff(completion: str) -> None:
         (_ONE, _ONE * 2),
         (_ONE, _ONE + "unexpected"),
         (_ONE, "</extensionElements><extensionElements>"),
-        ('source="slot" ref="jane"', 'source="starter"'),
+        ('source="participant" ref="jane"', 'source="starter"'),
         (_ONE, '<pw:completion expr="all"/>'),
         (_ONE, '<pw:quorum expr="one"/>'),
         (_ONE, '<pw:completion expr="one"><pw:veto/></pw:completion>'),
         (_ONE, "<pw:unknown/>"),
-        ('source="slot" ref="jane"', 'source="slot" ref="unknown"'),
+        ('source="participant" ref="jane"', 'source="participant" ref="unknown"'),
         ('"type": "object"', '"type": "array"'),
         ('targetRef="draft"', 'targetRef="unknown"'),
         (

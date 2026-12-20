@@ -81,23 +81,24 @@ fit in 5 MiB. The BPMN declares the start rule. For example,
 `pwk definitions deploy draft.zip` reads the rule from `process.bpmn`.
 
 Deploy and show return `id`, `name`, `version`, `bundle_hash`, `start_kind`,
-`start_ref` (the slot name or null for `any_authenticated`), `actors` (slot
-names mapped to kinds) and `start_form` (the start form schema, or null). List
-returns these records in `items` with `next_cursor`. Repacking the same files
-returns the existing version. Reusing an unexpired key for different files
-returns 409. The server checks `Designers` membership on every upload.
+`start_ref` (the participant name or null for `any_authenticated`),
+`participants` (participant names mapped to kinds) and `start_form` (the start
+form schema, or null). List returns these records in `items` with `next_cursor`.
+Repacking the same files returns the existing version. Reusing an unexpired key
+for different files returns 409. The server checks `Designers` membership on
+every upload.
 
 For an invalid bundle, the 422 problem includes `type` and `path` (null if there
 is no file). BPMN errors include `element`, `line` and `column`. Locations start
-at 1. If a person or group cannot be resolved, `slot` names its declaration.
-`definitions deploy` writes these diagnostic fields as JSON to standard error
-and exits with status 1.
+at 1. If a person or group cannot be resolved, `participant` names its
+declaration. `definitions deploy` writes these diagnostic fields as JSON to
+standard error and exits with status 1.
 
 | Method and path                 | Purpose                                                                                                                                                  | Who                    | CLI                      |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- | ------------------------ |
 | `POST /definitions`             | Deploys a checklist ZIP with BPMN, templates and assets (ADR-0048). The BPMN includes the start rule (ADR-0035).                                         | `Designers`            | `definitions deploy`     |
 | `GET /definitions`              | Lists versions by deployment time, newest first. With `startable=true`, lists only the latest version of each name that the caller may start (ADR-0079). | Any authenticated user | `definitions list`       |
-| `GET /definitions/{id}`         | One definition, with its start rule and declared actors.                                                                                                 | Any authenticated user | `definitions show`       |
+| `GET /definitions/{id}`         | One definition, with its start rule and declared participants.                                                                                           | Any authenticated user | `definitions show`       |
 | `GET /definitions/{id}/summary` | **Planned:** each step with its actor source, form, retry and escalation summary, and any unsupported element (US-DIS-02).                               | Any authenticated user | `definitions summary`    |
 | `GET /definitions/{id}/xml`     | **Planned:** the deployed BPMN.                                                                                                                          | Any authenticated user | `definitions show --xml` |
 | `POST /definitions/validate`    | **Planned:** validates a bundle without deploying: BPMN subset, templates, variables. Used by the modeler (ADR-0033).                                    | `Designers`            | `definitions validate`   |
@@ -389,11 +390,11 @@ cannot resolve the first actor, it returns 422 and does not create a run.
 
 A definition may declare a start form (`pw:startForm`, ADR-0079). Kickoff values
 are checked against it, as task submissions are. For example,
-`"kickoff": { "note": "Urgent", "first_actor": "finance" }` chooses the actor of
-the first step from the declared slots. Values are stored, and the run records
-the reference, not the values. Kickoff values for a definition with no start
-form return 422 with field code `unexpected`. Invalid values return 422 with
-`fields`, and no run is created.
+`"kickoff": { "note": "Urgent", "first_participant": "finance" }` chooses the
+actor of the first step from the declared participants. Values are stored, and
+the run records the reference, not the values. Kickoff values for a definition
+with no start form return 422 with field code `unexpected`. Invalid values
+return 422 with `fields`, and no run is created.
 
 ## Problem types
 

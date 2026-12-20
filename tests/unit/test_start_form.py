@@ -19,7 +19,11 @@ _FORM = {
     "required": ["note"],
     "properties": {
         "note": {"type": "string", "maxLength": 200},
-        "first_actor": {"type": "string", "maxLength": 16, "enum": ["jane", "finance"]},
+        "first_participant": {
+            "type": "string",
+            "maxLength": 16,
+            "enum": ["jane", "finance"],
+        },
     },
 }
 
@@ -48,7 +52,7 @@ def test_start_form_is_checked_and_read_back() -> None:
     assert start_form(parse_bpmn(xml.encode()))[1] == _FORM
 
 
-def test_start_form_may_omit_the_first_actor() -> None:
+def test_start_form_may_omit_the_first_participant() -> None:
     """Kickoff data may carry other fields, leaving the first step as declared."""
     form = {"type": "object", "properties": {"note": _FORM["properties"]["note"]}}
     xml = _with_form(json.dumps(form))
@@ -67,34 +71,34 @@ def test_example_without_start_form_still_checks() -> None:
         '{"type": "array"}',
         '{"type": "object", "properties": {"note": {"type": "string"}}}',
         (
-            '{"type": "object", "properties": {"first_actor": {"type": "string",'
+            '{"type": "object", "properties": {"first_participant": {"type": "string",'
             ' "maxLength": 16}}}'
         ),
         (
-            '{"type": "object", "properties": {"first_actor": {"type": "string",'
+            '{"type": "object", "properties": {"first_participant": {"type": "string",'
             ' "maxLength": 16, "enum": ["unknown"]}}}'
         ),
         (
-            '{"type": "object", "properties": {"first_actor": {"type": "string",'
+            '{"type": "object", "properties": {"first_participant": {"type": "string",'
             ' "maxLength": 16, "enum": []}}}'
         ),
         (
-            '{"type": "object", "properties": {"first_actor": {"type": "integer",'
+            '{"type": "object", "properties": {"first_participant": {"type": "integer",'
             ' "maxLength": 16, "enum": ["jane"]}}}'
         ),
-        '{"type": "object", "properties": {"first_actor": true}}',
+        '{"type": "object", "properties": {"first_participant": true}}',
         "not json",
     ],
 )
 def test_invalid_start_forms_are_refused(schema: str) -> None:
-    """Start forms use the checked object schema and only declared slots."""
+    """Start forms use the checked object schema and only declared participants."""
     with pytest.raises(DefinitionError) as error:
         check_bundle(_archive(_with_form(schema)))
     assert error.value.code == "invalid_start_form"
 
 
-def test_first_actor_must_lead_directly_to_a_user_task() -> None:
-    """The first actor replaces the first step's slot, so the step must be a task."""
+def test_first_participant_must_lead_directly_to_a_user_task() -> None:
+    """The first actor replaces the first step's participant, so the step must be a task."""
     gateway = (
         '<sequenceFlow id="f0" sourceRef="start" targetRef="gate"/>'
         '<parallelGateway id="gate"/>'

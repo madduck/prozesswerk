@@ -120,10 +120,10 @@ may deploy (ADR-0035), and start rules are fixed per version. _Test:_ a
 non-designer cannot deploy.
 
 **T-20. Starter routes work to someone who should not act.** _Control:_ a
-process can involve only its declared actors (ADR-0052). A kickoff chooses only
-from them, and reassignment cannot add anyone else. _Test:_ a kickoff naming an
-undeclared person is refused, and a reassignment outside the declared set is
-refused.
+process can involve only its declared participants (ADR-0052). A kickoff chooses
+only from them, and reassignment cannot add anyone else. _Test:_ a kickoff
+naming an undeclared person is refused, and a reassignment outside the declared
+set is refused.
 
 ### Outbound calls
 

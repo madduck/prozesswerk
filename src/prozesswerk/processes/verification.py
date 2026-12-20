@@ -17,7 +17,7 @@ def compare(
     tasks: Sequence[Task],
 ) -> list[str]:
     """Report divergent projections without reading live actors or form values."""
-    slots = {
+    participants = {
         step.attrib["id"]: actor.attrib["ref"]
         for step in parse_bpmn(xml).process.findall(f"{{{BPMN}}}userTask")
         for actor in step.findall(f"{{{BPMN}}}extensionElements/{{{PW}}}actor")
@@ -85,7 +85,7 @@ def compare(
                     id=aid,
                     run_id=run.id,
                     step_id=step,
-                    actor_slot=slots[step],
+                    participant=participants[step],
                     status="open",
                     completion_expr=str(p["completion_expr"]),
                     completion_result=int(str(p["completion_result"])),

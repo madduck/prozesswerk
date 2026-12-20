@@ -22,10 +22,10 @@ class Definition(SQLModel, table=True):
     deployed_at: datetime = Field(sa_type=sa.DateTime(timezone=True))
 
 
-class DefinitionActor(SQLModel, table=True):
-    """A slot bound to a user or group ID at deployment."""
+class DefinitionParticipant(SQLModel, table=True):
+    """A participant bound to a user or group ID at deployment."""
 
-    __tablename__ = "definition_actor"
+    __tablename__ = "definition_participant"
     definition_id: UUID = Field(foreign_key="definition.id", primary_key=True)
     name: str = Field(sa_type=sa.Text, primary_key=True)
     kind: str = Field(
@@ -34,7 +34,7 @@ class DefinitionActor(SQLModel, table=True):
             "group",
             native_enum=False,
             create_constraint=True,
-            name="definition_actor_kind",
+            name="definition_participant_kind",
         )
     )
     ref: UUID

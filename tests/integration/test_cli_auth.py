@@ -33,13 +33,13 @@ DRAFT = b"""<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
   xmlns:pw="https://prozesswerk.example/ns">
   <process id="draft" name="Draft">
     <extensionElements>
-      <pw:actors><pw:actor name="author" person="jane"/></pw:actors>
+      <pw:participants><pw:participant name="author" person="jane"/></pw:participants>
       <pw:startRule kind="person" ref="author"/>
     </extensionElements>
     <startEvent id="start"/>
     <sequenceFlow id="a" sourceRef="start" targetRef="write"/>
     <userTask id="write"><extensionElements>
-      <pw:actor source="slot" ref="author"/>
+      <pw:actor source="participant" ref="author"/>
     </extensionElements></userTask>
     <sequenceFlow id="b" sourceRef="write" targetRef="end"/>
     <endEvent id="end"/>

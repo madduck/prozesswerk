@@ -171,10 +171,10 @@ process can run in any deployment.
 involve, as named people and groups, so the set of possible actors is visible
 before any run starts.
 
-- Steps refer to declared actors by name. A step naming an undeclared actor
-  fails at deploy.
-- A kickoff can only choose from the declared actors.
-- Reassignment during a run cannot add anyone outside the declared actors.
+- Steps refer to declared participants by name. A step naming an undeclared
+  actor fails at deploy.
+- A kickoff can only choose from the declared participants.
+- Reassignment during a run cannot add anyone outside the declared participants.
 
 ## Running processes
 

@@ -9,7 +9,7 @@ from sqlmodel import Session, col, select
 
 from ..api import schemas
 from ..auth.groups import effective_groups
-from ..db.definitions import Definition, DefinitionActor, DefinitionAsset
+from ..db.definitions import Definition, DefinitionAsset, DefinitionParticipant
 from ..db.identity import Group, User
 from ..db.runs import Activation, Event, Run, Task
 from .bpmn import BPMN, PW, parse_bpmn
@@ -111,16 +111,16 @@ def runs(
             select(Activation.run_id)
             .join(Run, col(Run.id) == Activation.run_id)
             .join(
-                DefinitionActor,
+                DefinitionParticipant,
                 and_(
-                    col(DefinitionActor.definition_id) == col(Run.definition_id),
-                    col(DefinitionActor.name) == col(Activation.actor_slot),
+                    col(DefinitionParticipant.definition_id) == col(Run.definition_id),
+                    col(DefinitionParticipant.name) == col(Activation.participant),
                 ),
             )
-            .join(Group, col(Group.id) == col(DefinitionActor.ref))
+            .join(Group, col(Group.id) == col(DefinitionParticipant.ref))
             .where(
                 col(Activation.status) == "open",
-                col(DefinitionActor.kind) == "group",
+                col(DefinitionParticipant.kind) == "group",
                 col(Group.name) == team,
             )
             .correlate(None)

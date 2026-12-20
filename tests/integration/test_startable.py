@@ -20,7 +20,7 @@ from .test_api import AUTH, HEADERS, NOW, SESSIONS
 
 _EXAMPLE = Path("examples/team-signoff/bundle/process.bpmn").read_text(encoding="utf-8")
 _RULE = '<pw:startRule kind="person" ref="jane"/>'
-_EMPTY = '<pw:actor name="empty" group="Empty"/>'
+_EMPTY = '<pw:participant name="empty" group="Empty"/>'
 
 
 def _bundle(
@@ -34,7 +34,7 @@ def _bundle(
     xml = (
         _EXAMPLE.replace(_RULE, rule)
         .replace('name="Team sign-off"', f'name="{name}"')
-        .replace("</pw:actors>", f"{actors}</pw:actors>")
+        .replace("</pw:participants>", f"{actors}</pw:participants>")
         .replace("<definitions ", f"<!-- {variant} --><definitions ", 1)
     )
     data = BytesIO()
@@ -123,7 +123,7 @@ def test_startable_listing_agrees_with_the_start_rule(api: _Api) -> None:
         upload=_bundle(
             name="Starters only",
             rule='<pw:startRule kind="group" ref="starters"/>',
-            actors=_EMPTY + '<pw:actor name="starters" group="Starters"/>',
+            actors=_EMPTY + '<pw:participant name="starters" group="Starters"/>',
             variant="group",
         ),
     )

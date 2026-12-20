@@ -13,7 +13,7 @@ holds its actors’ tasks, completion rule and outcome. A revert opens a new
 activation. Table: `activation`.
 
 **Actor.** A person who can act on a user task. An actor is always a declared
-slot's member, the previous step's actor, or the starter (ADR-0052).
+participant's member, the previous step's actor, or the starter (ADR-0052).
 
 **Bundle.** A definition as uploaded: a zip containing `process.bpmn`,
 `templates/` and `assets/` (ADR-0048).
@@ -36,9 +36,6 @@ contributes to quorum.
 
 **Deliverable.** Work a step produces for a later step or as the result of the
 run.
-
-**Declared actor.** A named slot in a definition, either a person or a group
-(ADR-0052). Steps refer to declared actors by name.
 
 **Declared webhook.** A named webhook a definition declares, with the events it
 receives. It is bound to an endpoint per deployment (ADR-0049).
@@ -108,8 +105,8 @@ unavailable, with a required reason. Recorded with both names (ADR-0041).
 Written as a CEL expression: `one`, `majority`, `all`, `count(n)`, `percent(p)`,
 `min(a, b)` (ADR-0016, ADR-0040).
 
-**Reassignment.** Changing the actors on an open task. Only declared actors may
-be added (ADR-0052).
+**Reassignment.** Changing the actors on an open task. Only declared
+participants may be added (ADR-0052).
 
 **Redaction.** Deleting a data record while leaving its event in place. The
 event then shows as redacted (ADR-0024).
@@ -135,7 +132,9 @@ events.
 **Service step.** A step the engine performs by calling a named tool, with
 retries and an optional fallback (ADR-0021).
 
-**Slot.** See declared actor.
+**Participant.** A named entry in a definition’s `pw:participants`, bound at
+deployment to one person or one group (ADR-0052, ADR-0080). Steps refer to
+participants by name. Membership of a group is read at activation.
 
 **Start rule.** Who may start a definition: a group, a named person, or any
 authenticated user (ADR-0035).

@@ -18,10 +18,11 @@ A start form is a checked JSON object schema on the start event, written as
 strings and arrays, and no external references. Only the start event may carry
 one.
 
-If the start form declares `first_actor`, the field must be a string whose
-`enum` lists only declared slots (ADR-0052). The start event must lead directly
-to a user task. The chosen slot replaces that task's declared slot for the first
-activation. Without the field, the first step keeps its declared slot.
+If the start form declares `first_participant`, the field must be a string whose
+`enum` lists only declared participants (ADR-0052). The start event must lead
+directly to a user task. The chosen participant replaces that task's declared
+participant for the first activation. Without the field, the first step keeps
+its declared participant.
 
 `POST /runs` accepts an optional `kickoff` object. The server validates it with
 the same validator as task submissions. A definition with no start form refuses
@@ -43,15 +44,16 @@ the record needs the run row first and the run row needs the record ID.
 
 ## Consequences
 
-Kickoff values can choose the first actor, and only from declared slots, so
-ADR-0052 still limits who can be reached. Malformed start forms fail at
+Kickoff values can choose the first actor, and only from declared participants,
+so ADR-0052 still limits who can be reached. Malformed start forms fail at
 deployment, and a bad first actor fails the start before any run exists.
 
-The first step defaults to its declared slot, not to the starter as ADR-0036
-says. Checklists accept only slot actor sources (`checklist.py` rejects
-`starter` and `previous`), so a starter default needs a separate decision.
+The first step defaults to its declared participant, not to the starter as
+ADR-0036 says. Checklists accept only participant actor sources (`checklist.py`
+rejects `starter` and `previous`), so a starter default needs a separate
+decision.
 
-A process whose start event leads to a gateway cannot offer `first_actor`.
+A process whose start event leads to a gateway cannot offer `first_participant`.
 Processes can still use a start form for other fields.
 
 ## History

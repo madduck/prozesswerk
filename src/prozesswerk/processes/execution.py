@@ -1,4 +1,4 @@
-"""Transactional execution of deployed, slot-assigned checklists."""
+"""Transactional execution of deployed, participant-assigned checklists."""
 
 from datetime import datetime
 from uuid import UUID, uuid4
@@ -11,8 +11,8 @@ from ..auth.sessions import RequestConflict
 from ..auth.tokens import Access
 from ..db.definitions import (
     Definition,
-    DefinitionActor,
     DefinitionAsset,
+    DefinitionParticipant,
     DefinitionStartRule,
 )
 from ..db.identity import GroupMembership, User
@@ -30,8 +30,8 @@ class InvalidSubmission(ValueError):
         self.fields = fields
 
 
-def _members(db: Session, definition_id: UUID, slot: str) -> list[UUID]:
-    binding = db.get_one(DefinitionActor, (definition_id, slot))
+def _members(db: Session, definition_id: UUID, participant: str) -> list[UUID]:
+    binding = db.get_one(DefinitionParticipant, (definition_id, participant))
     users = select(User.id).where(col(User.is_active).is_(True))
     if binding.kind == "person":
         users = users.where(User.id == binding.ref)
@@ -50,19 +50,19 @@ def startable(user_id: UUID) -> ColumnElement[bool]:
     `start` and the catalogue filter both use this clause, so they cannot drift.
     """
     member = exists().where(
-        col(GroupMembership.group_id) == col(DefinitionActor.ref),
+        col(GroupMembership.group_id) == col(DefinitionParticipant.ref),
         col(GroupMembership.user_id) == user_id,
     )
     return exists().where(
         col(DefinitionStartRule.definition_id) == col(Definition.id),
-        col(DefinitionActor.definition_id) == col(Definition.id),
-        col(DefinitionActor.name) == col(DefinitionStartRule.ref),
+        col(DefinitionParticipant.definition_id) == col(Definition.id),
+        col(DefinitionParticipant.name) == col(DefinitionStartRule.ref),
         or_(
             and_(
-                col(DefinitionActor.kind) == "person",
-                col(DefinitionActor.ref) == user_id,
+                col(DefinitionParticipant.kind) == "person",
+                col(DefinitionParticipant.ref) == user_id,
             ),
-            and_(col(DefinitionActor.kind) == "group", member),
+            and_(col(DefinitionParticipant.kind) == "group", member),
         ),
         exists().where(col(User.id) == user_id, col(User.is_active).is_(True)),
     )
@@ -100,11 +100,11 @@ def _advance(
     xml: bytes,
     finished: Activation | None = None,
     output: UUID | None = None,
-    actor_slot: str | None = None,
+    participant: str | None = None,
 ) -> None:
-    """Open the steps that became ready, overriding their slot if `actor_slot` is set.
+    """Open the steps that became ready, overriding their participant if `participant` is set.
 
-    Only `start` sets `actor_slot`, for the single step its start event leads to.
+    Only `start` sets `participant`, for the single step its start event leads to.
     """
     completed = db.exec(
         select(Event)
@@ -149,8 +149,8 @@ def _advance(
             continue
         actor = node.find(f"{{{BPMN}}}extensionElements/{{{PW}}}actor")
         assert actor is not None
-        slot = actor_slot or actor.attrib["ref"]
-        members = _members(db, run.definition_id, slot)
+        step_participant = participant or actor.attrib["ref"]
+        members = _members(db, run.definition_id, step_participant)
         if not members:
             raise ValueError("actor_resolution_failed")
         activation = Activation(
@@ -158,7 +158,7 @@ def _advance(
             run_id=run.id,
             step_id=step,
             status="open",
-            actor_slot=slot,
+            participant=step_participant,
             completion_expr="one",
             completion_result=1,
             activated_at=at,
@@ -256,14 +256,14 @@ def start(
         run.kickoff_ref = record.id
         payload["kickoff_ref"] = str(record.id)
     _event(db, run, at, "RunStarted", access, version=definition.version, **payload)
-    first = kickoff.get("first_actor")
+    first = kickoff.get("first_participant")
     _advance(
         db,
         run,
         at,
         xml,
         None,
-        actor_slot=first if isinstance(first, str) and first else None,
+        participant=first if isinstance(first, str) and first else None,
     )
     return run
 

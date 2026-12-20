@@ -14,16 +14,16 @@ from ..auth.sessions import RequestConflict
 from ..db.audit import SystemEvent, SystemEventType
 from ..db.definitions import (
     Definition,
-    DefinitionActor,
     DefinitionAsset,
+    DefinitionParticipant,
     DefinitionStartRule,
     DeploymentReceipt,
 )
-from .actors import bind_slots
 from .bpmn import BPMN, PW, parse_bpmn
 from .checklist import check_bundle
 from .execution import startable
 from .forms import start_form
+from .participants import bind_participants
 
 
 def deploy(
@@ -55,7 +55,7 @@ def deploy(
         select(Definition).where(Definition.bundle_hash == bundle.digest)
     ).one_or_none()
     if row is None:
-        bindings = bind_slots(db, checked.slots)
+        bindings = bind_participants(db, checked.participants)
         latest = db.exec(
             select(func.max(Definition.version)).where(Definition.name == name)
         ).one()
@@ -75,12 +75,12 @@ def deploy(
                 definition_id=row.id, kind=rule.attrib["kind"], ref=rule.attrib["ref"]
             )
         )
-        for slot, ref in bindings.items():
+        for participant, ref in bindings.items():
             db.add(
-                DefinitionActor(
+                DefinitionParticipant(
                     definition_id=row.id,
-                    name=slot,
-                    kind=checked.slots[slot].kind,
+                    name=participant,
+                    kind=checked.participants[participant].kind,
                     ref=ref,
                 )
             )
@@ -129,11 +129,13 @@ def _views(db: Session, rows: list[Definition]) -> list[DefinitionView]:
             )
         )
     }
-    actors: dict[UUID, dict[str, str]] = {key: {} for key in ids}
-    for slot in db.exec(
-        select(DefinitionActor).where(col(DefinitionActor.definition_id).in_(ids))
+    participants: dict[UUID, dict[str, str]] = {key: {} for key in ids}
+    for participant in db.exec(
+        select(DefinitionParticipant).where(
+            col(DefinitionParticipant.definition_id).in_(ids)
+        )
     ):
-        actors[slot.definition_id][slot.name] = slot.kind
+        participants[participant.definition_id][participant.name] = participant.kind
     forms: dict[UUID, dict[str, object] | None] = {}
     for definition_id, content in db.exec(
         select(DefinitionAsset.definition_id, DefinitionAsset.content).where(
@@ -149,7 +151,7 @@ def _views(db: Session, rows: list[Definition]) -> list[DefinitionView]:
                 **row.model_dump(),
                 "start_kind": rules[row.id].kind,
                 "start_ref": rules[row.id].ref,
-                "actors": actors[row.id],
+                "participants": participants[row.id],
                 "start_form": forms[row.id],
             }
         )

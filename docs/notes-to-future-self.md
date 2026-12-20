@@ -203,13 +203,13 @@ the outcome in the relevant ADR or spec.
 
 ## Deferred from ADR-0079
 
-- **Starter as the default first actor (ADR-0036).** Checklists accept only slot
-  actor sources, so the first step keeps its declared slot. Trigger: a process
-  needs the starter to take the first step without a start form. That needs a
-  decision on how `starter` works for checklists.
-- **`first_actor` behind a gateway.** The field needs the start event to lead
-  straight to a user task. Trigger: a process needs to choose the actor of a
-  first step that follows a gateway.
+- **Starter as the default first actor (ADR-0036).** Checklists accept only
+  participant actor sources, so the first step keeps its declared participant.
+  Trigger: a process needs the starter to take the first step without a start
+  form. That needs a decision on how `starter` works for checklists.
+- **`first_participant` behind a gateway.** The field needs the start event to
+  lead straight to a user task. Trigger: a process needs to choose the actor of
+  a first step that follows a gateway.
 
 ## Scale triggers
 

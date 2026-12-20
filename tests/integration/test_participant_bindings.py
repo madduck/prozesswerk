@@ -1,11 +1,11 @@
-"""Bind declared slots to directory IDs without snapshotting members."""
+"""Bind declared participants to directory IDs without snapshotting members."""
 
 import pytest
 from sqlmodel import Session
 
 from prozesswerk.db.identity import Group, Identity, User
-from prozesswerk.processes.actors import actor_slots, bind_slots
 from prozesswerk.processes.bpmn import BPMN, PW, parse_bpmn
+from prozesswerk.processes.participants import bind_participants, declared_participants
 
 
 def test_scoped_subjects_and_empty_group(session: Session) -> None:
@@ -24,13 +24,13 @@ def test_scoped_subjects_and_empty_group(session: Session) -> None:
     session.flush()
     doc = parse_bpmn(
         f'''<definitions xmlns="{BPMN}" xmlns:pw="{PW}"><process>
-    <extensionElements><pw:actors>
-      <pw:actor name="writer" person="jane"/>
-      <pw:actor name="reviewer" person="jane" provider="{provider}"/>
-      <pw:actor name="editors" group="Editors"/>
-    </pw:actors></extensionElements></process></definitions>'''.encode()
+    <extensionElements><pw:participants>
+      <pw:participant name="writer" person="jane"/>
+      <pw:participant name="reviewer" person="jane" provider="{provider}"/>
+      <pw:participant name="editors" group="Editors"/>
+    </pw:participants></extensionElements></process></definitions>'''.encode()
     )
-    assert bind_slots(session, actor_slots(doc)) == {
+    assert bind_participants(session, declared_participants(doc)) == {
         "writer": local.id,
         "reviewer": remote.id,
         "editors": team.id,
@@ -41,7 +41,7 @@ def test_scoped_subjects_and_empty_group(session: Session) -> None:
 def test_unknown_binding(session: Session, attr: str) -> None:
     doc = parse_bpmn(
         f'''<definitions xmlns="{BPMN}" xmlns:pw="{PW}"><process>
-    <extensionElements><pw:actors><pw:actor name="writer" {attr}/></pw:actors></extensionElements></process></definitions>'''.encode()
+    <extensionElements><pw:participants><pw:participant name="writer" {attr}/></pw:participants></extensionElements></process></definitions>'''.encode()
     )
-    with pytest.raises(ValueError, match="unknown_actor_slot:writer"):
-        bind_slots(session, actor_slots(doc))
+    with pytest.raises(ValueError, match="unknown_participant:writer"):
+        bind_participants(session, declared_participants(doc))

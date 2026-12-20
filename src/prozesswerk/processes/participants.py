@@ -13,7 +13,7 @@ from .bpmn import BPMN, PW, Document
 
 
 @dataclass(frozen=True)
-class Slot:
+class Participant:
     """A fixed reference, not a snapshot of the group’s members."""
 
     kind: Literal["person", "group"]
@@ -21,48 +21,52 @@ class Slot:
     provider: str | None = None
 
 
-class UnknownSlot(ValueError):
-    """An unresolved declaration, identified by slot rather than identity."""
+class UnknownParticipant(ValueError):
+    """An unresolved declaration, identified by participant rather than identity."""
 
-    def __init__(self, slot: str) -> None:
-        super().__init__(f"unknown_actor_slot:{slot}")
-        self.slot = slot
+    def __init__(self, participant: str) -> None:
+        super().__init__(f"unknown_participant:{participant}")
+        self.participant = participant
 
 
-def bind_slots(session: Session, slots: Mapping[str, Slot]) -> dict[str, UUID]:
+def bind_participants(
+    session: Session, participants: Mapping[str, Participant]
+) -> dict[str, UUID]:
     """Resolve each declaration to a stable ID, leaving membership to activation.
 
     Raises:
         ValueError: A named person or group is unknown.
     """
     bindings = {}
-    for name, slot in slots.items():
-        if slot.kind == "person":
+    for name, participant in participants.items():
+        if participant.kind == "person":
             target = session.exec(
                 select(Identity.user_id).where(
-                    Identity.provider == slot.provider, Identity.subject == slot.ref
+                    Identity.provider == participant.provider,
+                    Identity.subject == participant.ref,
                 )
             ).one_or_none()
         else:
             target = session.exec(
-                select(Group.id).where(Group.name == slot.ref)
+                select(Group.id).where(Group.name == participant.ref)
             ).one_or_none()
         if target is None:
-            raise UnknownSlot(name)
+            raise UnknownParticipant(name)
         bindings[name] = target
     return bindings
 
 
-def actor_slots(doc: Document) -> Mapping[str, Slot]:
+def declared_participants(doc: Document) -> Mapping[str, Participant]:
     """Collect unique declarations and check each user task’s actor source.
 
     Raises:
         DefinitionError: A declaration or assignment violates ADR-0052.
     """
-    slots: dict[str, Slot] = {}
+    participants: dict[str, Participant] = {}
     extension = f"{{{BPMN}}}extensionElements"
     actor = f"{{{PW}}}actor"
-    for node in doc.process.findall(f"{extension}/{{{PW}}}actors/{actor}"):
+    declared = f"{extension}/{{{PW}}}participants/{{{PW}}}participant"
+    for node in doc.process.findall(declared):
         name = node.get("name", "")
         kind: Literal["person", "group"] = (
             "person" if "person" in node.attrib else "group"
@@ -75,24 +79,24 @@ def actor_slots(doc: Document) -> Mapping[str, Slot]:
             or (provider is not None and not provider.strip())
             or not name.strip()
             or not ref.strip()
-            or name in slots
+            or name in participants
         ):
-            raise doc.error("invalid_actor_slot", node)
-        slots[name] = Slot(kind, ref, provider)
+            raise doc.error("invalid_participant", node)
+        participants[name] = Participant(kind, ref, provider)
     for task in doc.process.findall(f"{{{BPMN}}}userTask"):
         assignments = task.findall(f"{extension}/{actor}")
         if len(assignments) != 1:
             raise doc.error("actor_count", task)
         assignment = assignments[0]
         source = assignment.get("source")
-        if source == "slot":
+        if source == "participant":
             if (
                 set(assignment.attrib) != {"source", "ref"}
-                or assignment.get("ref") not in slots
+                or assignment.get("ref") not in participants
             ):
-                raise doc.error("undeclared_actor_slot", assignment)
+                raise doc.error("undeclared_participant", assignment)
         elif source not in ("starter", "previous") or set(assignment.attrib) != {
             "source"
         }:
             raise doc.error("invalid_actor_source", assignment)
-    return MappingProxyType(slots)
+    return MappingProxyType(participants)

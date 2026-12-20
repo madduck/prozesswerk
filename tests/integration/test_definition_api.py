@@ -57,7 +57,7 @@ def test_deployment_boundaries(app_database: Engine) -> None:
                 (DRAFT.replace(b"userTask", b"scriptTask"), "unsupported_element"),
                 (
                     DRAFT.replace(b'person="jane"', b'person="unknown"'),
-                    "unknown_actor_slot",
+                    "unknown_participant",
                 ),
             ]:
                 archive = BytesIO()
@@ -72,7 +72,7 @@ def test_deployment_boundaries(app_database: Engine) -> None:
                     assert problem["element"] == "scriptTask"
                     assert problem["line"] == 10 and problem["column"] == 5
                 else:
-                    assert problem["slot"] == "author"
+                    assert problem["participant"] == "author"
             assert (
                 await client.post("definitions", content=b"x" * (5 * 1024 * 1024 + 1))
             ).status_code == 413

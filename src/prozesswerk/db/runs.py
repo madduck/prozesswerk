@@ -100,7 +100,7 @@ class Activation(SQLModel, table=True):
 
     __table_args__ = (
         sa.CheckConstraint(
-            "kind = 'user_task' AND actor_source = 'slot'",
+            "kind = 'user_task' AND actor_source = 'participant'",
             name="activation_kind_source",
         ),
         sa.CheckConstraint("status IN ('open', 'closed')", name="activation_status"),
@@ -130,8 +130,8 @@ class Activation(SQLModel, table=True):
     status: str = Field(sa_type=sa.Text)
     close_reason: str | None = Field(default=None, sa_type=sa.Text)
     outcome: str | None = Field(default=None, sa_type=sa.Text)
-    actor_source: str = Field(default="slot", sa_type=sa.Text)
-    actor_slot: str = Field(sa_type=sa.Text)
+    actor_source: str = Field(default="participant", sa_type=sa.Text)
+    participant: str = Field(sa_type=sa.Text)
     completion_expr: str = Field(sa_type=sa.Text)
     completion_result: int
     count_total: int = 0

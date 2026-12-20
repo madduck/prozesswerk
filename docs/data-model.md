@@ -58,14 +58,14 @@ Declared webhook names and their event types (ADR-0049). Primary key
 `(definition_id, name)`. `event_types` is an array of the same enum as
 `event.type`.
 
-### definition_actor
+### definition_participant
 
-The declared actor slots of a definition (ADR-0052). Primary key
+The declared participants of a definition (ADR-0052). Primary key
 `(definition_id, name)`.
 
 | Column | Type                    | Notes                                               |
 | ------ | ----------------------- | --------------------------------------------------- |
-| `name` | text                    | The slot name steps refer to.                       |
+| `name` | text                    | The participant name steps refer to.                |
 | `kind` | enum: `person`, `group` |                                                     |
 | `ref`  | uuid                    | User or group ID resolved at deployment (ADR-0052). |
 
@@ -163,8 +163,8 @@ activations.
 | `close_reason`         | enum, nullable: `completion`, `quorum`, `manual_close`, `deadline`, `forced`, `reverted`, `service_completed`, `service_exhausted` | How it closed. Set when `status` is `closed`. Matches the `ActivationClosed` reason, or the service outcome.                                                |
 | `outcome`              | enum, nullable: `ok`, `veto`, `expired`, `forced`, `ok`, `exhausted`                                                               | The routing outcome. Null only when `close_reason` is `reverted`.                                                                                           |
 | `next_attempt_at`      | timestamptz, nullable                                                                                                              | Service tasks only. The next scheduled attempt, set by `RetryScheduled`.                                                                                    |
-| `actor_source`         | enum: `slot`, `previous`, `starter`                                                                                                |                                                                                                                                                             |
-| `actor_slot`           | text, nullable                                                                                                                     | The declared slot name, for `slot` (ADR-0052).                                                                                                              |
+| `actor_source`         | enum: `participant`, `previous`, `starter`                                                                                         |                                                                                                                                                             |
+| `participant`          | text, nullable                                                                                                                     | The declared participant name, for `participant` (ADR-0052).                                                                                                |
 | `completion_expr`      | text, nullable                                                                                                                     | CEL expression as written. User tasks only.                                                                                                                 |
 | `completion_result`    | integer, nullable                                                                                                                  | Evaluated at activation. Between 1 and the number of actors.                                                                                                |
 | `deadline_at`          | timestamptz, nullable                                                                                                              | Calendar instant, UTC (ADR-0028).                                                                                                                           |

@@ -22,9 +22,9 @@ from ..auth.sessions import RequestConflict
 from ..auth.tokens import Access
 from ..notifications.templates import TemplateError
 from ..processes import deployment
-from ..processes.actors import UnknownSlot
 from ..processes.bpmn import DefinitionError
 from ..processes.bundle import BundleError
+from ..processes.participants import UnknownParticipant
 from .authentication import Authentication
 from .problems import problem_type, problems
 from .schemas import DefinitionPage, DefinitionView
@@ -77,13 +77,13 @@ def register_definitions(
             raise HTTPException(
                 422, detail={"type": problem_type(error.code), "path": error.path}
             ) from None
-        except UnknownSlot as error:
+        except UnknownParticipant as error:
             raise HTTPException(
                 422,
                 detail={
-                    "type": problem_type("unknown_actor_slot"),
+                    "type": problem_type("unknown_participant"),
                     "path": "process.bpmn",
-                    "slot": error.slot,
+                    "participant": error.participant,
                 },
             ) from None
 

@@ -14,11 +14,11 @@ for the tests. This plan proposes an order of work. The decisions in
    different group name must work without engine changes. Test votes, vetoes and
    confirmation separately. Before implementing voting, decide how a round can
    finish if everyone submits a non-counting choice.
-3. **Person slots.** A username identifies a local account, but an OIDC subject
-   is unique only within its issuer. Resolve an explicitly scoped identity to a
-   stable engine user ID at deployment. Treat the example’s bare usernames as
-   local. Never bind a slot by email. This requires named people to have signed
-   in or been provisioned before deployment.
+3. **Person participants.** A username identifies a local account, but an OIDC
+   subject is unique only within its issuer. Resolve an explicitly scoped
+   identity to a stable engine user ID at deployment. Treat the example’s bare
+   usernames as local. Never bind a participant by email. This requires named
+   people to have signed in or been provisioned before deployment.
 4. **Form validation.** Use `jsonschema` for server-side validation. Use JSON
    Schema 2020-12 with local references only. Reject external references and
    constrain string and array sizes. Do not invent a partial validator.

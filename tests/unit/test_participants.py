@@ -1,0 +1,98 @@
+"""ADR-0052: validate declared participants without accessing a live directory."""
+
+from pathlib import Path
+
+import pytest
+
+from prozesswerk.processes.bpmn import BPMN, PW, DefinitionError, parse_bpmn
+from prozesswerk.processes.participants import declared_participants
+
+
+def _example(declarations: str, assignment: str) -> bytes:
+    return f'''<definitions xmlns="{BPMN}" xmlns:pw="{PW}">
+  <process id="test">
+    <extensionElements><pw:participants>{declarations}</pw:participants></extensionElements>
+    <userTask id="review"><extensionElements>{assignment}</extensionElements></userTask>
+  </process>
+</definitions>'''.encode()
+
+
+def test_team_tasks_use_completion_without_ballots() -> None:
+    process = parse_bpmn(
+        Path("examples/team-signoff/bundle/process.bpmn").read_bytes()
+    ).process
+    tasks = process.findall(f"{{{BPMN}}}userTask")
+    assert len(tasks) == 5
+    for task in tasks:
+        assert task.find(f".//{{{PW}}}completion[@expr='one']") is not None
+        assert task.find(f".//{{{PW}}}quorum") is None
+        assert task.find(f".//{{{PW}}}choices") is None
+
+
+def test_team_participants() -> None:
+    doc = parse_bpmn(Path("examples/team-signoff/bundle/process.bpmn").read_bytes())
+    participants = declared_participants(doc)
+    assert list(participants) == ["jane", "finance", "joe", "alice", "emily"]
+    assert (
+        participants["finance"].kind == "group"
+        and participants["finance"].ref == "Finance"
+    )
+    assert participants["jane"].kind == "person" and participants["jane"].ref == "jane"
+    with pytest.raises(TypeError):
+        participants["more"] = participants["finance"]
+
+
+@pytest.mark.parametrize("source", ["starter", "previous"])
+def test_non_participant_sources(source: str) -> None:
+    assert not declared_participants(
+        parse_bpmn(_example("", f'<pw:actor source="{source}"/>'))
+    )
+
+
+@pytest.mark.parametrize(
+    "declaration",
+    [
+        "<pw:participant/>",
+        '<pw:participant name="a"/>',
+        '<pw:participant person="jane"/>',
+        '<pw:participant name="a" person="jane" group="Finance"/>',
+        '<pw:participant name="a" group=" "/>',
+        '<pw:participant name="a" group="Editors" provider="local"/>',
+        '<pw:participant name="a" person="jane" provider=" "/>',
+        '<pw:participant name="a" person="jane"/><pw:participant name="a" group="Finance"/>',
+        '<pw:participant name="a" person="jane" source="participant"/>',
+    ],
+)
+def test_reject_ambiguous_declarations(declaration: str) -> None:
+    with pytest.raises(DefinitionError, match="invalid_participant") as error:
+        declared_participants(
+            parse_bpmn(_example(declaration, '<pw:actor source="starter"/>'))
+        )
+    assert error.value.line == 3 and error.value.element == "participant"
+
+
+@pytest.mark.parametrize(
+    ("assignment", "code"),
+    [
+        ("", "actor_count"),
+        ("<pw:actor/>", "invalid_actor_source"),
+        ('<pw:actor source="participant"/>', "undeclared_participant"),
+        ('<pw:actor source="participant" ref="undeclared"/>', "undeclared_participant"),
+        ('<pw:actor source="group" ref="Finance"/>', "invalid_actor_source"),
+        ('<pw:actor source="person" ref="jane"/>', "invalid_actor_source"),
+        ('<pw:actor source="starter" ref="jane"/>', "invalid_actor_source"),
+        (
+            '<pw:actor source="previous"/><pw:actor source="starter"/>',
+            "actor_count",
+        ),
+    ],
+)
+def test_reject_invalid_task_assignment(assignment: str, code: str) -> None:
+    with pytest.raises(DefinitionError) as error:
+        declared_participants(
+            parse_bpmn(
+                _example('<pw:participant name="finance" group="Finance"/>', assignment)
+            )
+        )
+    assert error.value.code == code
+    assert error.value.line == 4

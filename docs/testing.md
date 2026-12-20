@@ -34,8 +34,8 @@ Pure logic includes:
 - CEL helper functions: `one`, `majority`, `all`, `count(n)`, `percent(p)`,
   `min(a, b)`, including the round-up of `percent` and the deploy-time rejection
   of `count(0)` and `percent(101)`.
-- Actor resolution from declared slots, including the empty group and inactive
-  person failures.
+- Actor resolution from declared participants, including the empty group and
+  inactive person failures.
 - Email placeholder checks and header folding (T-17).
 - Routing from outcomes; the deploy check that every outcome has a flow.
 - Retry schedule arithmetic, with jitter bounded to 10 per cent.
@@ -128,7 +128,8 @@ Golden runs to write first, from the specs:
 12. **Unknown outcome:** a crash between start and outcome; the run parks with
     `OutcomeUnknown`; reconciliation supplies the result.
 13. **Routing with no route:** the run parks with `NoRouteAvailable`.
-14. **Escalation:** a boundary timer fires and reassigns within declared actors.
+14. **Escalation:** a boundary timer fires and reassigns within declared
+    participants.
 15. **Reassignment:** an actor outside the declared set is refused.
 16. **Late joiner:** a person added to a group after a step opened is not added
     to that step.

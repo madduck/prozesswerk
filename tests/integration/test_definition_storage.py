@@ -9,8 +9,8 @@ from sqlmodel import Session
 
 from prozesswerk.db.definitions import (
     Definition,
-    DefinitionActor,
     DefinitionAsset,
+    DefinitionParticipant,
     DefinitionStartRule,
 )
 from prozesswerk.db.identity import User
@@ -37,7 +37,7 @@ def definition(session: Session) -> Definition:
 def test_bundle(session: Session, definition: Definition) -> None:
     key = definition.id
     content = b"\x00\xff"
-    actor = DefinitionActor(
+    actor = DefinitionParticipant(
         definition_id=key, name="reviewer", kind="person", ref=definition.deployed_by
     )
     asset = DefinitionAsset(
@@ -73,7 +73,12 @@ def test_invalid_rule(
 
 @pytest.mark.parametrize(
     "table",
-    ["definition", "definition_actor", "definition_start_rule", "definition_file"],
+    [
+        "definition",
+        "definition_participant",
+        "definition_start_rule",
+        "definition_file",
+    ],
 )
 def test_runtime_grants(session: Session, table: str) -> None:
     for privilege in ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE"):

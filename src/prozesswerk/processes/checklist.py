@@ -1,4 +1,4 @@
-"""Check ordinary, slot-assigned checklists before binding their actors."""
+"""Check ordinary, participant-assigned checklists before binding their participants."""
 
 from collections import Counter, defaultdict
 from collections.abc import Mapping
@@ -6,11 +6,11 @@ from dataclasses import dataclass
 
 from ..config.bundle import BundleConfig
 from ..notifications.templates import compile_template
-from .actors import Slot, actor_slots
 from .bpmn import BPMN, PW, Document, parse_bpmn
 from .bundle import Bundle, read_bundle
 from .forms import start_form, task_forms
 from .graph import validate_graph
+from .participants import Participant, declared_participants
 
 _B = f"{{{BPMN}}}"
 _P = f"{{{PW}}}"
@@ -25,8 +25,9 @@ _ATTRIBUTES = {
     _B + "userTask": _NODE,
     _B + "sequenceFlow": _NODE | {"sourceRef", "targetRef"},
     _EXT: set[str](),
-    _P + "actors": set[str](),
-    _P + "actor": {"name", "person", "provider", "group", "source", "ref"},
+    _P + "participants": set[str](),
+    _P + "participant": {"name", "person", "provider", "group"},
+    _P + "actor": {"source", "ref"},
     _P + "startRule": {"kind", "ref"},
     _P + "label": {"action", "done"},
     _P + "completion": {"expr"},
@@ -39,17 +40,17 @@ _ATTRIBUTES = {
 
 @dataclass(frozen=True)
 class Checklist:
-    """A checked bundle with unbound slots and forms keyed by task ID."""
+    """A checked bundle with unbound participants and forms keyed by task ID."""
 
     document: Document
-    slots: Mapping[str, Slot]
+    participants: Mapping[str, Participant]
     forms: dict[str, dict[str, object]]
     bundle: Bundle
     key: str
 
 
-def _check_start_form(doc: Document, slots: Mapping[str, Slot]) -> None:
-    """Allow `first_actor` only as one declared slot, before a user task.
+def _check_start_form(doc: Document, participants: Mapping[str, Participant]) -> None:
+    """Allow `first_participant` only as one declared participant, before a user task.
 
     Raises:
         DefinitionError: The start form offers an undeclared or unusable actor.
@@ -59,7 +60,9 @@ def _check_start_form(doc: Document, slots: Mapping[str, Slot]) -> None:
         return
     node, schema = form
     properties = schema.get("properties")
-    first = properties.get("first_actor") if isinstance(properties, dict) else None
+    first = (
+        properties.get("first_participant") if isinstance(properties, dict) else None
+    )
     if first is None:
         return
     start = doc.process.find(_B + "startEvent")
@@ -77,7 +80,9 @@ def _check_start_form(doc: Document, slots: Mapping[str, Slot]) -> None:
         or first.get("type") != "string"
         or not isinstance(choices, list)
         or not choices
-        or not all(isinstance(choice, str) and choice in slots for choice in choices)
+        or not all(
+            isinstance(choice, str) and choice in participants for choice in choices
+        )
         or not first_step
     ):
         raise doc.error("invalid_start_form", node)
@@ -100,7 +105,7 @@ def check_bundle(raw: bytes) -> Checklist:
     if process.get("isExecutable", "true") != "true":
         raise doc.error("not_executable", process)
     validate_graph(doc)
-    slots = actor_slots(doc)
+    participants = declared_participants(doc)
     forms = task_forms(doc)
 
     for node in doc.lines:
@@ -112,7 +117,8 @@ def check_bundle(raw: bytes) -> Checklist:
         ) or (node.tail or "").strip():
             raise doc.error("unexpected_text", node)
         if node.tag.startswith(_P) and any(
-            node.tag != _P + "actors" or child.tag != _P + "actor" for child in node
+            node.tag != _P + "participants" or child.tag != _P + "participant"
+            for child in node
         ):
             raise doc.error("unsupported_element", node)
 
@@ -137,7 +143,7 @@ def check_bundle(raw: bytes) -> Checklist:
         ):
             raise doc.error("unsupported_extensions", node)
         allowed = (
-            {"actors", "startRule"}
+            {"participants", "startRule"}
             if node is process
             else {"startForm"}
             if node.tag == _B + "startEvent"
@@ -166,9 +172,9 @@ def check_bundle(raw: bytes) -> Checklist:
                 else:
                     source = task
                     target = child.get("recipient", "")
-                    if target == "starter" and target in slots:
+                    if target == "starter" and target in participants:
                         raise doc.error("invalid_deliverable", child)
-                    if target != "starter" and target not in slots:
+                    if target != "starter" and target not in participants:
                         raise doc.error("invalid_deliverable", child)
                 properties = forms.get(source, {}).get("properties")
                 if (
@@ -185,17 +191,17 @@ def check_bundle(raw: bytes) -> Checklist:
             allowed.remove(name)
             if name == "completion" and child.get("expr") != "one":
                 raise doc.error("unsupported_completion", child)
-            if name == "actor" and child.get("source") != "slot":
+            if name == "actor" and child.get("source") != "participant":
                 raise doc.error("unsupported_actor", child)
 
-    _check_start_form(doc, slots)
+    _check_start_form(doc, participants)
     rule = process.find(f"{_EXT}/{_P}startRule")
     if rule is None:
         raise doc.error("missing_start_rule", process)
-    slot = slots.get(rule.get("ref", ""))
-    if slot is None or rule.get("kind") != slot.kind:
+    participant = participants.get(rule.get("ref", ""))
+    if participant is None or rule.get("kind") != participant.kind:
         raise doc.error("invalid_start_rule", rule)
     for path, content in bundle.files.items():
         if path.startswith("templates/"):
             compile_template(path, content, set())
-    return Checklist(doc, slots, forms, bundle, key)
+    return Checklist(doc, participants, forms, bundle, key)

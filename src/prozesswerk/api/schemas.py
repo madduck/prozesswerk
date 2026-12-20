@@ -52,7 +52,7 @@ class DefinitionProblem(BaseModel):
     element: str | None = None
     line: int | None = None
     column: int | None = None
-    slot: str | None = None
+    participant: str | None = None
 
 
 class DefinitionView(BaseModel):
@@ -64,7 +64,7 @@ class DefinitionView(BaseModel):
     bundle_hash: str
     start_kind: StartKind
     start_ref: str | None
-    actors: dict[str, str]
+    participants: dict[str, str]
     start_form: dict[str, object] | None
 
 

@@ -60,8 +60,8 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
                     path.read_bytes()
                     .replace(b"Finance", b"Editors")
                     .replace(
-                        b'<pw:actor source="slot" ref="joe"/>',
-                        b'<pw:actor source="slot" ref="joe"/><pw:deliverable field="result" recipient="alice"/>',
+                        b'<pw:actor source="participant" ref="joe"/>',
+                        b'<pw:actor source="participant" ref="joe"/><pw:deliverable field="result" recipient="alice"/>',
                     ),
                 )
 
