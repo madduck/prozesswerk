@@ -74,18 +74,22 @@ deleted by a cleanup job, together with its file if no other row refers to it.
 The job writes no event, because no run state changes. It logs counts only,
 never filenames.
 
-**Scanning.** An external scanner service is optional. The engine calls it over
-HTTP with the file’s bytes and the digest, and it gets back a verdict: clean,
-infected or error. The scanner’s URL and timeout are config. The engine ships no
-scanner.
+**Scanning.** The scanner is ClamAV’s `clamd` daemon, run by the operator on a
+private address or socket. The engine streams each file to it with the `clamd`
+INSTREAM command and reads back clean or infected. The engine ships no scanner,
+and it adds no HTTP layer in front of `clamd`.
 
-- Scanner configured: a submission is accepted only after a clean verdict. If
-  the scanner errors, times out or is unreachable, the submission is refused and
-  the upload stays pending. Failure is closed.
-- No scanner configured: attachments are accepted unscanned. This is an explicit
-  deployment choice in config (`scanner = "none"` or no scanner section). The
-  deployment then accepts that a malicious file can reach another person’s
-  download. The download headers above reduce, but do not remove, that risk.
+- Scanner configured (`scanner = { clamd = "…" }`): a submission is accepted
+  only after a clean verdict. If `clamd` errors, times out or is unreachable,
+  the submission is refused and the upload stays pending. Failure is closed.
+- Scanner set to `none` (`scanner = "none"`): attachments are accepted
+  unscanned. The deployment must say so in config. Without either setting, the
+  engine refuses to enable attachment fields at startup. The deployment then
+  accepts that a malicious file can reach another person’s download. The
+  download headers above reduce, but do not remove, that risk.
+- `clamd` has no authentication. Its address must stay on a private network or a
+  local socket. Its file size limit must be at least the per-file limit in
+  `AttachmentConfig`, or large files fail to scan.
 
 **Limits.** Limits are engine configuration (`AttachmentConfig`), following the
 pattern of `BundleConfig` (ADR-0048). Proposed defaults: 25 MiB per file, 100
@@ -107,9 +111,9 @@ The cleanup job and the local store assume a single API process. Two processes
 would race on the same temporary files and digest names. A move to several
 processes needs this ADR revisited.
 
-Object storage needs operator effort: versioning and a backup plan. A scanner is
-optional, so a deployment can run attachments without one, but then it has no
-malware check.
+Object storage needs operator effort: versioning and a backup plan. Running
+attachments without `clamd` is possible, but only with `scanner = "none"`, and
+then there is no malware check.
 
 Identity by digest makes identical uploads share storage and makes the digest a
 built-in integrity check on each read. It also means that anyone who holds the
@@ -136,15 +140,11 @@ Answered by the owner on 2026-12-20:
 - Abandoned uploads: 24 hours.
 - Backup consistency: verify each reference and mark broken ones.
 - Erasure: attachments fall under the deferred erasure decision.
-- Scanner: external and optional. Without one, attachments are unscanned unless
-  the deployment refuses them. The draft allows them, with the risk stated.
+- Scanner: ClamAV’s `clamd`, configured explicitly. Unscanned attachments need
+  an explicit `scanner = "none"`.
 - Scaling: one API process for now.
 
-Still to confirm:
-
-1. **Unscanned attachments.** The draft accepts them when no scanner is
-   configured. Confirm, or should attachments require a scanner (or an explicit
-   `scanner = "none"`)?
+Still to confirm: nothing.
 
 ## Alternatives considered
 
@@ -160,7 +160,10 @@ Still to confirm:
   Not chosen, because the grant check protects access and the digest is only a
   name.
 - **Built-in scanner.** Rejected. It would add a dependency and a malware
-  signature update process to the engine. An external service keeps that out.
+  signature update process to the engine. `clamd` keeps that out.
+- **HTTP wrapper in front of `clamd`.** Rejected for now. It adds a service to
+  build and run, for no gain in a single-deployment setup. Revisit if the
+  scanner must move to another host or change.
 
 ## History
 
@@ -169,3 +172,5 @@ Still to confirm:
   storage added. Scanning and the window decided. Still Proposed.
 - 2026-12-20: Scanner made external and optional. Single API process assumed.
   Still Proposed.
+- 2026-12-20: Scanner set to ClamAV `clamd`, speaking its own protocol.
+  Unscanned attachments require `scanner = "none"`. Still Proposed.
