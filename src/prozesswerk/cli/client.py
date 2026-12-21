@@ -118,10 +118,11 @@ class ListEvents:
 
 @dataclass(frozen=True)
 class Deploy:
-    """Upload a definition with a retry key."""
+    """Upload a definition with a retry key and its media type."""
 
     bundle: bytes
     key: UUID
+    media_type: str
 
 
 @dataclass(frozen=True)
@@ -360,7 +361,7 @@ async def _request(
             path.unlink()
         elif isinstance(action, (Deploy, ShowDefinition)):
             if isinstance(action, Deploy):
-                headers["Content-Type"] = "application/zip"
+                headers["Content-Type"] = action.media_type
                 headers["Idempotency-Key"] = str(action.key)
                 response = await http.post(
                     "definitions", content=action.bundle, headers=headers

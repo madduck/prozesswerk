@@ -82,7 +82,8 @@ fit in 5 MiB. Alternatively, send a plain `process.bpmn` file with
 work). The engine deploys it as a bundle that holds only that file (ADR-0087),
 and it returns the same version as a ZIP with the same file. The BPMN declares
 the start rule. For example, `pwk definitions deploy draft.zip` reads the rule
-from `process.bpmn`.
+from `process.bpmn`. `pwk definitions deploy draft.bpmn` sends a plain BPMN file
+in the same way.
 
 Deploy and show return `id`, `name`, `version`, `bundle_hash`, `start_kind`,
 `start_ref` (the participant name or null for `any_authenticated`),

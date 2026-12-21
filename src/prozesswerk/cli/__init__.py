@@ -167,13 +167,13 @@ def logout(server: Server = None) -> None:
     client.run("logout", server)
 
 
-@definitions.command(help=_("Deploy a definition bundle."))
+@definitions.command(help=_("Deploy a definition: a ZIP bundle or a .bpmn file."))
 def deploy(
     bundle: Path,
     idempotency_key: UUID | None = None,
     server: Server = None,
 ) -> None:
-    """Upload a ZIP bundle with the start rule embedded in the BPMN."""
+    """Upload a ZIP bundle, or a .bpmn file as a bundle of that one file."""
     limit = BundleConfig().max_bundle_bytes
     try:
         with bundle.open("rb") as stream:
@@ -182,7 +182,12 @@ def deploy(
         raise typer.BadParameter(_("Cannot read the bundle.")) from None
     if len(data) > limit:
         raise typer.BadParameter(_("The bundle exceeds 5 MiB."))
-    client.run(client.Deploy(data, idempotency_key or uuid4()), server)
+    media_type = (
+        "application/bpmn+xml"
+        if bundle.suffix.lower() == ".bpmn"
+        else "application/zip"
+    )
+    client.run(client.Deploy(data, idempotency_key or uuid4(), media_type), server)
 
 
 @definitions.command("list", help=_("List deployed definitions, newest first."))

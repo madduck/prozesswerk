@@ -82,6 +82,18 @@ def test_deploy(
         assert key.version == 4
 
 
+def test_deploy_bpmn_file(tmp_path: Path, requests: list[httpx2.Request]) -> None:
+    process = tmp_path / "draft.bpmn"
+    process.write_bytes(b"<definitions/>")
+    result = CliRunner().invoke(
+        app, ["definitions", "deploy", str(process)], catch_exceptions=False
+    )
+    assert result.exit_code == 0, result.output
+    (request,) = requests
+    assert request.content == b"<definitions/>"
+    assert request.headers["Content-Type"] == "application/bpmn+xml"
+
+
 @pytest.mark.parametrize(
     "args, params",
     [
