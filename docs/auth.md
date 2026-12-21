@@ -214,7 +214,9 @@ login and on every OIDC refresh. Nothing else writes `oidc` rows.
    the distinct known groups in the claim. Never touch `local` rows.
 4. Ignore unknown group names. `OIDCConfig.autocreate_groups` can create them,
    but it is off by default in every environment, including development. Anyone
-   who can create a group in the IdP could otherwise create groups here.
+   who can create a group in the IdP could otherwise create groups here. An IdP
+   user whose claim names `Administrators` is an administrator only if that
+   group already exists, for example from bootstrap or `pwk groups create`.
 5. Sync and login writes share one transaction. A failed sync must not leave a
    partial membership set.
 
