@@ -10,41 +10,46 @@ uv run pre-commit run --all-files
 ## Run the example team
 
 Use this setup only for local development on Linux. It needs rootless Podman,
-its user socket and the PostgreSQL 17 image. Keep the socket private. From one
-checkout, run:
+its user socket and the PostgreSQL 17 image. Keep the socket private. From the
+repository root, run:
 
 ```sh
 systemctl --user start podman.socket
 podman pull docker.io/library/postgres:17
-./dev start
+uv run --locked python -m scripts.db init
+uv run --locked python -m scripts.db seed
 ```
 
-Skip the pull if you already have the image. Podman runs PostgreSQL on
-`127.0.0.1:15433`. The launcher creates the
-[`prozesswerk_dev` database](decisions/0069-local-development-database.md). It
-creates separate migration, runtime and data reader accounts, runs the
-migrations and starts Uvicorn in the foreground on `127.0.0.1:8001`. Keep both
-ports free. The launcher passes `PROZESSWERK_FEDERATION` and
-`PROZESSWERK_FEDERATION__*` to Uvicorn only. It ignores other inherited
-`PROZESSWERK_` settings. See
-[local development with OIDC](operations.md#local-development-with-oidc) to set
-up browser login with an identity provider.
+Skip the pull if you already have the image. `init` starts PostgreSQL 17 in
+Podman on `127.0.0.1:15433` and creates the
+[`prozesswerk_dev` database](decisions/0069-local-development-database.md) with
+separate migration, runtime and data reader accounts. It runs the migrations and
+writes `.dev/server.env`, the settings the API needs. `seed` bootstraps `admin`,
+creates eight local accounts and the example team through the API, deploys
+[team sign-off](../examples/team-signoff/README.md) and creates runs in four
+states: waiting at draft, waiting at sign-off, half joined and completed. It
+stops if an administrator already exists.
 
-In another terminal, wait until the API is ready. Seed an empty database once:
+The database script never starts the API. In a separate shell, run:
 
 ```sh
-./dev status
-./dev seed
+set -a; . ./.env.local; . ./.dev/server.env; set +a
+export PROZESSWERK_FEDERATION__PROVIDER__CALLBACK=http://localhost:5174/api/v1/auth/callback
+uv run --locked fastapi dev --port 8002
 ```
 
-The installer bootstraps `admin`, creates the team through the API and deploys
-[team sign-off](../examples/team-signoff/README.md). To sign in as `jane` with
-the CLI, run:
+Source `.env.local` for
+[OpenID Connect](operations.md#local-development-with-oidc) sign-in, and leave
+out that line and `.env.local` if you use local accounts only. `.dev/server.env`
+comes last, so the database and local login settings win. `fastapi dev` reloads
+when files change and listens on `127.0.0.1`.
+
+To sign in as `jane` with the CLI, run:
 
 ```sh
-export PROZESSWERK_SERVER=http://localhost:8001
-uv run pwk auth login --local jane
-uv run pwk auth whoami
+export PROZESSWERK_SERVER=http://127.0.0.1:8002
+uv run --locked pwk auth login --local jane
+uv run --locked pwk auth whoami
 ```
 
 Enter the password from `.dev/password` when prompted. All eight local accounts
@@ -53,43 +58,36 @@ share this random password. Use `jane` to start a run. Use `mary` or `ben`, then
 real data or reuse this password. Keep `.dev/` private. It contains credentials
 and the container ID.
 
-To fill the team with runs in four states (waiting at draft, waiting at
-sign-off, half joined, completed), run `./dev scenarios` after the seed. It
-signs in as each person and uses the public API. It does nothing if runs already
-exist.
+Run the UI separately from its own checkout. Its development server proxies
+`/api/v1/` to the API, so the browser sees one origin and can use secure
+cookies. In the Werkbank checkout (`../werkbank`), run
+`PROZESSWERK_URL=http://127.0.0.1:8002 PUBLIC_AUTH_LOCAL=true npm run dev -- --host localhost --port 5174 --strictPort`,
+then open `http://localhost:5174`.
 
-Run the UI separately. Proxy `/api/v1/` from its HTTPS development server to
-`http://127.0.0.1:8001` so the browser can use secure cookies.
-
-Use `./dev stop` to stop both processes. `./dev start` reuses the database.
-Ctrl+C stops only the foreground server. To discard all development data, run
-`./dev stop`, then `./dev reset` and type `reset` to confirm. This removes the
-container and its volume, generates new credentials and starts an empty
-installation. Run `./dev seed` again. Use the same procedure if setup failed
-partway through.
-
-If your development container still uses the `postgres` database, the launcher
-will not rename it. Back up any data you want to keep. To replace the old
-installation with `prozesswerk_dev`, follow the reset and seed steps above.
+Use `uv run --locked python -m scripts.db stop` to stop the container. `start`
+starts it again with its data. To discard all development data, run `reset` and
+type `reset` to confirm. This removes the container and its volume and deletes
+`.dev/server.env`. Then run `init` and `seed` again. Use the same procedure if
+setup failed partway through.
 
 ## Run with the FastAPI CLI
 
-If you already have a migrated PostgreSQL database, set
-`PROZESSWERK_DATABASE_URL` to its runtime URL. Use the `postgresql+psycopg://`
-prefix. Set the other
+Set `PROZESSWERK_DATABASE_URL` and the other
 [server variables](operations.md#browser-login-bearer-api-and-cli) before you
-start the server. From the repository root, use one of these commands:
+start the server. The example team's `.dev/server.env` sets them. For another
+migrated PostgreSQL database, set `PROZESSWERK_DATABASE_URL` to its runtime URL,
+with the `postgresql+psycopg://` prefix. From the repository root, use one of
+these commands:
 
 ```sh
-uv run --with fastapi-cli fastapi dev
-uv run --with fastapi-cli fastapi run --host 127.0.0.1
+uv run --locked fastapi dev --port 8002
+uv run --locked fastapi run --host 127.0.0.1 --port 8002
 ```
 
-Both commands load `app.py`. Use `dev` to reload when files change. If the
-FastAPI CLI is already installed in your environment, run `fastapi dev` or
-`fastapi run --host 127.0.0.1` directly. Without `--host`, `fastapi run` listens
-on all interfaces. If the app cannot read or validate a setting, it exits
-without printing the input values.
+Both load `app.py`. `dev` reloads when files change. Without `--host`,
+`fastapi run` listens on all interfaces, so pass `--host 127.0.0.1` unless you
+need more. If the app cannot read or validate a setting, it exits without
+printing the input values.
 
 ## Run the tests
 

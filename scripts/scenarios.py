@@ -1,7 +1,7 @@
 """Start example runs in several states through the public API.
 
-Run it after `./dev seed`. It signs in as each person and uses only the routes a
-browser uses. Nothing here writes to the database.
+`scripts.db seed` runs it after the team exists. It signs in as each person and
+uses only the routes a browser uses. Nothing here writes to the database.
 """
 
 from uuid import uuid4

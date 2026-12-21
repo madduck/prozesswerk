@@ -8,7 +8,7 @@ from sqlalchemy import Engine
 from sqlmodel import Session, select
 
 from prozesswerk.db.runs import Activation, Run
-from scripts import dev, scenarios
+from scripts import db, scenarios
 
 
 @pytest.fixture
@@ -21,7 +21,7 @@ def seeded(app_database: Engine, monkeypatch: pytest.MonkeyPatch) -> str:
     monkeypatch.setenv(
         "PROZESSWERK_AUTH__LIMITS", '{"per_username":5,"per_ip":30,"window":"PT5M"}'
     )
-    asyncio.run(dev.seed(password))
+    asyncio.run(db.seed(password))
     return password
 
 

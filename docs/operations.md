@@ -370,20 +370,19 @@ Use this option only for local development. Your identity provider must allow an
 HTTP callback, and your browser must accept `Secure` cookies on plain HTTP for
 `localhost`. Otherwise, use HTTPS as described above.
 
-Set the provider and encryption key variables described above. For
-`./dev start`, set the callback to port 8001:
+Set the provider and encryption key variables described above. With the example
+team, the callback runs through the UI's development proxy on port 5174, so the
+login cookie is set on the UI origin:
 
 ```sh
 export PROZESSWERK_FEDERATION__PROVIDER__DEV_ALLOW_HTTP_LOCALHOST=true
-export PROZESSWERK_FEDERATION__PROVIDER__CALLBACK=http://localhost:8001/api/v1/auth/callback
+export PROZESSWERK_FEDERATION__PROVIDER__CALLBACK=http://localhost:5174/api/v1/auth/callback
 ```
 
 Register that exact callback with your development identity provider. Keep the
-issuer and provider endpoints on HTTPS. Run `./dev start`. In the browser, start
-login at `http://localhost:8001/api/v1/auth/login`. Use `localhost`, not
-`127.0.0.1`, so the login cookie can reach the callback. If you start Uvicorn
-directly, bind it to `127.0.0.1`, disable access logging and use its port in
-both URLs.
+issuer and provider endpoints on HTTPS. Start the API, then open the UI at
+`http://localhost:5174`. Use `localhost`, not `127.0.0.1`, in both places. If
+you start the API directly, bind it to `127.0.0.1` and use its port in the URLs.
 
 ## Decisions
 

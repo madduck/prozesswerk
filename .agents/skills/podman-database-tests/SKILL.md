@@ -18,7 +18,7 @@ host port is published. The full rules are in
 
 Use `podman --remote --url …` for every Podman command. The plain `podman`
 command failed on the development host with "no such file or directory", while
-the remote form worked. `scripts/dev.py` also uses the remote form.
+the remote form worked. `scripts/db.py` also uses the remote form.
 
 ## Sandbox rule
 
@@ -89,7 +89,7 @@ podman --remote --url "$DOCKER_HOST" rm -f CONTAINER_ID
 
 Do not remove a container created minutes ago without checking, because another
 live run may own it. Do not stop a container you did not start. Port 15433
-belongs to the development database (`./dev`). Keep it out of test runs.
+belongs to the development database (`scripts.db`). Keep it out of test runs.
 
 ## Failure reference
 
