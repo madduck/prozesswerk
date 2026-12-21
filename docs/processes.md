@@ -1,6 +1,7 @@
 # Processes
 
-Status: draft.
+Status: draft. Text marked **Planned** describes design that the code does not
+have yet.
 
 This document specifies how `prozesswerk` defines, runs, retries, and records
 processes. `docs/auth.md` covers who may act. This document covers what they act
@@ -11,24 +12,25 @@ on, how the engine records it, and how it recovers when things fail.
 Prozesswerk coordinates dependent work (ADR-0062). Think of a shared to-do list.
 A writer delivers a draft. An editor checks it. An illustrator and a typesetter
 can then work in parallel. Publication waits for both deliverables. Nobody has
-to vote. A process can also organise a vote when a team needs a decision.
+to vote. Planned: a process can also organise a vote when a team needs a
+decision.
 
 ## Vocabulary
 
 The engine has its own fixed vocabulary, and each process supplies the words
 people read (ADR-0051).
 
-- **Engine vocabulary:** submission codes `count`, `note`, `veto`; outcomes
-  `ok`, `veto`, `expired`, `forced`, and for services `ok` and `exhausted`;
-  event type names. These are codes, part of the API contract, and never shown
-  as text.
-- **Process vocabulary:** action labels, choice labels, outcome labels, titles
-  and email text, all declared in the bundle.
+- **Engine vocabulary:** submission codes `count` (today), and planned `note`
+  and `veto`; outcomes `ok` (today), and planned `veto`, `expired`, `forced`,
+  and for services `ok` and `exhausted`; event type names. These are codes, part
+  of the API contract, and never shown as text.
+- **Process vocabulary:** action labels, titles, and planned choice labels and
+  outcome labels and planned email text, all declared in the bundle.
 
 For example, `<pw:label action="Submit draft" done="Draft submitted"/>` names an
 action and its result. Submitting the draft counts as work done. It does not
-mean the writer approved the draft. The bundle supplies voting choices only when
-the step calls for a vote.
+mean the writer approved the draft. Planned: the bundle supplies voting choices
+only when the step calls for a vote.
 
 ## Principles
 
@@ -39,8 +41,8 @@ the step calls for a vote.
 - Definitions are immutable. A run keeps the definition it started with.
 - The event log is the source of truth. Current state is a fold over it, and
   replaying the same definition and events yields the same state.
-- The engine runs unattended. No step waits for an administrator. Failures are
-  retried, escalated, or routed by rules in the definition.
+- The engine runs unattended. No step waits for an administrator. Planned:
+  failures are retried, escalated, or routed by rules in the definition.
 
 ## Concepts
 
@@ -48,17 +50,17 @@ the step calls for a vote.
   Identified by an id, a version, and a content hash.
 - **Run:** one execution of a definition. Pins the definition id, version and
   hash for its whole life.
-- **Step:** a user task or service task in the definition, activated during a
-  run.
+- **Step:** a user task in the definition, activated during a run. Service tasks
+  are planned.
 - **Activation:** one occurrence of a step within a run. Retries of a service
   task belong to one activation.
 - **Actor:** a user who may act on a user task. Every user task has exactly one
   actor source, resolved at activation.
 - **Task:** one actor’s work in an activation. Each task has its own id, state
-  and deadline (ADR-0047).
+  (ADR-0047).
 - **Submission:** an actor’s response, including any requested deliverable.
 - **Completion rule:** what must be done before the step can finish.
-- **Round:** the part of a voting step in which actors can cast votes.
+- **Round (planned):** the part of a voting step in which actors can cast votes.
 - **Event:** an immutable record of something that happened.
 
 ## Definitions
@@ -81,11 +83,11 @@ wraps (ADR-0088).
 
 ## Notifications in the definition
 
-A user task declares its email with `pw:notify`. The template is a plain text
-file in `templates/`, with named placeholders such as `{step_name}`. The element
-names the placeholders the template may use: run id, step name, deadline, and
-task id. Templates may not contain links to interfaces, which are out of scope
-here.
+Planned: a user task declares its email with `pw:notify`. The template is a
+plain text file in `templates/`, with named placeholders such as `{step_name}`.
+The element names the placeholders the template may use: run id, step name,
+deadline, and task id. Templates may not contain links to interfaces, which are
+out of scope here.
 
 Template rules:
 
@@ -107,11 +109,12 @@ declares a webhook and renders the message in the receiver (ADR-0049).
 
 ## Declared webhooks
 
-A definition declares named webhooks, each with the event types it receives. A
-deployment binds each name to an endpoint: URL, secret and auth mode. The
-binding is keyed by process name and webhook name, applies to every version, and
-can change without a new version (ADR-0049). A declared webhook with no binding
-records a notification with reason `unbound` for each matching event.
+Planned. A definition declares named webhooks, each with the event types it
+receives. A deployment binds each name to an endpoint: URL, secret and auth
+mode. The binding is keyed by process name and webhook name, applies to every
+version, and can change without a new version (ADR-0049). A declared webhook
+with no binding records a notification with reason `unbound` for each matching
+event.
 
 Rule: what is versioned with the process is what the process does. Where it goes
 is deployment configuration.
@@ -127,8 +130,9 @@ replacement.
 Three things are ours regardless of the library:
 
 1. **Script engine.** SpiffWorkflow has a pluggable script engine. Its default
-   executes Python. We replace it with CEL, so conditions and expressions are
-   deterministic and cannot perform side effects. This is required.
+   executes Python. Planned: we replace it with CEL, so conditions and
+   expressions are deterministic and cannot perform side effects. This is
+   required.
 2. **Event log.** Every transition is recorded as an event. SpiffWorkflow's
    serialised state may be kept as a snapshot for speed, but it is never the
    source of truth. A snapshot must be reproducible by replaying events. A test
@@ -144,25 +148,28 @@ for unsupported elements. The structural check is only the first step:
 extensions, references, forms and expressions still need semantic validation.
 
 SpiffWorkflow supports roughly two dozen element types, plus loops, subprocesses
-and events. We allow seven node types and sequence flows:
+and events. The parser knows seven node types. Deployment accepts four of them
+today (`startEvent`, `endEvent`, `userTask` and `parallelGateway`), plus
+`sequenceFlow`. The other rows are planned:
 
-| Element            | Notes                                                                   |
-| ------------------ | ----------------------------------------------------------------------- |
-| `startEvent`       | One per process. Starts a run. May carry `pw:startForm` (ADR-0079).     |
-| `endEvent`         | Completes the run. Several are allowed.                                 |
-| `userTask`         | Requires `pw:actor`. A form is optional.                                |
-| `serviceTask`      | Calls a named engine tool. Requires `pw:call`.                          |
-| `boundaryEvent`    | Timer only, attached to a user task. Used for deadlines and escalation. |
-| `exclusiveGateway` | Conditions are CEL. A split needs a default outgoing flow.              |
-| `parallelGateway`  | Fork and join. Joins wait for all incoming flows.                       |
-| `sequenceFlow`     | Optional CEL `conditionExpression`.                                     |
+| Element            | Notes                                                                            |
+| ------------------ | -------------------------------------------------------------------------------- |
+| `startEvent`       | One per process. Starts a run. May carry `pw:startForm` (ADR-0079).              |
+| `endEvent`         | Completes the run. Several are allowed.                                          |
+| `userTask`         | Requires `pw:actor`. A form is optional.                                         |
+| `serviceTask`      | Planned. Calls a named engine tool. Requires `pw:call`.                          |
+| `boundaryEvent`    | Planned. Timer only, attached to a user task. Used for deadlines and escalation. |
+| `exclusiveGateway` | Planned. Conditions are CEL. A split needs a default outgoing flow.              |
+| `parallelGateway`  | Fork and join. Joins wait for all incoming flows.                                |
+| `sequenceFlow`     | Planned for CEL. Rejected at deploy today.                                       |
 
-Nodes and sequence flows need distinct, non-empty IDs. Each sequence flow
-connects two nodes. Every node must be reachable from the single start event. A
-timer attaches to a user task instead of receiving an incoming flow. End events
-cannot have outgoing flows. Only end events and boundary timers may have no
-outgoing flow. A default flow must leave the gateway that names it. A merge with
-one outgoing flow needs no default.
+The timer and default-flow rules below are planned. Nodes and sequence flows
+need distinct, non-empty IDs. Each sequence flow connects two nodes. Every node
+must be reachable from the single start event. A timer attaches to a user task
+instead of receiving an incoming flow. End events cannot have outgoing flows.
+Only end events and boundary timers may have no outgoing flow. Planned: a
+default flow must leave the gateway that names it. A merge with one outgoing
+flow needs no default.
 
 Message and signal events, sub-processes, call activities, loops, script tasks
 and business rule tasks are not in this version. Each is rejected at deploy
@@ -188,7 +195,9 @@ require both submissions. Neither case is a vote.
 
 All extensions live in the `pw:` namespace inside `extensionElements`. These
 fragments show a panel voting on a proposal and a service publishing a document.
-The panel, tool and retry policy belong to this example.
+The panel, tool and retry policy belong to this example. Several elements shown
+here are planned: `pw:quorum`, `pw:veto`, `pw:close`, `pw:call`, `pw:retry` and
+`pw:onExhausted`. Deployment rejects them today.
 
 ```xml
 <userTask id="review" name="Vote on proposal">
@@ -214,21 +223,21 @@ The panel, tool and retry policy belong to this example.
 </serviceTask>
 ```
 
-| Element          | Applies to         | Required                          | Meaning                                                                                                                                                                                                                                  |
-| ---------------- | ------------------ | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pw:actor`       | User task          | Yes                               | Who may act. See Actor resolution.                                                                                                                                                                                                       |
-| `pw:form`        | User task          | No                                | JSON Schema for each actor's submission.                                                                                                                                                                                                 |
-| `pw:completion`  | Ordinary user task | No, default `one`                 | Number of distinct actors who must submit work.                                                                                                                                                                                          |
-| `pw:quorum`      | Voting task        | Yes                               | Number of `count` votes needed.                                                                                                                                                                                                          |
-| `pw:veto`        | User task          | No, default not allowed           | Whether any actor may block the round.                                                                                                                                                                                                   |
-| `pw:close`       | User task          | No                                | Actors who may close the round early.                                                                                                                                                                                                    |
-| `pw:proxy`       | User task          | No, default not allowed           | Whether the process owner (ADR-0041) or an administrator (ADR-0083) may complete a task for its actors. Option `ownerAsActor` (default `forbid`) controls whether the owner may also do so for their own task; administrators never may. |
-| `pw:advance`     | User task          | No, default `belowQuorum="false"` | Whether the process owner may close without quorum.                                                                                                                                                                                      |
-| `pw:escalation`  | Boundary timer     | No, repeatable                    | Strategy that fires when the timer does. See Escalation.                                                                                                                                                                                 |
-| `pw:call`        | Service task       | Yes                               | Tool name and input expressions.                                                                                                                                                                                                         |
-| `pw:retry`       | Service task       | No, default `standard`            | Named retry policy. See Retry policies.                                                                                                                                                                                                  |
-| `pw:onExhausted` | Service task       | No, default `park`                | Where to go when retries run out.                                                                                                                                                                                                        |
-| `pw:reversible`  | Service task       | No, default `true`                | Set `false` to refuse any revert that would pass this task (ADR-0039).                                                                                                                                                                   |
+| Element          | Applies to         | Required                          | Meaning                                                                                                                                                                                                                                           |
+| ---------------- | ------------------ | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pw:actor`       | User task          | Yes                               | Who may act. Only `source="participant"` works today. See Actor resolution.                                                                                                                                                                       |
+| `pw:form`        | User task          | No                                | JSON Schema for each actor's submission.                                                                                                                                                                                                          |
+| `pw:completion`  | Ordinary user task | No, default `one`                 | Number of distinct actors who must submit work. Only `one` works today.                                                                                                                                                                           |
+| `pw:quorum`      | Voting task        | Yes                               | Planned. Number of `count` votes needed.                                                                                                                                                                                                          |
+| `pw:veto`        | User task          | No, default not allowed           | Planned. Whether any actor may block the round.                                                                                                                                                                                                   |
+| `pw:close`       | User task          | No                                | Planned. Actors who may close the round early.                                                                                                                                                                                                    |
+| `pw:proxy`       | User task          | No, default not allowed           | Whether an administrator (ADR-0083) may complete a task for its actors. The owner (ADR-0041) is planned. Planned option `ownerAsActor` (default `forbid`) controls whether the owner may also do so for their own task; administrators never may. |
+| `pw:advance`     | User task          | No, default `belowQuorum="false"` | Planned. Whether the process owner may close without quorum.                                                                                                                                                                                      |
+| `pw:escalation`  | Boundary timer     | No, repeatable                    | Planned. Strategy that fires when the timer does. See Escalation.                                                                                                                                                                                 |
+| `pw:call`        | Service task       | Yes                               | Planned. Tool name and input expressions.                                                                                                                                                                                                         |
+| `pw:retry`       | Service task       | No, default `standard`            | Planned. Named retry policy. See Retry policies.                                                                                                                                                                                                  |
+| `pw:onExhausted` | Service task       | No, default `park`                | Planned. Where to go when retries run out.                                                                                                                                                                                                        |
+| `pw:reversible`  | Service task       | No, default `true`                | Planned. Set `false` to refuse any revert that would pass this task (ADR-0039).                                                                                                                                                                   |
 
 Sequence flow conditions are CEL. CEL is deterministic and not Turing-complete.
 
@@ -257,23 +266,25 @@ group ID. Unknown references fail deployment. Group participants cannot name a
 provider. Only activation resolves the members.
 
 A user task has one `pw:actor`. Set `source="participant"` and `ref` to the
-participant name, not the group name or username. For `source="starter"` or
-`source="previous"`, omit `ref`.
+participant name, not the group name or username. Planned: for
+`source="starter"` or `source="previous"`, omit `ref`.
 
 A step's actor is one of:
 
-| Source             | Resolves to                                                          |
-| ------------------ | -------------------------------------------------------------------- |
-| A participant name | The person, or the current members of the group.                     |
-| `previous`         | The actors who completed the previous step, within the declared set. |
-| `starter`          | The person who started the run.                                      |
+| Source             | Resolves to                                                                   |
+| ------------------ | ----------------------------------------------------------------------------- |
+| A participant name | The person, or the current members of the group.                              |
+| `previous`         | Planned. The actors who completed the previous step, within the declared set. |
+| `starter`          | Planned. The person who started the run.                                      |
 
 Rules:
 
 - A step may name only a declared participant. Anything else is rejected at
   deploy.
 - Resolution fails the step, rather than defaulting, when a named person is
-  inactive or a group is empty. That parks the run (see Parking).
+  inactive or a group is empty. Today this raises `ValueError`, and
+  `POST /api/v1/runs` returns HTTP 422. Nothing parks the run. Parking is
+  planned (see Parking).
 - Group membership is read at activation and frozen for the step.
 - The kickoff's first actor is chosen from declared participants, or fixed by
   the definition. A start form offers the choice through a `first_participant`
@@ -290,29 +301,32 @@ specified number of different people to submit. Once the rule is met, the engine
 cancels any remaining tasks for that step, not other branches.
 
 Use `<pw:completion expr="one"/>` for ordinary work and `pw:quorum` instead for
-voting. Reject a step that declares both. Without either, one submission
-finishes the work. Evaluate the CEL expression once per activation. Ordinary
-work records `count` without asking the actor to choose. A voting step requires
-an explicit choice. Only `count` votes contribute to quorum.
+voting. Planned: reject a step that declares both. Without either, one
+submission finishes the work. Planned: evaluate the CEL expression once per
+activation. Ordinary work records `count` without asking the actor to choose.
+Planned: a voting step requires an explicit choice. Planned: only `count` votes
+contribute to quorum.
 
-| Expression   | Meaning                                                         |
-| ------------ | --------------------------------------------------------------- |
-| `one`        | One actor.                                                      |
-| `majority`   | More than half of the actors: 1 of 1, 2 of 3, 3 of 4.           |
-| `all`        | Every actor.                                                    |
-| `count(n)`   | `n` different actors. Fails if there are fewer than `n` actors. |
-| `percent(p)` | `p` per cent of the actors, rounded up.                         |
-| `min(a, b)`  | Standard CEL minimum, for example `min(2, all)`.                |
+| Expression   | Meaning                                                                  |
+| ------------ | ------------------------------------------------------------------------ |
+| `one`        | One actor.                                                               |
+| `majority`   | Planned. More than half of the actors: 1 of 1, 2 of 3, 3 of 4.           |
+| `all`        | Planned. Every actor.                                                    |
+| `count(n)`   | Planned. `n` different actors. Fails if there are fewer than `n` actors. |
+| `percent(p)` | Planned. `p` per cent of the actors, rounded up.                         |
+| `min(a, b)`  | Planned. Standard CEL minimum, for example `min(2, all)`.                |
 
-- Literal arguments are checked at deploy time. `count(0)`, `percent(0)`,
-  `percent(101)` and negative counts are rejected.
-- The result must be an integer from 1 to the number of actors. Otherwise the
-  run parks with `InvalidCompletion` for work or `InvalidQuorum` for voting.
+- Planned: literal arguments are checked at deploy time. Only `one` works today.
+  `count(0)`, `percent(0)`, `percent(101)` and negative counts are rejected.
+- Planned: the result must be an integer from 1 to the number of actors.
+  Otherwise the run parks with `InvalidCompletion` for work or `InvalidQuorum`
+  for voting.
 - `StepActivated` records the actor list, the expression and the result.
 
 ## Voting steps
 
-A voting step either auto-advances or requires confirmation (ADR-0040).
+Voting is planned. Deployment rejects `pw:quorum` today. A voting step either
+auto-advances or requires confirmation (ADR-0040).
 
 - Auto-advance: reaching quorum closes the round and cancels outstanding tasks.
 - Confirmation: reaching quorum is recorded, and outstanding actors may still
@@ -321,30 +335,31 @@ A voting step either auto-advances or requires confirmation (ADR-0040).
 A voting round opens when the voting step activates. Each actor may cast at most
 one vote in that round.
 
-| Vote    | Effect                                                                                                                                           |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `count` | Counts toward quorum.                                                                                                                            |
-| `note`  | Recorded. No effect on quorum or outcome.                                                                                                        |
-| `veto`  | A veto. Recorded at once, but the round does not end. When the round closes, any block makes the outcome `veto`. Only where `pw:veto` allows it. |
+| Vote    | Effect                                                                                                                                                    |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `count` | Counts toward quorum.                                                                                                                                     |
+| `note`  | Planned. Recorded. No effect on quorum or outcome.                                                                                                        |
+| `veto`  | Planned. A veto. Recorded at once, but the round does not end. When the round closes, any block makes the outcome `veto`. Only where `pw:veto` allows it. |
 
 - A submission carries the vote and any data the step asks for.
 - A second vote from the same actor in the same round is rejected.
-- A proxy vote (below) is an approval attributed to the actor, with the owner
-  recorded as submitter.
-- The round closes on quorum (auto-advance), by manual close, at a deadline or
-  by forced advance. A block does not close the round. Closing emits
+- Planned: a proxy vote (below) is an approval attributed to the actor, with the
+  owner recorded as submitter.
+- Planned: the round closes on quorum (auto-advance), by manual close, at a
+  deadline or by forced advance. A block does not close the round. Closing emits
   `ActivationClosed` with its reason and outcome. A round with any block closes
   as `veto`.
 
-**Proxy votes.** Allowed only where `pw:proxy` is set. Only the process owner
-may cast one (an administrator may record a proxy submission the same way,
-ADR-0083), only for an actor in the open round who has not yet voted, and it
-requires a reason. It is a `TaskSubmitted` event with `submitted_by` set to the
-owner, `on_behalf_of` set to the actor, and a source of `proxy`. The actor is
-notified.
+**Proxy votes (planned).** Allowed only where `pw:proxy` is set. Today an
+administrator can record a proxy submission where the step allows it (ADR-0083).
+The record names the administrator in `submitted_by`, and sets `on_behalf_of`
+and a reason. Planned: the process owner may cast a proxy vote (ADR-0041), only
+for an actor in the open round who has not yet voted, with a reason. It is a
+`TaskSubmitted` event with `submitted_by` set to the owner, `on_behalf_of` set
+to the actor, and a source of `proxy`. Planned: the actor is notified.
 
-**Forced advance.** `pw:advance belowQuorum="true"` lets the process owner close
-a round without quorum. The outcome is `forced`.
+**Forced advance (planned).** `pw:advance belowQuorum="true"` lets the process
+owner close a round without quorum. The outcome is `forced`.
 
 ## Outcomes
 
@@ -353,30 +368,30 @@ annotation. Otherwise each flow names its outcome. Reject a definition that
 leaves a possible outcome unrouted. Returning work uses the revert command, not
 a backwards flow (ADR-0038).
 
-Only the owner can terminate a run unless the current step explicitly offers
-`terminate` to its actors. A step can offer `escalate` directly or trigger
-escalation on a timer (ADR-0029).
+Planned: only the owner can terminate a run unless the current step explicitly
+offers `terminate` to its actors. Planned: a step can offer `escalate` directly
+or trigger escalation on a timer (ADR-0029).
 
-| Task           | Outcomes                                                                                                                          |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| User task      | `ok` (work complete), `expired`, `forced` where allowed. Also `terminate` or `escalate` if declared, and `veto` on a voting step. |
-| Service task   | `ok`, `exhausted`                                                                                                                 |
-| Boundary timer | `expired`                                                                                                                         |
+| Task           | Outcomes                                                                                                                                            |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| User task      | `ok` (work complete). Planned: `expired`, `forced` where allowed. Planned: also `terminate` or `escalate` if declared, and `veto` on a voting step. |
+| Service task   | Planned: `ok`, `exhausted`                                                                                                                          |
+| Boundary timer | Planned: `expired`                                                                                                                                  |
 
-Gateways route on CEL conditions rather than outcomes.
+Planned: gateways route on CEL conditions rather than outcomes.
 
 ## Escalation
 
-Deadlines and escalation are BPMN boundary timer events attached to a user task.
-The duration is ISO 8601 and is measured from activation. Deadlines are calendar
-instants in a named IANA time zone. An unknown zone is an error. Business-hours
-calendars are not supported.
+Planned: deadlines and escalation are BPMN boundary timer events attached to a
+user task. The duration is ISO 8601 and is measured from activation. Deadlines
+are calendar instants in a named IANA time zone. An unknown zone is an error.
+Business-hours calendars are not supported.
 
-Each boundary timer carries escalation strategies through `pw:escalation`. A
-strategy fires once, when its timer does, and records `EscalationFired`. The
-strategy catalogue is not yet defined. Strategies named so far are assigning a
-person, assigning a group, notifying, and routing to a flow. Whether one timer
-may carry several strategies is not yet specified.
+Planned: each boundary timer carries escalation strategies through
+`pw:escalation`. A strategy fires once, when its timer does, and records
+`EscalationFired`. The strategy catalogue is not yet defined. Strategies named
+so far are assigning a person, assigning a group, notifying, and routing to a
+flow. Whether one timer may carry several strategies is not yet specified.
 
 A task without a boundary timer stays open. That is not a failure, and nothing
 requires an administrator to act on it.
@@ -410,23 +425,24 @@ same grant as anyone else (ADR-0066).
 ## Tasks
 
 When a user task activates, the engine creates one task per actor, each with a
-random, unguessable id. Notifications carry that id. Any link to a page is built
-by the interface that owns the page, never by the engine (ADR-0047).
+random, unguessable id. Planned: notifications carry that id. Any link to a page
+is built by the interface that owns the page, never by the engine (ADR-0047).
 
 - An interface reads `GET /api/v1/tasks/<task-id>`, which returns the form
-  schema, data policy, run version and deadline.
-- Submit work with `POST /api/v1/tasks/<task-id>/submissions`. Include the run
-  version the form was rendered against, for optimistic concurrency, and an
-  idempotency key.
-- Assignment is re-checked at submit time, so reassignment takes effect on the
-  next request.
+  schema, inputs, labels, status and `head_seq`, which is the run version.
+- Submit work with `POST /api/v1/tasks/<task-id>/submissions`. Include
+  `head_seq`, the run version the form was rendered against, for optimistic
+  concurrency. Send an `Idempotency-Key` header.
+- Assignment is re-checked at submit time, so, once reassignment is built, it
+  takes effect on the next request.
 - The task API accepts only JSON with a custom request header, so a cross-site
   form cannot submit to it.
 
 ## Service tasks and retries
 
-A service task calls a named engine tool with inputs evaluated from run data.
-The engine performs it without a human.
+Planned. Deployment rejects `serviceTask` today. A service task calls a named
+engine tool with inputs evaluated from run data. The engine performs it without
+a human.
 
 Each activation of a service task gets a stable idempotency key, derived from
 the run id and the activation id. Every attempt sends that key. The external
@@ -547,7 +563,7 @@ call and the commit, or a database outage at that moment.
 
 ## Notifications
 
-Two channels: email and webhook. Nothing else in this version.
+Planned. Two channels: email and webhook. Nothing else in this version.
 
 - A notification is written to an outbox table in the same transaction as the
   event that causes it, then delivered by a background job. This is the same
@@ -591,9 +607,9 @@ are administrator subscriptions that receive system-log events (ADR-0043).
 
 ## Reverting and reopening
 
-A revert moves a run back to an earlier user task. Reopening a completed run
-uses the same rule. The command records `RunReverted`, with the target, the
-actor, a reason, and whether the run had completed.
+Planned. A revert moves a run back to an earlier user task. Reopening a
+completed run uses the same rule. The command records `RunReverted`, with the
+target, the actor, a reason, and whether the run had completed.
 
 - The current activation closes. Its open tasks become unavailable. Submissions
   made in it stay in the log.
@@ -613,34 +629,37 @@ Each run has an append-only event log keyed by `(run_id, seq)`. A unique
 constraint on that pair guards concurrent writers.
 
 Each event records its type, payload, actor identity, session id, recorded time,
-and definition version. Payloads carry a schema version.
+and definition version. Payloads carry a schema version. Seven event types are
+written today: `RunStarted`, `StepActivated`, `TaskCreated`, `TaskSubmitted`,
+`ActivationClosed`, `StepCompleted` and `RunCompleted`. Rows marked Planned are
+not written yet.
 
-| Event                    | Recorded when                                                                                                                                |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DefinitionDeployed`     | A definition version is stored.                                                                                                              |
-| `RunStarted`             | A run starts. Records the starter.                                                                                                           |
-| `StepActivated`          | A step activates. Records its parent activation, the actor set, the completion or quorum expression and result, and the escalation schedule. |
-| `TaskCreated`            | A user task gets its id and URL.                                                                                                             |
-| `TaskSubmitted`          | An actor submits work (`count`) or casts a vote (`count`, `note` or `veto`). Records `submitted_by`, `on_behalf_of`, reason and source.      |
-| `TaskReassigned`         | An administrator changes the actors on an open task. Records who changed it, the actors removed and added.                                   |
-| `ActivationClosed`       | A user step closes. Records reason (`completion`, `quorum`, `manual_close`, `deadline`, `forced`) and outcome.                               |
-| `StepCompleted`          | A step completes. Records the activation id, the output, and the activations it caused.                                                      |
-| `EscalationFired`        | A scheduled escalation runs.                                                                                                                 |
-| `ServiceAttemptStarted`  | Before each call. Records the attempt number and idempotency key.                                                                            |
-| `ServiceAttempted`       | A service attempt ends, with outcome and error class.                                                                                        |
-| `ServiceCompleted`       | A service call succeeds.                                                                                                                     |
-| `UnknownOutcomeResolved` | A reconciliation task is answered: the result is supplied, or the call is confirmed failed (ADR-0042). Records the actor and the decision.   |
-| `RetryScheduled`         | A retry is queued, with its time.                                                                                                            |
-| `RunParked`              | A run parks. Records the reason.                                                                                                             |
-| `RunResumed`             | A parked run resumes.                                                                                                                        |
-| `NotificationSent`       | A notification is delivered. Records channel and delivery id.                                                                                |
-| `NotificationFailed`     | A notification exhausts its retries.                                                                                                         |
-| `RunReverted`            | A revert or reopen. Records target, actor, reason and whether the run had completed.                                                         |
-| `RunCompleted`           | An end event is reached.                                                                                                                     |
+| Event                    | Recorded when                                                                                                                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `DefinitionDeployed`     | A definition version is stored. It goes to the system log, not to a run.                                                                                                             |
+| `RunStarted`             | A run starts. Records the starter.                                                                                                                                                   |
+| `StepActivated`          | A step activates. Records its parent activation, the actor set, and the completion expression and result. Planned: the escalation schedule.                                          |
+| `TaskCreated`            | A user task gets its id.                                                                                                                                                             |
+| `TaskSubmitted`          | An actor submits work (`count`). Records `submitted_by` and `source`. An administrator's proxy submission also records `on_behalf_of` and `reason`. Planned: votes (`note`, `veto`). |
+| `TaskReassigned`         | Planned. An administrator changes the actors on an open task. Records who changed it, the actors removed and added.                                                                  |
+| `ActivationClosed`       | A user step closes. Records reason and outcome. Today only `completion` and `ok` are written. Planned: `quorum`, `manual_close`, `deadline` and `forced` reasons.                    |
+| `StepCompleted`          | A step completes. Records the activation id, the output, and the activations it caused.                                                                                              |
+| `EscalationFired`        | Planned. A scheduled escalation runs.                                                                                                                                                |
+| `ServiceAttemptStarted`  | Planned. Before each call. Records the attempt number and idempotency key.                                                                                                           |
+| `ServiceAttempted`       | Planned. A service attempt ends, with outcome and error class.                                                                                                                       |
+| `ServiceCompleted`       | Planned. A service call succeeds.                                                                                                                                                    |
+| `UnknownOutcomeResolved` | Planned. A reconciliation task is answered: the result is supplied, or the call is confirmed failed (ADR-0042). Records the actor and the decision.                                  |
+| `RetryScheduled`         | Planned. A retry is queued, with its time.                                                                                                                                           |
+| `RunParked`              | Planned. A run parks. Records the reason.                                                                                                                                            |
+| `RunResumed`             | Planned. A parked run resumes.                                                                                                                                                       |
+| `NotificationSent`       | Planned. A notification is delivered. Records channel and delivery id.                                                                                                               |
+| `NotificationFailed`     | Planned. A notification exhausts its retries.                                                                                                                                        |
+| `RunReverted`            | Planned. A revert or reopen. Records target, actor, reason and whether the run had completed.                                                                                        |
+| `RunCompleted`           | An end event is reached.                                                                                                                                                             |
 
-Current state is a fold over the log. Projections such as `task` and `run_state`
-may be materialised for queries. They are rebuildable and are never the source
-of truth.
+Current state is a fold over the log. Projections such as `task`, and planned
+`run_state` may be materialised for queries. They are rebuildable and are never
+the source of truth.
 
 ### Determinism rules
 
@@ -649,28 +668,29 @@ of truth.
   events with a timestamp. Replay never reads the wall clock.
 - Service call results are recorded. Replay uses the recorded result and never
   calls the tool again.
-- Expressions are evaluated at activation or on events, and the result is
-  recorded. If CEL reaches its iteration limit, report an evaluation error. Do
-  not retry the same expression with unchanged inputs. The engine can yield
-  between committed automatic transitions, not inside an expression (ADR-0056).
+- Planned, with CEL (ADR-0056): expressions are evaluated at activation or on
+  events, and the result is recorded. If CEL reaches its iteration limit, report
+  an evaluation error. Do not retry the same expression with unchanged inputs.
+  The engine can yield between committed automatic transitions, not inside an
+  expression (ADR-0056).
 
 ### Sensitive data
 
-Form data and service results are stored in a separate data table. Events
-reference data records by id and store field names, types and a hash of each
-value.
+Form data are stored in a separate data table. Service results are planned.
+Events reference data records by id and store field names and types. Planned: a
+hash of each value.
 
-If a data record is missing, the event is read as redacted. The event remains
-valid, its references show as redacted, and its hashes remain. Nothing else
-fails.
+Planned: if a data record is missing, the event is read as redacted. The event
+remains valid, its references show as redacted, and its hashes remain. Nothing
+else fails.
 
 Replay is a debugging tool, not an audit guarantee. It reproduces a run only
-while the data it needs still exists. If a replay needs a redacted value, it
-stops and reports the missing record. It does not guess.
+while the data it needs still exists. Planned: if a replay needs a redacted
+value, it stops and reports the missing record. It does not guess.
 
-The audit trail is the event log itself. It stays complete and readable after
-redaction. Completion thresholds, voting quorums and resolved actor sets are
-recorded in their events, so the record of who was asked and who decided
+The audit trail is the event log itself. Planned: it stays complete and readable
+after redaction. Completion thresholds, voting quorums and resolved actor sets
+are recorded in their events, so the record of who was asked and who decided
 survives redaction.
 
 Retention and erasure policy is deferred. The reference design is what lets it
@@ -699,4 +719,5 @@ version ever written.
 
 ## Open questions
 
-- **Escalation strategy catalogue.** Pending (ADR-0022).
+- **Escalation strategy catalogue.** Pending (ADR-0022,
+  `0022-escalation-via-boundary-timers.md`).
