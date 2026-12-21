@@ -8,6 +8,7 @@ Actions:
 
 - init: create the PostgreSQL container, roles and schema. Run it once.
 - start: start the existing container and migrate it.
+- migrate: start the existing container if needed, then apply pending migrations.
 - seed: bootstrap the administrator, create the example team through the API,
   and create the scenario runs. Run it once on an empty installation.
 - scenarios: create the scenario runs in an installation with a team. It does
@@ -250,13 +251,17 @@ def _init() -> None:
     _write_server_env()
 
 
-def _start() -> None:
+def _migrate_existing() -> None:
     if not CID.exists():
         raise SystemExit("Run scripts.db init first.")
     cid = CID.read_text()
     _podman("start", cid)
     _wait_ready(cid)
     _migrate()
+
+
+def _start() -> None:
+    _migrate_existing()
     _write_server_env()
 
 
@@ -299,7 +304,16 @@ def _main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "action",
-        choices=["init", "start", "seed", "scenarios", "status", "stop", "reset"],
+        choices=[
+            "init",
+            "start",
+            "migrate",
+            "seed",
+            "scenarios",
+            "status",
+            "stop",
+            "reset",
+        ],
     )
     action = parser.parse_args().action
     os.umask(0o077)
@@ -314,6 +328,8 @@ def _main() -> None:
             _init()
         case "start":
             _start()
+        case "migrate":
+            _migrate_existing()
         case "seed":
             _seed()
         case "scenarios":
