@@ -241,20 +241,20 @@ and task views.
 
 ### task
 
-| Column            | Type                                                    | Notes                                                                                                                |
-| ----------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `id`              | uuid, primary key                                       | The public id, used in the API (ADR-0047). Random, not guessable.                                                    |
-| `activation_id`   | uuid, references `activation`                           |                                                                                                                      |
-| `actor_id`        | uuid, references `user`                                 | The one actor this row is for.                                                                                       |
-| `status`          | enum: `waiting`, `submitted`, `cancelled`, `reassigned` |                                                                                                                      |
-| `choice`          | enum, nullable: `count`, `note`, `veto`                 | Set when `status = 'submitted'`.                                                                                     |
-| `source`          | enum, nullable: `self`, `proxy`                         | Set on submission.                                                                                                   |
-| `submitted_by_id` | uuid, nullable, references `user`                       | Set on submission. Equals `actor_id` for the actor’s own submission; the process owner for a proxy vote.             |
-| `reason`          | text, nullable                                          | Required for a proxy vote (ADR-0041).                                                                                |
-| `data_ref`        | uuid, nullable, references `data_record`                | The data submitted with the task, if the step asked for any.                                                         |
-| `submitted_seq`   | integer, nullable                                       | Sequence number of the `TaskSubmitted` event.                                                                        |
-| `created_seq`     | integer                                                 | Sequence number of the `StepActivated` or `TaskReassigned` event that created the row.                               |
-| `closed_seq`      | integer, nullable                                       | Sequence number of the event that closed the row: `StepCompleted`, `TaskReassigned`, or the close that cancelled it. |
+| Column            | Type                                                    | Notes                                                                                                                                                            |
+| ----------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`              | uuid, primary key                                       | The public id, used in the API (ADR-0047). Random, not guessable.                                                                                                |
+| `activation_id`   | uuid, references `activation`                           |                                                                                                                                                                  |
+| `actor_id`        | uuid, references `user`                                 | The one actor this row is for.                                                                                                                                   |
+| `status`          | enum: `waiting`, `submitted`, `cancelled`, `reassigned` |                                                                                                                                                                  |
+| `choice`          | enum, nullable: `count`, `note`, `veto`                 | Set when `status = 'submitted'`.                                                                                                                                 |
+| `source`          | enum, nullable: `self`, `proxy`                         | Set on submission.                                                                                                                                               |
+| `submitted_by_id` | uuid, nullable, references `user`                       | Set on submission. Equals `actor_id` for the actor’s own submission; the process owner for a proxy vote, or the administrator for a proxy submission (ADR-0083). |
+| `reason`          | text, nullable                                          | Required for a proxy vote (ADR-0041) and a proxy submission (ADR-0083).                                                                                          |
+| `data_ref`        | uuid, nullable, references `data_record`                | The data submitted with the task, if the step asked for any.                                                                                                     |
+| `submitted_seq`   | integer, nullable                                       | Sequence number of the `TaskSubmitted` event.                                                                                                                    |
+| `created_seq`     | integer                                                 | Sequence number of the `StepActivated` or `TaskReassigned` event that created the row.                                                                           |
+| `closed_seq`      | integer, nullable                                       | Sequence number of the event that closed the row: `StepCompleted`, `TaskReassigned`, or the close that cancelled it.                                             |
 
 Constraints:
 

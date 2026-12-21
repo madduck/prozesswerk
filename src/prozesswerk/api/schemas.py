@@ -84,11 +84,18 @@ class StartRun(BaseModel):
 
 
 class Submission(BaseModel):
-    """Submit form values against the run revision the actor saw."""
+    """Submit form values against the run revision the actor saw.
+
+    An administrator sends a ``reason`` to record a proxy submission for the
+    assigned person (ADR-0083).
+    """
 
     model_config = ConfigDict(extra="forbid")
     head_seq: int = Field(strict=True, ge=1)
     data: StoredData = Field(default_factory=dict)
+    reason: StoredText | None = Field(
+        default=None, min_length=1, max_length=1024, pattern=r"\S"
+    )
 
 
 class ReplayReport(BaseModel):

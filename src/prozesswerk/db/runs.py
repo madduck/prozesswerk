@@ -148,10 +148,14 @@ class Task(SQLModel, table=True):
         ),
         sa.CheckConstraint(
             "(status = 'submitted' AND submitted_seq IS NOT NULL "
-            "AND choice IS NOT DISTINCT FROM 'count' AND source IS NOT DISTINCT FROM 'self' "
-            "AND submitted_by_id IS NOT DISTINCT FROM actor_id) "
+            "AND choice IS NOT DISTINCT FROM 'count' "
+            "AND ((source = 'self' AND submitted_by_id IS NOT DISTINCT FROM actor_id "
+            "AND reason IS NULL) "
+            "OR (source = 'proxy' AND submitted_by_id IS NOT NULL "
+            "AND submitted_by_id <> actor_id AND reason IS NOT NULL))) "
             "OR (status <> 'submitted' AND submitted_seq IS NULL AND choice IS NULL "
-            "AND source IS NULL AND submitted_by_id IS NULL AND data_ref IS NULL)",
+            "AND source IS NULL AND submitted_by_id IS NULL AND data_ref IS NULL "
+            "AND reason IS NULL)",
             name="task_submission",
         ),
         sa.Index(
@@ -170,6 +174,7 @@ class Task(SQLModel, table=True):
     choice: str | None = Field(default=None, sa_type=sa.Text)
     source: str | None = Field(default=None, sa_type=sa.Text)
     submitted_by_id: UUID | None = Field(default=None, foreign_key="user.id")
+    reason: str | None = Field(default=None, sa_type=sa.Text)
     data_ref: UUID | None = Field(default=None, foreign_key="data_record.id")
     submitted_seq: int | None = None
     created_seq: int

@@ -294,6 +294,18 @@ what holds up the run without opening each task.
 - People who have finished, or whose task was cancelled, are not shown.
 - The run list shows the same information, so a client needs one request.
 
+**US-RUN-15. Completing a step for an absent person.** As an administrator, I
+record a submission for a person who is unavailable, with a reason, so the run
+can continue.
+
+- Allowed only where the step declares `pw:proxy`.
+- The task must be waiting and assigned to someone other than me. I cannot
+  record my own task this way.
+- The event and the task record me as submitter, the assigned person, and the
+  reason. I never act with the person’s credentials, and I cannot sign in as
+  them.
+- The person is not notified yet (planned).
+
 **US-RUN-08. Reverting or reopening.** As a current actor, an actor of the
 previous step or the starter, I can send the process back to that step. As the
 starter, I can send it back to any earlier step, and I can reopen a completed

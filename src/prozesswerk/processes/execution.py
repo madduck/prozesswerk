@@ -7,6 +7,7 @@ from sqlalchemy import ColumnElement, and_, exists, func, or_
 from sqlmodel import Session, col, select
 
 from ..api.schemas import RunNotice
+from ..auth.administration import require_admin
 from ..auth.sessions import RequestConflict
 from ..auth.tokens import Access
 from ..db.definitions import (
@@ -18,7 +19,7 @@ from ..db.definitions import (
 from ..db.identity import GroupMembership, User
 from ..db.runs import Activation, DataRecord, Event, Run, Task
 from . import notices
-from .bpmn import BPMN, PW, parse_bpmn
+from .bpmn import BPMN, PW, Document, parse_bpmn
 from .director import replay
 from .forms import form_errors, start_form, task_forms
 
@@ -268,6 +269,15 @@ def start(
     return run
 
 
+def proxy_steps(document: Document) -> set[str]:
+    """Return the user tasks whose designer allows a proxy submission (ADR-0083)."""
+    return {
+        task.attrib["id"]
+        for task in document.process.findall(f"{{{BPMN}}}userTask")
+        if task.find(f"{{{BPMN}}}extensionElements/{{{PW}}}proxy") is not None
+    }
+
+
 def submit(
     db: Session,
     task_id: UUID,
@@ -275,8 +285,16 @@ def submit(
     head_seq: int,
     data: dict[str, object],
     at: datetime,
+    *,
+    proxy_reason: str | None = None,
 ) -> Run:
-    """Serialise competing submissions on the run before reading task state."""
+    """Serialise competing submissions on the run before reading task state.
+
+    With ``proxy_reason``, an administrator records the submission for the task's
+    assigned person, where the step declares ``pw:proxy`` (ADR-0083).
+    """
+    if proxy_reason is not None:
+        require_admin(db, access.user_id)
     run = db.exec(
         select(Run)
         .join(Activation)
@@ -288,8 +306,11 @@ def submit(
     if run is None:
         raise LookupError
     task = db.get_one(Task, task_id, populate_existing=True)
-    if task.actor_id != access.user_id:
-        raise LookupError
+    if proxy_reason is None:
+        if task.actor_id != access.user_id:
+            raise LookupError
+    elif task.actor_id == access.user_id:
+        raise RequestConflict("use_own_submission")
     if task.status == "submitted":
         raise RequestConflict("already_submitted")
     if task.status != "waiting":
@@ -298,7 +319,10 @@ def submit(
         raise RequestConflict("stale_revision")
     activation = db.get_one(Activation, task.activation_id, populate_existing=True)
     xml = db.get_one(DefinitionAsset, (run.definition_id, "process.bpmn")).content
-    errors = form_errors(task_forms(parse_bpmn(xml)).get(activation.step_id), data)
+    document = parse_bpmn(xml)
+    if proxy_reason is not None and activation.step_id not in proxy_steps(document):
+        raise PermissionError("proxy_not_allowed")
+    errors = form_errors(task_forms(document).get(activation.step_id), data)
     if errors:
         raise InvalidSubmission(errors)
     if data:
@@ -314,6 +338,12 @@ def submit(
         db.flush()
         task.data_ref = record.id
     common = {"step": activation.step_id, "activation_id": str(activation.id)}
+    source = "self" if proxy_reason is None else "proxy"
+    proxy = (
+        {}
+        if proxy_reason is None
+        else {"on_behalf_of": str(task.actor_id), "reason": proxy_reason}
+    )
     _event(
         db,
         run,
@@ -325,13 +355,15 @@ def submit(
         choice="count",
         data_ref=str(task.data_ref) if task.data_ref else None,
         submitted_by=str(access.user_id),
-        source="self",
+        source=source,
+        **proxy,
     )
     task.status = "submitted"
     task.submitted_by_id = access.user_id
     task.submitted_seq = run.head_seq
     task.choice = "count"
-    task.source = "self"
+    task.source = source
+    task.reason = proxy_reason
     activation.status = "closed"
     activation.closed_at = at
     activation.close_reason = "completion"

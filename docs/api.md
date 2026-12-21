@@ -221,20 +221,22 @@ work and votes. For ordinary work the client can omit `choice`. The engine
 records `count` for the submission. On a voting step, supply an explicit choice
 allowed by the definition (ADR-0062).
 
-| Method and path                                                    | Purpose                                                                 | Who                                                             | CLI                    |
-| ------------------------------------------------------------------ | ----------------------------------------------------------------------- | --------------------------------------------------------------- | ---------------------- |
-| `GET /tasks?run=&definition=&step=&status=&due_before=&due_after=` | My tasks (US-DIS-04). Defaults to `status=waiting`, sorted by deadline. | The caller                                                      | `tasks list`           |
-| `GET /tasks/{id}`                                                  | The task: form schema, prefill, deadline, the run `head_seq`.           | The actor, or the process owner where proxy is allowed          | `tasks show`           |
-| `POST /tasks/{id}/submissions`                                     | Submits work or casts a vote, with data if asked.                       | The actor; the process owner for a proxy vote where allowed     | `tasks submit`         |
-| `POST /activations/{id}/close`                                     | Closes a round: `{ "mode": "manual" }` or `{ "mode": "forced" }`.       | `pw:close` actors, or the owner for forced (ADR-0040, ADR-0041) | `activations close`    |
-| `POST /activations/{id}/reassignments`                             | Adds and removes actors on an open activation (ADR-0043).               | `Administrators`                                                | `activations reassign` |
+| Method and path                                                    | Purpose                                                                                                 | Who                                                                                                                | CLI                    |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------- |
+| `GET /tasks?run=&definition=&step=&status=&due_before=&due_after=` | My tasks (US-DIS-04). Defaults to `status=waiting`, sorted by deadline.                                 | The caller                                                                                                         | `tasks list`           |
+| `GET /tasks/{id}`                                                  | The task: form schema, prefill, deadline, the run `head_seq`.                                           | The actor, or the process owner where proxy is allowed                                                             | `tasks show`           |
+| `POST /tasks/{id}/submissions`                                     | Submits work or casts a vote, with data if asked. With `reason`, records a proxy submission (ADR-0083). | The actor; the process owner for a proxy vote where allowed; an administrator for a proxy submission where allowed | `tasks submit`         |
+| `POST /activations/{id}/close`                                     | Closes a round: `{ "mode": "manual" }` or `{ "mode": "forced" }`.                                       | `pw:close` actors, or the owner for forced (ADR-0040, ADR-0041)                                                    | `activations close`    |
+| `POST /activations/{id}/reassignments`                             | Adds and removes actors on an open activation (ADR-0043).                                               | `Administrators`                                                                                                   | `activations reassign` |
 
 For example, a vote adds `{ "choice": "note", "reason": "Needs revision" }` to
 the submission. `reason` is required for a proxy vote. The response is the task
 row, with `status` and the activation's `count_total` and `vetoed` flag.
 
-Planned submission errors: `not_an_actor` (`403`) and `proxy_not_allowed`
-(`403`). The current ones are listed under [Problem types](#problem-types).
+A proxy submission (ADR-0083) is refused with `403` when the caller is not an
+active administrator, or when the step does not declare `pw:proxy`. It is
+refused with `409` `use_own_submission` when the task is the caller’s own. The
+current problem types are listed under [Problem types](#problem-types).
 
 ## Service attempts (`processes`, planned)
 

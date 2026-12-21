@@ -101,7 +101,7 @@ def test_start_rejects_malformed_kickoff(data: str) -> None:
         (
             ["tasks", "submit", ID, "--head-seq", "3"],
             f"tasks/{ID}/submissions",
-            {"head_seq": 3, "data": {}},
+            {"head_seq": 3, "data": {}, "reason": None},
             RUN,
         ),
         (
@@ -117,7 +117,7 @@ def test_start_rejects_malformed_kickoff(data: str) -> None:
                 KEY,
             ],
             f"tasks/{ID}/submissions",
-            {"head_seq": 3, "data": {"ok": True}},
+            {"head_seq": 3, "data": {"ok": True}, "reason": None},
             RUN,
         ),
         (["runs", "show", ID], f"runs/{ID}", None, None),

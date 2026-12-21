@@ -212,21 +212,21 @@ The panel, tool and retry policy belong to this example.
 </serviceTask>
 ```
 
-| Element          | Applies to         | Required                          | Meaning                                                                                                                                                              |
-| ---------------- | ------------------ | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pw:actor`       | User task          | Yes                               | Who may act. See Actor resolution.                                                                                                                                   |
-| `pw:form`        | User task          | No                                | JSON Schema for each actor's submission.                                                                                                                             |
-| `pw:completion`  | Ordinary user task | No, default `one`                 | Number of distinct actors who must submit work.                                                                                                                      |
-| `pw:quorum`      | Voting task        | Yes                               | Number of `count` votes needed.                                                                                                                                      |
-| `pw:veto`        | User task          | No, default not allowed           | Whether any actor may block the round.                                                                                                                               |
-| `pw:close`       | User task          | No                                | Actors who may close the round early.                                                                                                                                |
-| `pw:proxy`       | User task          | No, default not allowed           | Whether the process owner may complete a task for its actors. Option `ownerAsActor` (default `forbid`) controls whether the owner may also do so for their own task. |
-| `pw:advance`     | User task          | No, default `belowQuorum="false"` | Whether the process owner may close without quorum.                                                                                                                  |
-| `pw:escalation`  | Boundary timer     | No, repeatable                    | Strategy that fires when the timer does. See Escalation.                                                                                                             |
-| `pw:call`        | Service task       | Yes                               | Tool name and input expressions.                                                                                                                                     |
-| `pw:retry`       | Service task       | No, default `standard`            | Named retry policy. See Retry policies.                                                                                                                              |
-| `pw:onExhausted` | Service task       | No, default `park`                | Where to go when retries run out.                                                                                                                                    |
-| `pw:reversible`  | Service task       | No, default `true`                | Set `false` to refuse any revert that would pass this task (ADR-0039).                                                                                               |
+| Element          | Applies to         | Required                          | Meaning                                                                                                                                                                                                                                  |
+| ---------------- | ------------------ | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pw:actor`       | User task          | Yes                               | Who may act. See Actor resolution.                                                                                                                                                                                                       |
+| `pw:form`        | User task          | No                                | JSON Schema for each actor's submission.                                                                                                                                                                                                 |
+| `pw:completion`  | Ordinary user task | No, default `one`                 | Number of distinct actors who must submit work.                                                                                                                                                                                          |
+| `pw:quorum`      | Voting task        | Yes                               | Number of `count` votes needed.                                                                                                                                                                                                          |
+| `pw:veto`        | User task          | No, default not allowed           | Whether any actor may block the round.                                                                                                                                                                                                   |
+| `pw:close`       | User task          | No                                | Actors who may close the round early.                                                                                                                                                                                                    |
+| `pw:proxy`       | User task          | No, default not allowed           | Whether the process owner (ADR-0041) or an administrator (ADR-0083) may complete a task for its actors. Option `ownerAsActor` (default `forbid`) controls whether the owner may also do so for their own task; administrators never may. |
+| `pw:advance`     | User task          | No, default `belowQuorum="false"` | Whether the process owner may close without quorum.                                                                                                                                                                                      |
+| `pw:escalation`  | Boundary timer     | No, repeatable                    | Strategy that fires when the timer does. See Escalation.                                                                                                                                                                                 |
+| `pw:call`        | Service task       | Yes                               | Tool name and input expressions.                                                                                                                                                                                                         |
+| `pw:retry`       | Service task       | No, default `standard`            | Named retry policy. See Retry policies.                                                                                                                                                                                                  |
+| `pw:onExhausted` | Service task       | No, default `park`                | Where to go when retries run out.                                                                                                                                                                                                        |
+| `pw:reversible`  | Service task       | No, default `true`                | Set `false` to refuse any revert that would pass this task (ADR-0039).                                                                                                                                                                   |
 
 Sequence flow conditions are CEL. CEL is deterministic and not Turing-complete.
 
@@ -335,7 +335,8 @@ one vote in that round.
   as `veto`.
 
 **Proxy votes.** Allowed only where `pw:proxy` is set. Only the process owner
-may cast one, only for an actor in the open round who has not yet voted, and it
+may cast one (an administrator may record a proxy submission the same way,
+ADR-0083), only for an actor in the open round who has not yet voted, and it
 requires a reason. It is a `TaskSubmitted` event with `submitted_by` set to the
 owner, `on_behalf_of` set to the actor, and a source of `proxy`. The actor is
 notified.

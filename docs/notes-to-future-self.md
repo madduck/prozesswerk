@@ -201,6 +201,16 @@ the outcome in the relevant ADR or spec.
 - `prozesswerk.auth.groups` uses `SELECT ... FOR UPDATE` and
   `ON CONFLICT DO NOTHING` during provider sync.
 
+## Deferred from ADR-0083
+
+- Notify the assigned person when an administrator records a submission for
+  them. ADR-0041 expects this for owner proxy votes too. Trigger: notifications
+  are built.
+- Owner proxy votes (ADR-0041) are still unbuilt. They share the `pw:proxy` gate
+  and the reason rules.
+- `pw:proxy ownerAsActor` is not read. Administrators are always refused on
+  their own task. The owner option comes with ADR-0041.
+
 ## Deferred from ADR-0079
 
 - **Starter as the default first actor (ADR-0036).** Checklists accept only

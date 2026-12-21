@@ -62,6 +62,14 @@ returns the first result.
 _Control:_ request body size limit, and a schema limit on string and array
 sizes. _Test:_ an oversized body is refused before parsing.
 
+**T-40. Administrator completes work as someone else.** An administrator records
+a submission that the assigned person did not make. _Control:_ the step must
+declare `pw:proxy`, the caller must be an active administrator, the reason is
+required, and the event names both the administrator and the assigned person. No
+token or credential of the assigned person is issued (ADR-0083). _Test:_ a proxy
+on an undeclared step is refused, a non-administrator is refused, and a recorded
+proxy names both people (`test_proxy_submissions.py`).
+
 ### Authentication and sessions
 
 **T-08. Credential stuffing on local accounts.** _Control:_ rate limits per

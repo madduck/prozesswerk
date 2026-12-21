@@ -67,7 +67,9 @@ def _command(
         run = execution.start(db, body.definition_id, access, at, body.kickoff)
     else:
         assert task_id is not None
-        run = execution.submit(db, task_id, access, body.head_seq, body.data, at)
+        run = execution.submit(
+            db, task_id, access, body.head_seq, body.data, at, proxy_reason=body.reason
+        )
     db.flush()
     view = queries.run_detail(db, access.user_id, run.id)
     db.merge(

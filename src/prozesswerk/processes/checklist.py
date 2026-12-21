@@ -33,6 +33,7 @@ _ATTRIBUTES = {
     _P + "completion": {"expr"},
     _P + "form": set[str](),
     _P + "startForm": set[str](),
+    _P + "proxy": set[str](),
     _P + "input": {"step", "field"},
     _P + "deliverable": {"field", "recipient"},
 }
@@ -147,7 +148,15 @@ def check_bundle(raw: bytes) -> Checklist:
             if node is process
             else {"startForm"}
             if node.tag == _B + "startEvent"
-            else {"actor", "label", "completion", "form", "input", "deliverable"}
+            else {
+                "actor",
+                "label",
+                "completion",
+                "form",
+                "input",
+                "deliverable",
+                "proxy",
+            }
         )
         seen: set[tuple[str, str, str]] = set()
         upstream: set[str] = set()
