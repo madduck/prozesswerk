@@ -1,6 +1,6 @@
 # ADR-0022: Escalation instead of deadlines
 
-- **Status:** Superseded by ADR-0022 (boundary timers, same number)
+- **Status:** Superseded by `0022-escalation-via-boundary-timers.md`
 - **Specs:** `docs/processes.md`
 - **Date:** 2026-12-13
 

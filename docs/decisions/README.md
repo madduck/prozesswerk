@@ -40,7 +40,7 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0019](0019-step-urls-and-task-access.md)                       | Step URLs and task access                         | Partly superseded by ADR-0047 (the step URL is no longer built by the engine) |
 | [0020](0020-pgqueuer-for-background-jobs.md)                    | PgQueuer for background jobs                      | Accepted, atomic enqueue and worker recovery verified                         |
 | [0021](0021-service-tasks-retry-policies-and-parking.md)        | Service tasks, retry policies and parking         | Accepted                                                                      |
-| [0022](0022-escalation-instead-of-deadlines.md)                 | Escalation instead of deadlines                   | Superseded by ADR-0022 (boundary timers, same number)                         |
+| [0022](0022-escalation-instead-of-deadlines.md)                 | Escalation instead of deadlines                   | Superseded by `0022-escalation-via-boundary-timers.md`                        |
 | [0022](0022-escalation-via-boundary-timers.md)                  | Escalation via boundary timer events              | Accepted, strategy catalogue pending                                          |
 | [0023](0023-notifications-email-and-signed-webhooks.md)         | Notifications: email and signed webhooks          | Accepted                                                                      |
 | [0024](0024-data-separated-from-events-redaction-on-absence.md) | Data separated from events, redaction on absence  | Accepted                                                                      |
@@ -89,9 +89,9 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0068](0068-local-oidc-callback.md)                             | Opt-in HTTP OIDC callback for localhost           | Accepted                                                                      |
 | [0069](0069-local-development-database.md)                      | Name the local development database               | Accepted                                                                      |
 | [0070](0070-cli-command-name.md)                                | Name the CLI command `pwk`                        | Accepted                                                                      |
-| [0073](0073-problem-type-uris.md)                               | Problem type URIs                                 | Accepted                                                                      |
 | [0071](0071-participants-see-who-a-run-waits-on.md)             | Participants see who a run waits on               | Accepted                                                                      |
 | [0072](0072-run-change-notices-over-postgresql-notify.md)       | Run change notices over PostgreSQL NOTIFY         | Accepted                                                                      |
+| [0073](0073-problem-type-uris.md)                               | Problem type URIs                                 | Accepted                                                                      |
 | [0074](0074-hidden-runs-return-404.md)                          | Hidden runs and tasks return 404                  | Accepted                                                                      |
 | [0075](0075-team-queue-within-run-visibility.md)                | Team queue within run visibility                  | Accepted                                                                      |
 | [0076](0076-public-sign-in-methods.md)                          | Public sign-in methods                            | Accepted                                                                      |
