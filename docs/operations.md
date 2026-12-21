@@ -1,64 +1,72 @@
 # Operations
 
 Status: draft. How the engine is deployed, configured, upgraded, backed up and
-watched. Decisions still open are listed at the end.
+watched. Decisions are listed at the end.
 
 ## Components
 
-| Component         | Role                                                                                                           | Count          |
-| ----------------- | -------------------------------------------------------------------------------------------------------------- | -------------- |
-| API process       | Serves `/api/v1`, authentication and the device flow. Stateless.                                               | One, for now   |
-| Worker process    | Runs the PgQueuer consumer: service steps, timers, escalations, notifications, webhooks, key rotation, expiry. | One (ADR-0025) |
-| PostgreSQL        | Everything durable: definitions, runs, events, queue tables, system log.                                       | One primary    |
-| Reverse proxy     | TLS, request size limits, HSTS.                                                                                | One            |
-| Secret store      | Holds the encryption key and the signing secrets.                                                              | External       |
-| SMTP relay        | Sends email.                                                                                                   | External       |
-| Identity provider | Authentik (ADR-0001, ADR-0011).                                                                                | External       |
+| Component         | Role                                                                                                                                                                                     | Count          |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| API process       | Serves `/api/v1`, authentication and the device flow. Stateless.                                                                                                                         | One, for now   |
+| Worker process    | Planned. Will run the PgQueuer consumer: service steps, timers, escalations, notifications, webhooks, key rotation, expiry. Not built: jobs are enqueued, but nothing consumes them yet. | One (ADR-0025) |
+| PostgreSQL        | Everything durable: definitions, runs, events, queue tables, system log.                                                                                                                 | One primary    |
+| Reverse proxy     | TLS, request size limits, HSTS.                                                                                                                                                          | One            |
+| Secret store      | Holds the encryption key and the signing secrets.                                                                                                                                        | External       |
+| SMTP relay        | Sends email.                                                                                                                                                                             | External       |
+| Identity provider | Authentik (ADR-0001, ADR-0011).                                                                                                                                                          | External       |
 
-API and worker are the same image with two entry points. Both connect to the
-same database.
+The API runs as a Uvicorn factory, `prozesswerk.api.server:create_server`. There
+is no worker yet. Jobs are enqueued with PgQueuer, but no consumer runs them. A
+worker, when built, will connect to the same database.
 
 ## Availability
 
 The target is 99.9% per calendar month (ADR-0025). That allows about 43 minutes
-of downtime a month. With one API process, one worker and one database, the
-database is the single point of failure, and a restart alone may use a large
-share of the budget.
+of downtime a month. With one API process, one worker (planned) and one
+database, the database is the single point of failure, and a restart alone may
+use a large share of the budget.
 
 Required:
 
-- The API and worker run under a supervisor that restarts them on failure.
-- The database has automated failover, or a restore that can be completed within
-  the recovery target below. Decision needed: see Open decisions.
+- The API runs under a supervisor that restarts it on failure. Do the same for
+  the worker once it exists.
+- The database has managed failover (ADR-0055), or a restore that can be
+  completed within the recovery target below.
 
 Recovery targets, proposed:
 
-- **RPO** (data loss): 5 minutes, from continuous WAL archiving.
+- **RPO** (data loss): 5 minutes, from continuous WAL archiving (planned).
 - **RTO** (time to service): 30 minutes, for a failed database host.
 
 ## Configuration
 
-Configuration uses pydantic-settings, with this precedence: flags, environment,
-TOML file, defaults (ADR-0010). The server and the CLI share the same settings
-classes.
+Configuration uses pydantic-settings (ADR-0010). The two programs differ. The
+server reads environment variables only (`ServerSettings`, in
+`src/prozesswerk/api/server.py`). It reads no TOML file and no flags. The CLI
+reads flags, then environment, then `config.toml` (`ClientSettings`, in
+`src/prozesswerk/cli/client.py`). Both use the models in
+`src/prozesswerk/config/`.
 
 - Secrets never appear in the TOML file or in the repository. They come from the
   environment or from files mounted by the secret store.
 - Settings are validated at startup. An invalid value stops the process before
   it serves a request.
-- Settings groups: `AuthConfig`, `OIDCConfig`, `SessionConfig`, `BundleConfig`
-  (ADR-0048) and `CleanupConfig`. Others are as the specs name them.
+- Settings groups: `AuthConfig`, `OIDCConfig`, `SessionConfig` and
+  `CleanupConfig`. Others are as the specs name them.
+- `BundleConfig` (ADR-0048) is not a server setting. It holds fixed limits: 5
+  MiB for a bundle, 1 MiB per asset and 64 KiB per template. No environment
+  setting exists.
 
 ## Secrets
 
-| Secret                          | Used for                                                                                               | Rotation                                                   |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
-| Encryption key (master)         | Encrypts webhook secrets, bearer tokens and OIDC provider refresh tokens at rest (ADR-0049, ADR-0058). | See below                                                  |
-| Session signing secret          | HS256 for engine tokens (ADR-0007).                                                                    | Overlap of one access token lifetime, 5 minutes (ADR-0006) |
-| Webhook secrets                 | Signing per binding.                                                                                   | Per binding, with 24-hour overlap (API)                    |
-| Bearer tokens                   | Per binding, where chosen.                                                                             | Per binding                                                |
-| SMTP credentials                | Email relay.                                                                                           | Per the relay's policy                                     |
-| Identity provider client secret | If the confidential client is used.                                                                    | Per the identity provider's policy                         |
+| Secret                          | Used for                                                                                                            | Rotation                                                   |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Encryption key (master)         | Encrypts OIDC provider refresh tokens at rest (ADR-0058). Webhook secrets and bearer tokens are planned (ADR-0049). | See below                                                  |
+| Session signing secret          | HS256 for engine tokens (ADR-0007).                                                                                 | Overlap of one access token lifetime, 5 minutes (ADR-0006) |
+| Webhook secrets                 | Signing per binding (planned).                                                                                      | Per binding, with 24-hour overlap (API)                    |
+| Bearer tokens                   | Per binding, where chosen (planned).                                                                                | Per binding                                                |
+| SMTP credentials                | Email relay.                                                                                                        | Per the relay's policy                                     |
+| Identity provider client secret | If the confidential client is used.                                                                                 | Per the identity provider's policy                         |
 
 ### Encryption key
 
@@ -67,9 +75,9 @@ ciphertext. The master key comes from the secret store at startup and is never
 written to the database.
 
 Rotation: add a new key with a new id, encrypt new writes with it, and run a
-worker job that re-encrypts existing ciphertext under the new key. Once no
-ciphertext uses the old id, retire the old key. Retirement is recorded in the
-system log.
+worker job (planned) that re-encrypts existing ciphertext under the new key.
+Once no ciphertext uses the old id, retire the old key. Retirement is recorded
+in the system log.
 
 ## PostgreSQL roles
 
@@ -124,9 +132,9 @@ pass the URL as a command argument or put it in `alembic.ini`.
 
 1. Take a backup, and confirm it restores (see Backup).
 2. Run migrations as a one-shot job, to head.
-3. Start the new worker, and stop the old one once its in-flight jobs finish.
-   PgQueuer leases make a stopped worker's unfinished jobs available to the new
-   one.
+3. Once a worker exists (planned), start the new worker and stop the old one
+   once its in-flight jobs finish. PgQueuer leases make a stopped worker's
+   unfinished jobs available to the new one.
 4. Start the new API, and stop the old one.
 5. Run the smoke test: start a run, complete a step, check the event log.
 
@@ -135,9 +143,10 @@ expand rule above, and it is why migrations run before either process changes.
 
 ## Backup and restore
 
-- Continuous WAL archiving to storage outside the database host, plus a daily
-  base backup.
-- A restore drill once a quarter: restore to a clean host, run the smoke test.
+- Planned: continuous WAL archiving to storage outside the database host, plus a
+  daily base backup.
+- Planned: a restore drill once a quarter: restore to a clean host, run the
+  smoke test.
 - After a restore, pending queue jobs are restored with the database.
   Notifications and webhooks that were sent after the backup point may be sent
   again. Receivers handle this through the event id, and email recipients may
@@ -146,6 +155,9 @@ expand rule above, and it is why migrations run before either process changes.
   the restore returns its original result where it still exists.
 
 ## Failure behaviour
+
+Rows that mention the worker, email or webhooks describe planned behaviour. No
+worker exists yet.
 
 | Failure                                      | Behaviour                                                                                                         |
 | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -163,7 +175,7 @@ expand rule above, and it is why migrations run before either process changes.
 Logs are structured JSON. They never contain secrets, bearer tokens, form values
 or `Authorization` headers.
 
-Metrics:
+Metrics (planned; none are built yet):
 
 - Queue depth, and age of the oldest waiting job.
 - Job failures and retries, by job type.
@@ -173,7 +185,7 @@ Metrics:
 - Login failures and rate-limit hits.
 - API request rate, latency and 5xx rate.
 
-Alerts:
+Alerts (planned; none are built yet):
 
 - The oldest waiting job older than 10 minutes.
 - No worker heartbeat for 2 minutes.
@@ -193,21 +205,23 @@ Endpoints:
 Both endpoints are at the server root, require no credentials and return an
 empty body. Migration `0011` grants read-only access to `alembic_version`.
 Update `SCHEMA_HEAD` in `src/prozesswerk/db/engine.py` with every migration. The
-build checks it against Alembic.
+integration test `test_server_revision_matches_alembic`
+(`tests/integration/test_health.py`) fails when it differs from the Alembic
+head. It runs in the full `uv run pytest`, not in pre-commit or `uv build`.
 
 ## Scheduled maintenance
 
-Run by the worker, on schedules set in `CleanupConfig`:
+Planned. The worker will run these jobs. No worker exists yet, and none of them
+runs today:
 
-- Expire idempotency keys older than `idempotency_retention` (default `PT24H`),
-  checked every `idempotency_cleanup_every` (default `PT1H`).
-- Remove expired sessions, checked every `session_cleanup_every` (default
-  `P1D`).
+- Delete idempotency keys older than `idempotency_retention` (default `PT24H`).
+  Rows already carry `expires_at`, but nothing deletes them yet.
+- Remove expired sessions, daily.
 
-`CleanupConfig` is engine configuration, like the other settings groups.
-Changing a schedule needs no deployment change beyond restarting the worker.
+`CleanupConfig` sets only `idempotency_retention` today. The schedules are not
+configurable yet. A change to the retention needs a server restart.
 
-Run by an administrator, when wanted, through the CLI and API:
+Planned. Run by an administrator, when wanted, through the CLI and API:
 
 - Queue prune (ADR-0021).
 - Notification prune (ADR-0050).
@@ -215,9 +229,9 @@ Run by an administrator, when wanted, through the CLI and API:
 
 ## Egress
 
-Outbound calls leave from the worker. Network policy should also block private
-and link-local ranges from the worker, as a second layer behind the address
-checks in ADR-0023. Email goes only to the configured relay.
+Outbound calls will leave from the worker (planned). Network policy should also
+block private and link-local ranges from the worker, as a second layer behind
+the address checks in ADR-0023. Email goes only to the configured relay.
 
 ## Capacity
 
@@ -401,6 +415,6 @@ you start the API directly, bind it to `127.0.0.1` and use its port in the URLs.
 - **Encryption key.** From the deployment secret store. No cloud key service
   (ADR-0054).
 - **Idempotency key retention.** Configurable, default 24 hours.
-- **Session cleanup.** Configurable, default daily, in the worker.
-- **Cleanup schedules.** All cleanup periods are in `CleanupConfig`. Nothing is
-  hard-coded.
+- **Session cleanup.** Planned: daily, in the worker.
+- **Cleanup schedules.** Planned as settings in `CleanupConfig`. Only the
+  idempotency retention is a setting today.

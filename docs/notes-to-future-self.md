@@ -13,6 +13,11 @@ the outcome in the relevant ADR or spec.
   untested. Trigger: a SpiffWorkflow workaround exceeds its stated cost. Action:
   evaluate both before adding more workarounds.
 
+- **Password length at account creation.** Bootstrap and account creation accept
+  one character or more. Only a password change needs 12 (ADR-0078). Trigger:
+  the first production account, or a policy decision on the minimum. Action:
+  decide the minimum, then align the creation schema, the CLI and ADR-0078.
+
 ## Deferred on purpose
 
 - **Form data retention and erasure.** Deferred by decision. The data table is
@@ -24,8 +29,9 @@ the outcome in the relevant ADR or spec.
 - **Business-hours deadlines.** Not supported (ADR-0028). Trigger: a process
   that must not run its clock outside working hours.
 - **Hash-chain tamper evidence.** Not in this version (US-AUD-04). Trigger: an
-  auditor asks for verifiable immutability. Trigger: the first time an
-  administrator needs to revoke a session in a hurry.
+  auditor asks for verifiable immutability.
+- **Urgent session revocation.** Trigger: the first time an administrator needs
+  to revoke a session in a hurry.
 - **Asymmetric engine tokens.** HS256 for now (ADR-0007). Trigger: another
   service must verify engine tokens.
 - **Multi-tenancy.** One engine per organisation (ADR-0034). Trigger: the number
@@ -310,7 +316,8 @@ the outcome in the relevant ADR or spec.
 
 ADR-0082 replaces file storage with links to external documents. Submitted files
 are out of scope. Revisit only if a real need appears, and then start from
-ADR-0081 and commit `9416357` on `docs/attachments-adr`.
+ADR-0081 and commit `9416357`. The commit was on branch `docs/attachments-adr`,
+which is no longer local.
 
 ## Open: guest assignments (ADR-0065)
 
