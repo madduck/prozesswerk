@@ -43,6 +43,6 @@ them as exemptions. A CLI command is a small follow-up.
 
 ## History
 
-- 2026-12-21: Uploads may also be a plain `process.bpmn` (ADR-0087). The ZIP
+- 2026-12-21: Uploads may also be a plain `process.bpmn` (ADR-0088). The ZIP
   stays the stored and downloaded form.
 - 2026-12-21: Accepted.

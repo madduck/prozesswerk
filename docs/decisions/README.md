@@ -105,4 +105,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0084](0084-group-deletion-and-definition-downloads.md)         | Group deletion and definition downloads           | Accepted                                                                      |
 | [0085](0085-account-reactivation.md)                            | Account reactivation                              | Accepted                                                                      |
 | [0086](0086-display-name-changes.md)                            | Display name changes                              | Accepted                                                                      |
-| [0087](0087-plain-bpmn-uploads.md)                              | Plain BPMN uploads                                | Accepted                                                                      |
+| [0088](0088-plain-bpmn-uploads.md)                              | Plain BPMN uploads                                | Accepted                                                                      |

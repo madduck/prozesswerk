@@ -57,7 +57,7 @@ which would add a parser and a sanitiser, is not in scope.
 ## History
 
 - 2026-12-21: A plain BPMN body may be uploaded instead of a ZIP holding only
-  `process.bpmn` (ADR-0087).
+  `process.bpmn` (ADR-0088).
 
 - 2026-12-16: The first deployment check accepts ordinary tasks assigned to
   slots, optional forms, single success edges and parallel gateways. The start

@@ -1,4 +1,4 @@
-# ADR-0087: Plain BPMN uploads
+# ADR-0088: Plain BPMN uploads
 
 - **Status:** Accepted
 - **Specs:** `docs/api.md`, `docs/processes.md`
