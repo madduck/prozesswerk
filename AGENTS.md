@@ -207,6 +207,20 @@ bound. Changing it requires updating `docs/auth.md` and this file together.
 - Store only the engine refresh token locally, in a file readable only by its
   owner (mode 0600). Never store IdP tokens or passwords.
 
+## Sibling interface: Werkbank
+
+The Svelte UI for this engine is Werkbank, at `../werkbank` (a separate
+repository, mounted read-write). You may read and change it for work on this
+engine, with these limits:
+
+- Always work on a feature branch in a git worktree under
+  `../werkbank/.worktrees/`, as described in the `make-worktree` skill. Never
+  edit its `main` checkout.
+- Werkbank's own `AGENTS.md` governs its code. The engine's API and rules govern
+  the contract. Keep `src/lib/api/types.ts` in step with `schemas.py`.
+- Werkbank consumes the API only (ADR-0047). Engine changes land here first,
+  with their tests and docs, and Werkbank follows.
+
 ## Git and files
 
 - Inspect the working tree and current branch before editing. Continue on the
