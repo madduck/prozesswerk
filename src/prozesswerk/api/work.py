@@ -33,6 +33,7 @@ from .schemas import (
     EventPage,
     ReplayReport,
     RunPage,
+    RunTaskList,
     RunView,
     StartRun,
     Submission,
@@ -170,6 +171,10 @@ def register_work(
     @app.get("/api/v1/runs/{id}/replay", responses=problems(401, 403, 404, 422))
     def replay_run(id: UUID, access: Principal, db: Database) -> ReplayReport:
         return queries.verify_run(db, access.user_id, id)
+
+    @app.get("/api/v1/runs/{id}/tasks", responses=problems(401, 403, 404, 422))
+    def run_tasks(id: UUID, access: Principal, db: Database) -> RunTaskList:
+        return queries.run_tasks(db, access.user_id, id)
 
     @app.get("/api/v1/runs/{id}/events", responses=problems(401, 403, 404, 422))
     def events(

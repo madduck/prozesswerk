@@ -155,6 +155,38 @@ def run_detail(db: Session, user_id: UUID, run_id: UUID) -> schemas.RunView:
     return _run_views(db, [row])[0]
 
 
+def run_tasks(db: Session, user_id: UUID, run_id: UUID) -> schemas.RunTaskList:
+    """List the open tasks of a run and their assignees, for oversight only."""
+    _run(db, run_id)
+    if not _oversight(db, user_id):
+        raise LookupError
+    rows = db.exec(
+        _TASKS.where(
+            Run.id == run_id,
+            col(Task.status) == "waiting",
+            col(Activation.status) == "open",
+        ).order_by(col(Task.id))
+    ).all()
+    people = {
+        user.id: user
+        for user in db.exec(
+            select(User).where(col(User.id).in_({task.actor_id for task, _, _ in rows}))
+        )
+    }
+    return schemas.RunTaskList(
+        items=[
+            schemas.RunTaskView(
+                **view.model_dump(),
+                actor=schemas.Person(
+                    id=task.actor_id,
+                    display_name=people[task.actor_id].display_name,
+                ),
+            )
+            for (task, _, _), view in zip(rows, _task_views(db, rows), strict=True)
+        ]
+    )
+
+
 def events(
     db: Session, user_id: UUID, run_id: UUID, after_seq: int, limit: int
 ) -> schemas.EventPage:

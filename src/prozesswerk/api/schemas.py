@@ -178,6 +178,18 @@ class TaskPage(BaseModel):
     next_cursor: UUID | None
 
 
+class RunTaskView(TaskView):
+    """An open task in a run, with the person it is assigned to (oversight only)."""
+
+    actor: Person
+
+
+class RunTaskList(BaseModel):
+    """Every open task in one run, for an administrator or auditor."""
+
+    items: list[RunTaskView]
+
+
 class EventView(BaseModel):
     """One event with references rather than submitted form values."""
 

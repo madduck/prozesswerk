@@ -44,6 +44,7 @@ def _archive() -> bytes:
 
 
 @pytest.mark.story("US-RUN-15")
+@pytest.mark.story("US-RUN-16")
 def test_administrator_records_a_proxy_submission(app_database: Engine) -> None:
     names = ["jane", "mary", "ben", "joe", "alice", "emily", "ops"]
     users = {name: User(display_name=name) for name in names}
@@ -125,6 +126,10 @@ def test_administrator_records_a_proxy_submission(app_database: Engine) -> None:
         mary_task = (await request("mary", "get", "tasks", 200))["items"][0]
         ops_task = (await request("ops", "get", "tasks", 200))["items"][0]
         ben_task = (await request("ben", "get", "tasks", 200))["items"][0]
+        open_tasks = await request("ops", "get", f"runs/{run['id']}/tasks", 200)
+        assigned = sorted(task["actor"]["display_name"] for task in open_tasks["items"])
+        assert assigned == ["ben", "mary", "ops"]
+        await request("mary", "get", f"runs/{run['id']}/tasks", 404)
         url = f"tasks/{mary_task['id']}/submissions"
         head = mary_task["head_seq"]
 

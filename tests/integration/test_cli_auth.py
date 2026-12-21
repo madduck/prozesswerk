@@ -224,6 +224,7 @@ def test_t14_cli_covers_api_and_rotates(
         "StepCompleted",
         "RunCompleted",
     ]
+    assert command("runs", "tasks", run_id) == {"items": []}
     assert runner.invoke(app, ["auth", "logout"], catch_exceptions=False).exit_code == 0
     assert not token_file.exists()
     with Session(app_database) as db:

@@ -19,6 +19,7 @@ from ..api.schemas import (
     EventPage,
     LocalCredentials,
     ReplayReport,
+    RunTaskList,
     RunView,
     StartRun,
     Submission,
@@ -264,6 +265,12 @@ def replay_run(run_id: UUID, server: Server = None) -> None:
     client.run(client.Get(f"runs/{run_id}/replay", ReplayReport), server)
 
 
+@runs.command("tasks", help=_("List the open tasks of a run and their assignees."))
+def run_tasks(run_id: UUID, server: Server = None) -> None:
+    """Show every open task with its assignee (administrators and auditors)."""
+    client.run(client.Get(f"runs/{run_id}/tasks", RunTaskList), server)
+
+
 @runs.command("events", help=_("List events for a run."))
 def run_events(
     run_id: UUID,
@@ -298,6 +305,12 @@ def submit_task(
     task_id: UUID,
     head_seq: Annotated[int, typer.Option(min=1)],
     data: str = "{}",
+    reason: Annotated[
+        str | None,
+        typer.Option(
+            help=_("Record a proxy submission for the assignee (administrators only).")
+        ),
+    ] = None,
     idempotency_key: UUID | None = None,
     server: Server = None,
 ) -> None:
@@ -308,7 +321,7 @@ def submit_task(
         raise typer.BadParameter(
             _("Enter a JSON object."), param_hint="--data"
         ) from None
-    body = Submission(head_seq=head_seq, data=values)
+    body = Submission(head_seq=head_seq, data=values, reason=reason)
     client.run(
         client.RunChange(
             f"tasks/{task_id}/submissions", body, idempotency_key or uuid4()

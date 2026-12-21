@@ -306,6 +306,14 @@ can continue.
   them.
 - The person is not notified yet (planned).
 
+**US-RUN-16. Seeing who holds each open task.** As an administrator or auditor, I
+see every open task in a run with the person it is assigned to, so I can
+follow the run and act on a step that waits on someone who is away.
+
+- Only administrators and auditors can list a run’s open tasks. Everyone else
+  gets the same not-found response as for a hidden run.
+- Each task shows its step, its status and the assigned person.
+
 **US-RUN-08. Reverting or reopening.** As a current actor, an actor of the
 previous step or the starter, I can send the process back to that step. As the
 starter, I can send it back to any earlier step, and I can reopen a completed

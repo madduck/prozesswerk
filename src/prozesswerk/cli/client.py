@@ -59,6 +59,7 @@ from ..api.schemas import (
     RevokeResult,
     RunNotice,
     RunPage,
+    RunTaskList,
     RunView,
     StartRun,
     Submission,
@@ -131,6 +132,7 @@ class Get:
         | EventPage
         | TaskView
         | ReplayReport
+        | RunTaskList
         | Deliverables
         | UserPage
         | GroupPage

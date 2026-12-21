@@ -185,6 +185,7 @@ neither repairs rows nor reads submitted values.
 | `/updates` (WebSocket)        | Change notices for runs you take part in (ADR-0072).                                                                       | Starter and past or present actors                                      | `runs watch`        |
 | `GET /runs/{id}`              | One run, with its projections.                                                                                             | As above                                                                | `runs show`         |
 | `GET /runs/{id}/events`       | Events in sequence order strictly after `after_seq` (default 0).                                                           | Auditors, starter, administrators                                       | `runs events`       |
+| `GET /runs/{id}/tasks`        | Lists the open tasks of a run with their assignees (US-RUN-16).                                                            | Auditors and administrators                                             | `runs tasks`        |
 | `GET /runs/{id}/deliverables` | Reads shared submission fields (ADR-0066).                                                                                 | Readers with a grant                                                    | `runs deliverables` |
 | `GET /runs/{id}/diagram`      | **Planned:** definition with the run’s state on each step (US-DIS-02).                                                     | Auditors, starter, administrators                                       | `runs diagram`      |
 | `GET /runs/{id}/activations`  | **Planned:** activations of the run, with status, close reason, outcome and deadline. Drives the diagram and the run page. | As above                                                                | `runs activations`  |
@@ -233,10 +234,11 @@ For example, a vote adds `{ "choice": "note", "reason": "Needs revision" }` to
 the submission. `reason` is required for a proxy vote. The response is the task
 row, with `status` and the activation's `count_total` and `vetoed` flag.
 
-A proxy submission (ADR-0083) is refused with `403` when the caller is not an
-active administrator, or when the step does not declare `pw:proxy`. It is
-refused with `409` `use_own_submission` when the task is the caller’s own. The
-current problem types are listed under [Problem types](#problem-types).
+A proxy submission (ADR-0083, `tasks submit --reason` in the CLI) is refused
+with `403` when the caller is not an active administrator, or when the step does
+not declare `pw:proxy`. It is refused with `409` `use_own_submission` when the
+task is the caller’s own. The current problem types are listed under
+[Problem types](#problem-types).
 
 ## Service attempts (`processes`, planned)
 
