@@ -23,7 +23,8 @@ a local login.
 - An account without a local login, such as an identity-provider account,
   returns 404.
 - The name is trimmed first. It must then have 1 to 255 characters and must not
-  contain NUL. A violation returns 422, and the stored value is the trimmed one.
+  contain control or format characters (Unicode categories Cc and Cf). A
+  violation returns 422, and the stored value is the trimmed one.
 - A name equal to the stored one returns 204 and records nothing. Any other
   change updates the account in one transaction and records `DisplayNameChanged`
   with the actor, the account, the old name and the new name.
@@ -50,3 +51,5 @@ it at the provider.
 ## History
 
 - 2026-12-21: Accepted.
+- 2026-12-21: Tightened the name rule to refuse control and format characters
+  (Cc and Cf) before release, replacing the NUL-only check of 835b09d.

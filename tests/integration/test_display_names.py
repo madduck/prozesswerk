@@ -186,6 +186,32 @@ def test_name_is_trimmed_and_must_fit_the_bounds(
     assert _name(app_database, people["ann"]) == "a" * 255
 
 
+def test_control_and_invisible_characters_are_refused(
+    app_database: Engine, people: dict[str, UUID]
+) -> None:
+    async def exercise() -> None:
+        async with _client(app_database) as http:
+            admin = await _login(http, "sam", ADMIN)
+            set_up = await _rename(http, admin, people["ann"], "Ann Lee")
+            assert set_up.status_code == 204
+            for refused in (
+                "Ann\nLee",
+                "Ann\tLee",
+                "Ann\u202eeeL",
+                "Ann\u200bLee",
+                "\ufeffAnn",
+                "\u200b",
+            ):
+                response = await _rename(http, admin, people["ann"], refused)
+                assert response.status_code == 422, repr(refused)
+                assert _name(app_database, people["ann"]) == "Ann Lee"
+            accented = await _rename(http, admin, people["ann"], "Zoë O'Brien")
+            assert accented.status_code == 204, accented.text
+
+    asyncio.run(exercise())
+    assert _name(app_database, people["ann"]) == "Zoë O'Brien"
+
+
 def test_unchanged_name_records_nothing(
     app_database: Engine, people: dict[str, UUID]
 ) -> None:

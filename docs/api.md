@@ -312,9 +312,10 @@ return 429. Retries follow the rules in
 `X-Prozesswerk-Request: 1` and an `Idempotency-Key`. It returns 204. The holder
 may rename their own local account, and an administrator may rename any local
 account (ADR-0086). The name is trimmed, then must have 1 to 255 characters and
-must not contain NUL. Otherwise the response is 422. Accounts without a local
-login return 404. A retry with the same key returns 204 and does not rename
-again. The same key with another name returns 409 `idempotency_conflict`.
+must not contain control or format characters (Unicode categories Cc and Cf).
+Otherwise the response is 422. Accounts without a local login return 404. A
+retry with the same key returns 204 and does not rename again. The same key with
+another name returns 409 `idempotency_conflict`.
 
 | Method and path                                | Purpose                                                                                                                   | Who                        | CLI                      |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------- | ------------------------ |

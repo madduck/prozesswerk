@@ -1,9 +1,10 @@
 """Shared HTTP and CLI models for user and group administration."""
 
+import unicodedata
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
 from ..auth.fields import StoredText
 from ..db.identity import Source
@@ -11,11 +12,18 @@ from ..db.identity import Source
 GroupName = Annotated[
     StoredText, Field(min_length=1, max_length=255, pattern=r"^[^/]*[^./\s][^/]*$")
 ]
+
+
+def _no_control_or_format(value: str) -> str:
+    if any(unicodedata.category(char) in {"Cc", "Cf"} for char in value):
+        raise ValueError("control_or_format_character")
+    return value
+
+
 DisplayName = Annotated[
     str,
-    StringConstraints(
-        strip_whitespace=True, min_length=1, max_length=255, pattern=r"^[^\x00]*$"
-    ),
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=255),
+    AfterValidator(_no_control_or_format),
 ]
 
 

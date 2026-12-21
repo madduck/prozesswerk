@@ -188,8 +188,9 @@ move to asymmetric signing first and record that decision below.
 
 `POST /users/{id}/display-name` sets the display name of a local account. The
 holder may change their own name, and an administrator may change any local name
-(ADR-0086). The name is trimmed and must have 1 to 255 characters without NUL.
-The request needs an `Idempotency-Key`.
+(ADR-0086). The name is trimmed and must have 1 to 255 characters. It may not
+contain control or format characters (Unicode categories Cc and Cf). The request
+needs an `Idempotency-Key`.
 
 - Identity-provider accounts cannot be renamed here, and return 404. Their names
   come from the provider’s claims at each login, so an edit would be

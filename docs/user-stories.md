@@ -114,7 +114,8 @@ deactivated account, so a returning person can sign in again.
 display name of my local account, and as an administrator I change it for any
 local account, so the name people see is correct.
 
-- The name is trimmed and must have 1 to 255 characters.
+- The name is trimmed and must have 1 to 255 characters. It may not contain
+  control or invisible formatting characters.
 - Identity-provider accounts cannot be renamed here.
 - The change is recorded in the system log as `DisplayNameChanged`.
 - A retry with the same key does not rename again.

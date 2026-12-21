@@ -355,7 +355,8 @@ they sign in again to get a new session (ADR-0085).
 
 To correct the display name of a local account, run
 `uv run pwk users set-display-name USER_ID 'Name'`. The server trims the name,
-which must have 1 to 255 characters (ADR-0086).
+which must have 1 to 255 characters and no control or format characters
+(ADR-0086).
 
 To set a local password as an administrator, run
 `uv run pwk users set-password USER_ID`. The command prompts for the new
