@@ -104,3 +104,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0083](0083-administrator-proxy-submissions.md)                 | Administrator proxy submissions                   | Accepted                                                                      |
 | [0084](0084-group-deletion-and-definition-downloads.md)         | Group deletion and definition downloads           | Accepted                                                                      |
 | [0085](0085-account-reactivation.md)                            | Account reactivation                              | Accepted                                                                      |
+| [0086](0086-display-name-changes.md)                            | Display name changes                              | Accepted                                                                      |

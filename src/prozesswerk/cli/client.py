@@ -35,6 +35,7 @@ from websockets.exceptions import ConnectionClosedError, WebSocketException
 from ..api.admin_schemas import (
     CreateGroup,
     DeactivateRequest,
+    DisplayNameChange,
     GroupPage,
     GroupView,
     MembershipResult,
@@ -87,6 +88,15 @@ class Deactivate:
 
     user_id: UUID
     reason: str
+    key: str
+
+
+@dataclass(frozen=True)
+class SetDisplayName:
+    """One local display name change and its retry key."""
+
+    user_id: UUID
+    display_name: str
     key: str
 
 
@@ -210,6 +220,7 @@ Action = (
     | Revoke
     | Deactivate
     | Reactivate
+    | SetDisplayName
     | ListEvents
     | Deploy
     | ListDefinitions
@@ -446,6 +457,15 @@ async def _request(
             )
             response.raise_for_status()
             typer.echo(RevokeResult.model_validate_json(response.content).revoked)
+        elif isinstance(action, SetDisplayName):
+            headers["Idempotency-Key"] = action.key
+            renamed = DisplayNameChange(display_name=action.display_name)
+            response = await http.post(
+                f"users/{action.user_id}/display-name",
+                json=renamed.model_dump(),
+                headers=headers,
+            )
+            response.raise_for_status()
         elif isinstance(action, Reactivate):
             headers["Idempotency-Key"] = action.key
             response = await http.post(

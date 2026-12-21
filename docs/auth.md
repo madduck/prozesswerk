@@ -184,6 +184,21 @@ move to asymmetric signing first and record that decision below.
 - Accounts without a local password, such as identity-provider-only accounts,
   return 404.
 
+## Display names
+
+`POST /users/{id}/display-name` sets the display name of a local account. The
+holder may change their own name, and an administrator may change any local name
+(ADR-0086). The name is trimmed and must have 1 to 255 characters without NUL.
+The request needs an `Idempotency-Key`.
+
+- Identity-provider accounts cannot be renamed here, and return 404. Their names
+  come from the provider’s claims at each login, so an edit would be
+  overwritten.
+- The change is recorded as `DisplayNameChanged`, with the old and new names. A
+  change to the name the account already has records nothing.
+- A retry with the same key returns 204 and does not rename again. A different
+  name under that key returns 409 `idempotency_conflict`.
+
 ## Group membership
 
 Migration `0002` creates the identity and membership tables. The `group` table

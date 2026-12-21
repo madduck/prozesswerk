@@ -99,6 +99,18 @@ def test_downgrade_cannot_erase_reactivation_history(connection: Connection) -> 
     assert MigrationContext.configure(connection).get_current_revision() == "0023"
 
 
+def test_downgrade_cannot_erase_display_name_history(connection: Connection) -> None:
+    config = Config("alembic.ini")
+    config.attributes["connection"] = connection
+    command.upgrade(config, "0024")
+    connection.exec_driver_sql("""INSERT INTO system_event (id,type,actor,occurred_at,payload,schema_version)
+        VALUES ('00000000-0000-0000-0000-000000000001','DisplayNameChanged','runtime','2026-01-01T00:00:00Z','{}',1)""")
+    with pytest.raises(IntegrityError) as error, connection.begin_nested():
+        command.downgrade(config, "0023")
+    assert error.value.orig.diag.constraint_name == "system_event_type"
+    assert MigrationContext.configure(connection).get_current_revision() == "0024"
+
+
 def test_federation_round_trip_preserves_local_state(connection: Connection) -> None:
     config = Config("alembic.ini")
     config.attributes["connection"] = connection

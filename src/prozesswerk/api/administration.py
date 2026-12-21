@@ -24,6 +24,7 @@ from ..db.runs import CommandReceipt
 from .admin_schemas import (
     CreateGroup,
     DeactivateRequest,
+    DisplayNameChange,
     GroupName,
     GroupPage,
     GroupView,
@@ -31,6 +32,7 @@ from .admin_schemas import (
     MembershipRef,
     MembershipResult,
     PasswordChange,
+    UserEntry,
     UserPage,
     UserView,
 )
@@ -177,6 +179,9 @@ def register_administration(
             rows, following = _page(
                 administration.list_users(db, access.user_id), limit, cursor
             )
+            local = administration.local_login_ids(
+                db, access.user_id, [row.id for row in rows]
+            )
             groups: dict[UUID, list[MembershipRef]] = defaultdict(list)
             for membership, group, _ in administration.list_memberships(
                 db, access.user_id
@@ -188,11 +193,12 @@ def register_administration(
                 )
             return UserPage(
                 items=[
-                    UserView(
+                    UserEntry(
                         id=row.id,
                         display_name=row.display_name,
                         is_active=row.is_active,
                         groups=groups[row.id],
+                        local_login=row.id in local,
                     )
                     for row in rows
                 ],
@@ -270,6 +276,29 @@ def register_administration(
                 db,
                 access.user_id,
                 user_id,
+                key=key,
+                retention=retention,
+                at=clock(),
+            )
+
+    @app.post(
+        "/api/v1/users/{user_id}/display-name",
+        status_code=204,
+        responses=problems(401, 403, 404, 409, 422),
+    )
+    def set_display_name(
+        user_id: UUID,
+        body: DisplayNameChange,
+        key: Key,
+        response: Response,
+        access: Annotated[Access, Depends(current)],
+    ) -> None:
+        with transaction(response) as db:
+            administration.change_display_name(
+                db,
+                access.user_id,
+                user_id,
+                body.display_name,
                 key=key,
                 retention=retention,
                 at=clock(),

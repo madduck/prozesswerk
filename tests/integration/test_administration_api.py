@@ -29,6 +29,7 @@ ADMIN_ROUTES = {
     ("delete", "/api/v1/users/{user_id}/local-groups/{group}"),
     ("post", "/api/v1/users/{user_id}/deactivate"),
     ("post", "/api/v1/users/{user_id}/reactivate"),
+    ("post", "/api/v1/users/{user_id}/display-name"),
     ("post", "/api/v1/users/{user_id}/password"),
 }
 
@@ -113,7 +114,7 @@ def test_administration_commands(
     first = json.loads(command("users", "list", "--limit", "1"))
     second = json.loads(command("users", "list", "--cursor", first["next_cursor"]))
     assert second["next_cursor"] is None
-    assert user in first["items"] + second["items"]
+    assert {**user, "local_login": True} in first["items"] + second["items"]
     for verb in ("add", "remove"):
         for changed in (True, False):
             assert json.loads(command("groups", verb, user_id, name)) == {
@@ -138,6 +139,8 @@ def test_administration_commands(
     assert json.loads(command(*deactivate)) == {"changed": False}
     assert command("users", "reactivate", user_id) == ""
     command("users", "reactivate", user_id, "--idempotency-key", str(uuid4()))
+    command("users", "set-display-name", user_id, "   ", code=2)
+    assert command("users", "set-display-name", user_id, "Joe Bloggs") == ""
     assert calls == ADMIN_ROUTES
 
 
@@ -188,6 +191,8 @@ def test_administration_errors(app_database: Engine) -> None:
                     body = {"reason": "left the team"}
                 if route.endswith("password"):
                     body = {"password": "a-long-enough-password"}
+                if route.endswith("display-name"):
+                    body = {"display_name": "Joe Bloggs"}
                 response = await http.request(
                     method, url, json=body if method == "post" else None
                 )

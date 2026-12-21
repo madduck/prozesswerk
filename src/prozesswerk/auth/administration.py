@@ -28,6 +28,7 @@ from .sessions import end_open_sessions
 
 _PASSWORD_OPERATION = "set_password"
 _REACTIVATION_OPERATION = "reactivate_user"
+_DISPLAY_NAME_OPERATION = "set_display_name"
 
 
 def require_admin(db: Session, actor_id: UUID) -> None:
@@ -60,6 +61,18 @@ def list_users(db: Session, actor_id: UUID) -> list[User]:
     """List account profiles in display order, including inactive accounts."""
     require_admin(db, actor_id)
     return list(db.exec(select(User).order_by(col(User.display_name), col(User.id))))
+
+
+def local_login_ids(db: Session, actor_id: UUID, user_ids: list[UUID]) -> set[UUID]:
+    """Return which of the given accounts have a local login, for the admin list."""
+    require_admin(db, actor_id)
+    return set(
+        db.exec(
+            select(Identity.user_id).where(
+                Identity.provider == "local", col(Identity.user_id).in_(user_ids)
+            )
+        )
+    )
 
 
 def list_groups(db: Session, actor_id: UUID) -> list[Group]:
@@ -412,6 +425,74 @@ def reactivate_user(
         CommandReceipt(
             actor_id=actor_id,
             operation=_REACTIVATION_OPERATION,
+            key=key,
+            fingerprint=fingerprint,
+            result={},
+            expires_at=at + retention,
+        )
+    )
+    db.flush()
+
+
+def change_display_name(
+    db: Session,
+    actor_id: UUID,
+    user_id: UUID,
+    name: str,
+    *,
+    key: UUID,
+    retention: timedelta,
+    at: datetime,
+) -> None:
+    """Rename a local account, recording the old and new names (ADR-0086).
+
+    The account holder may rename their own account, and an administrator may
+    rename any account. Identity-provider names come from claims, so only
+    accounts with a local login can be renamed here. A retry with the same key
+    changes nothing.
+
+    Raises:
+        PermissionError: The actor is neither the holder nor an administrator.
+        LookupError: The account does not exist or has no local login.
+        ValueError: The key was used for a different account or name.
+    """
+    identity = (actor_id, _DISPLAY_NAME_OPERATION, key)
+    db.exec(select(func.pg_advisory_xact_lock(func.hashtext(f"command:{identity}"))))
+    if actor_id != user_id:
+        require_admin(db, actor_id)
+    user = db.get(User, user_id, with_for_update=True)
+    linked = db.exec(
+        select(Identity.user_id).where(
+            Identity.provider == "local", col(Identity.user_id) == user_id
+        )
+    ).first()
+    if user is None or linked is None:
+        raise LookupError("local_account_not_found")
+    fingerprint = sha256(user_id.bytes + name.encode()).digest()
+    previous = db.get(CommandReceipt, identity)
+    if previous is not None and previous.expires_at > at:
+        if previous.fingerprint != fingerprint:
+            raise ValueError
+        return
+    if user.display_name != name:
+        db.add(
+            SystemEvent(
+                type=SystemEventType.DisplayNameChanged,
+                actor=str(actor_id),
+                occurred_at=at,
+                payload={
+                    "user_id": str(user_id),
+                    "old_display_name": user.display_name,
+                    "new_display_name": name,
+                },
+            )
+        )
+        user.display_name = name
+        db.add(user)
+    db.merge(
+        CommandReceipt(
+            actor_id=actor_id,
+            operation=_DISPLAY_NAME_OPERATION,
             key=key,
             fingerprint=fingerprint,
             result={},

@@ -3,13 +3,19 @@
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from ..auth.fields import StoredText
 from ..db.identity import Source
 
 GroupName = Annotated[
     StoredText, Field(min_length=1, max_length=255, pattern=r"^[^/]*[^./\s][^/]*$")
+]
+DisplayName = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=255, pattern=r"^[^\x00]*$"
+    ),
 ]
 
 
@@ -56,10 +62,16 @@ class UserView(BaseModel):
     groups: list[MembershipRef] = []
 
 
+class UserEntry(UserView):
+    """An account in the admin list, and whether it has a local login."""
+
+    local_login: bool
+
+
 class UserPage(BaseModel):
     """One page of accounts."""
 
-    items: list[UserView]
+    items: list[UserEntry]
     next_cursor: UUID | None
 
 
@@ -74,6 +86,13 @@ class DeactivateRequest(BaseModel):
     """Administrator-supplied reason for deactivating an account."""
 
     reason: StoredText = Field(min_length=1, max_length=1024, pattern=r"\S")
+
+
+class DisplayNameChange(BaseModel):
+    """A new display name, trimmed before it is checked and stored."""
+
+    model_config = ConfigDict(extra="forbid")
+    display_name: DisplayName
 
 
 class PasswordChange(BaseModel):

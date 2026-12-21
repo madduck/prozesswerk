@@ -308,20 +308,29 @@ account’s other sessions (ADR-0078). A wrong current password returns 403
 return 429. Retries follow the rules in
 [Password changes](#authentication-auth).
 
-| Method and path                                | Purpose                                                                                                                   | Who                        | CLI                  |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------- | -------------------- |
-| `GET /users`                                   | Lists accounts, each with its `groups` (`group_id`, `name`, `source`).                                                    | `Administrators`           | `users list`         |
-| `GET /groups`                                  | Lists groups, each with its `members` (`user_id`, `display_name`, `is_active`, `source`).                                 | `Administrators`           | `groups list`        |
-| `DELETE /groups/{group}`                       | Deletes a group and its memberships. Refused for `Administrators` and for a group a deployed definition names (ADR-0084). | `Administrators`           | `groups delete`      |
-| `POST /groups`                                 | Creates an empty group.                                                                                                   | `Administrators`           | `groups create`      |
-| `POST /users`                                  | Creates a local account (ADR-0004).                                                                                       | `Administrators`           | `users create`       |
-| `POST /users/{user_id}/password`               | Sets a local password. Holders give `current_password`; see Password changes in [Authentication](#authentication-auth).   | Holder or `Administrators` | `users set-password` |
-| `POST /users/{user_id}/deactivate`             | Sets `is_active` false and ends open sessions (ADR-0077).                                                                 | `Administrators`           | `users deactivate`   |
-| `POST /users/{user_id}/reactivate`             | Sets `is_active` true again. Sessions ended by deactivation stay ended (ADR-0085).                                        | `Administrators`           | `users reactivate`   |
-| `PUT /users/{user_id}/local-groups/{group}`    | Adds a `local` membership (ADR-0003).                                                                                     | `Administrators`           | `groups add`         |
-| `DELETE /users/{user_id}/local-groups/{group}` | Removes a `local` membership.                                                                                             | `Administrators`           | `groups remove`      |
-| `POST /users/{user_id}/sessions/revoke`        | Revokes all open sessions of a user. Body requires `reason` (ADR-0046).                                                   | `Administrators`           | `sessions revoke`    |
-| `GET /system-events`                           | Lists the system log (ADR-0043).                                                                                          | `Administrators`           | `system-events list` |
+`POST /users/{user_id}/display-name` takes `display_name` and needs
+`X-Prozesswerk-Request: 1` and an `Idempotency-Key`. It returns 204. The holder
+may rename their own local account, and an administrator may rename any local
+account (ADR-0086). The name is trimmed, then must have 1 to 255 characters and
+must not contain NUL. Otherwise the response is 422. Accounts without a local
+login return 404. A retry with the same key returns 204 and does not rename
+again. The same key with another name returns 409 `idempotency_conflict`.
+
+| Method and path                                | Purpose                                                                                                                   | Who                        | CLI                      |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------- | ------------------------ |
+| `GET /users`                                   | Lists accounts, each with its `groups` (`group_id`, `name`, `source`), `is_active` and `local_login`.                     | `Administrators`           | `users list`             |
+| `GET /groups`                                  | Lists groups, each with its `members` (`user_id`, `display_name`, `is_active`, `source`).                                 | `Administrators`           | `groups list`            |
+| `DELETE /groups/{group}`                       | Deletes a group and its memberships. Refused for `Administrators` and for a group a deployed definition names (ADR-0084). | `Administrators`           | `groups delete`          |
+| `POST /groups`                                 | Creates an empty group.                                                                                                   | `Administrators`           | `groups create`          |
+| `POST /users`                                  | Creates a local account (ADR-0004).                                                                                       | `Administrators`           | `users create`           |
+| `POST /users/{user_id}/password`               | Sets a local password. Holders give `current_password`; see Password changes in [Authentication](#authentication-auth).   | Holder or `Administrators` | `users set-password`     |
+| `POST /users/{user_id}/deactivate`             | Sets `is_active` false and ends open sessions (ADR-0077).                                                                 | `Administrators`           | `users deactivate`       |
+| `POST /users/{user_id}/reactivate`             | Sets `is_active` true again. Sessions ended by deactivation stay ended (ADR-0085).                                        | `Administrators`           | `users reactivate`       |
+| `POST /users/{user_id}/display-name`           | Changes a local account’s display name (ADR-0086). Accounts without a local login return 404.                             | Holder or `Administrators` | `users set-display-name` |
+| `PUT /users/{user_id}/local-groups/{group}`    | Adds a `local` membership (ADR-0003).                                                                                     | `Administrators`           | `groups add`             |
+| `DELETE /users/{user_id}/local-groups/{group}` | Removes a `local` membership.                                                                                             | `Administrators`           | `groups remove`          |
+| `POST /users/{user_id}/sessions/revoke`        | Revokes all open sessions of a user. Body requires `reason` (ADR-0046).                                                   | `Administrators`           | `sessions revoke`        |
+| `GET /system-events`                           | Lists the system log (ADR-0043).                                                                                          | `Administrators`           | `system-events list`     |
 
 `GET /system-events` returns `items` and `next_cursor`. Each entry includes
 `id`, `type`, `actor`, `occurred_at` (UTC), `payload` and `schema_version`. The

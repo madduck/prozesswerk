@@ -8,7 +8,13 @@ from uuid import UUID, uuid4
 import typer
 from pydantic import ValidationError
 
-from ..api.admin_schemas import CreateGroup, GroupPage, PasswordChange, UserPage
+from ..api.admin_schemas import (
+    CreateGroup,
+    DisplayNameChange,
+    GroupPage,
+    PasswordChange,
+    UserPage,
+)
 from ..api.schemas import LocalCredentials
 from . import client
 
@@ -90,6 +96,23 @@ def reactivate_user(
 ) -> None:
     """Print nothing on success; sessions ended by deactivation stay ended."""
     client.run(client.Reactivate(user_id, str(idempotency_key or uuid4())), server)
+
+
+@users.command("set-display-name", help=_("Change a local account’s display name."))
+def set_display_name(
+    user_id: UUID,
+    name: str,
+    idempotency_key: UUID | None = None,
+    server: Server = None,
+) -> None:
+    """Check the name locally, then let the server trim and store it."""
+    try:
+        DisplayNameChange(display_name=name)
+    except ValidationError:
+        raise typer.BadParameter(_("Invalid display name.")) from None
+    client.run(
+        client.SetDisplayName(user_id, name, str(idempotency_key or uuid4())), server
+    )
 
 
 @users.command("set-password", help=_("Set a local account’s password."))

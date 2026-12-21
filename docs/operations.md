@@ -353,6 +353,10 @@ To let a returning person sign in again, run
 `uv run pwk users reactivate USER_ID`. Their earlier sessions stay ended, so
 they sign in again to get a new session (ADR-0085).
 
+To correct the display name of a local account, run
+`uv run pwk users set-display-name USER_ID 'Name'`. The server trims the name,
+which must have 1 to 255 characters (ADR-0086).
+
 To set a local password as an administrator, run
 `uv run pwk users set-password USER_ID`. The command prompts for the new
 password twice. To change your own password, add `--current` and answer the
