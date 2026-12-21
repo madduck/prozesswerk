@@ -99,6 +99,13 @@ class Submission(BaseModel):
     )
 
 
+class CancelRun(BaseModel):
+    """An administrator’s reason for stopping a running checklist (ADR-0087)."""
+
+    model_config = ConfigDict(extra="forbid")
+    reason: StoredText = Field(min_length=1, max_length=1024, pattern=r"\S")
+
+
 class ReplayReport(BaseModel):
     """Event count and divergent parts of a checklist run."""
 

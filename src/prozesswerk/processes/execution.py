@@ -269,6 +269,35 @@ def start(
     return run
 
 
+def cancel(db: Session, run_id: UUID, access: Access, reason: str, at: datetime) -> Run:
+    """Stop a running run, record who did so and why, and close its waiting tasks.
+
+    Activations stay open in the log, as the run no longer advances them. Nothing
+    is shown as waiting afterwards (ADR-0087).
+
+    Raises:
+        PermissionError: The caller is not an administrator.
+        LookupError: The run does not exist.
+        RequestConflict: The run is not running.
+    """
+    require_admin(db, access.user_id)
+    run = db.get(Run, run_id, with_for_update=True, populate_existing=True)
+    if run is None:
+        raise LookupError
+    if run.status != "running":
+        raise RequestConflict("run_not_running")
+    run.status = "cancelled"
+    _event(db, run, at, "RunCancelled", access, reason=reason)
+    for task in db.exec(
+        select(Task)
+        .join(Activation, col(Activation.id) == col(Task.activation_id))
+        .where(Activation.run_id == run.id, col(Task.status) == "waiting")
+    ):
+        task.status = "cancelled"
+        task.closed_seq = run.head_seq
+    return run
+
+
 def proxy_steps(document: Document) -> set[str]:
     """Return the user tasks whose designer allows a proxy submission (ADR-0083)."""
     return {
@@ -305,6 +334,8 @@ def submit(
     ).one_or_none()
     if run is None:
         raise LookupError
+    if run.status != "running":
+        raise RequestConflict("run_not_running")
     task = db.get_one(Task, task_id, populate_existing=True)
     if proxy_reason is None:
         if task.actor_id != access.user_id:

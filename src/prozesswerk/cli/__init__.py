@@ -15,6 +15,7 @@ from sqlmodel import Session
 from typer import _completion_shared  # Typer has no public completion API.
 
 from ..api.schemas import (
+    CancelRun,
     Deliverables,
     EventPage,
     LocalCredentials,
@@ -257,6 +258,27 @@ def watch_runs(server: Server = None) -> None:
 def show_run(run_id: UUID, server: Server = None) -> None:
     """Show the current state of a run."""
     client.run(client.Get(f"runs/{run_id}", RunView), server)
+
+
+@runs.command("cancel", help=_("Stop a running run, with a recorded reason."))
+def cancel_run(
+    run_id: UUID,
+    reason: Annotated[str, typer.Option(help=_("Why the run stops."))],
+    idempotency_key: UUID | None = None,
+    server: Server = None,
+) -> None:
+    """Cancel a run and show it (administrators only)."""
+    try:
+        body = CancelRun.model_validate({"reason": reason})
+    except ValueError:
+        raise typer.BadParameter(
+            _("Enter 1 to 1024 characters that are not all blank."),
+            param_hint="--reason",
+        ) from None
+    client.run(
+        client.RunChange(f"runs/{run_id}/cancel", body, idempotency_key or uuid4()),
+        server,
+    )
 
 
 @runs.command("deliverables", help=_("Read the fields shared with you in a run."))

@@ -65,6 +65,7 @@ def notified(db: Session, user_id: UUID, run_id: UUID) -> bool:
 def _run_views(db: Session, rows: Sequence[Run]) -> list[schemas.RunView]:
     _, labels = _definitions(db, {row.definition_id for row in rows})
     definitions = {row.id: row.definition_id for row in rows}
+    running = {row.id for row in rows if row.status == "running"}
     steps: dict[UUID, dict[str, schemas.ActiveStep]] = defaultdict(dict)
     waiting = and_(
         col(Task.activation_id) == Activation.id, col(Task.status) == "waiting"
@@ -73,7 +74,7 @@ def _run_views(db: Session, rows: Sequence[Run]) -> list[schemas.RunView]:
         select(Activation, User)
         .outerjoin(Task, waiting)
         .outerjoin(User, col(User.id) == Task.actor_id)
-        .where(col(Activation.run_id).in_(definitions), Activation.status == "open")
+        .where(col(Activation.run_id).in_(running), Activation.status == "open")
         .order_by(Activation.step_id, User.display_name, col(User.id))
     ):
         step = steps[activation.run_id].setdefault(
@@ -125,6 +126,7 @@ def runs(
             .join(Group, col(Group.id) == col(DefinitionParticipant.ref))
             .where(
                 col(Activation.status) == "open",
+                col(Run.status) == "running",
                 col(DefinitionParticipant.kind) == "group",
                 col(Group.name) == team,
             )

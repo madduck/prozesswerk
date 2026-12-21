@@ -21,14 +21,16 @@ from sqlalchemy import Engine, func
 from sqlmodel import Session, select
 from starlette.concurrency import run_in_threadpool
 
+from ..auth.administration import require_admin
 from ..auth.sessions import RequestConflict
 from ..auth.tokens import Access
-from ..db.runs import CommandReceipt
+from ..db.runs import CommandReceipt, Run
 from ..processes import execution, notices, queries
 from ..processes.deliverables import ReaderUnavailable, deliverables
 from .authentication import Authentication
 from .problems import problem_type, problems
 from .schemas import (
+    CancelRun,
     Deliverables,
     EventPage,
     ReplayReport,
@@ -45,18 +47,17 @@ Limit = Annotated[int, Query(ge=1, le=200)]
 Key = Annotated[UUID, Header(alias="Idempotency-Key")]
 
 
-def _command(
+def _receipted(
     db: Session,
     access: Access,
     key: UUID,
-    body: StartRun | Submission,
+    operation: str,
+    digest: bytes,
     at: datetime,
     retention: timedelta,
-    task_id: UUID | None = None,
+    act: Callable[[], Run],
 ) -> RunView:
-    operation = "start" if isinstance(body, StartRun) else "submit"
-    request = json.dumps(body.model_dump(mode="json"), sort_keys=True, allow_nan=False)
-    digest = sha256(f"{task_id}:{request}".encode()).digest()
+    """Run a command once per key, and give its retries the first response."""
     identity = (access.user_id, operation, key)
     db.exec(select(func.pg_advisory_xact_lock(func.hashtext(f"command:{identity}"))))
     previous = db.get(CommandReceipt, identity)
@@ -64,13 +65,7 @@ def _command(
         if previous.fingerprint != digest:
             raise RequestConflict
         return RunView.model_validate(previous.result)
-    if isinstance(body, StartRun):
-        run = execution.start(db, body.definition_id, access, at, body.kickoff)
-    else:
-        assert task_id is not None
-        run = execution.submit(
-            db, task_id, access, body.head_seq, body.data, at, proxy_reason=body.reason
-        )
+    run = act()
     db.flush()
     view = queries.run_detail(db, access.user_id, run.id)
     db.merge(
@@ -84,6 +79,30 @@ def _command(
         )
     )
     return view
+
+
+def _command(
+    db: Session,
+    access: Access,
+    key: UUID,
+    body: StartRun | Submission,
+    at: datetime,
+    retention: timedelta,
+    task_id: UUID | None = None,
+) -> RunView:
+    operation = "start" if isinstance(body, StartRun) else "submit"
+    request = json.dumps(body.model_dump(mode="json"), sort_keys=True, allow_nan=False)
+    digest = sha256(f"{task_id}:{request}".encode()).digest()
+
+    def act() -> Run:
+        if isinstance(body, StartRun):
+            return execution.start(db, body.definition_id, access, at, body.kickoff)
+        assert task_id is not None
+        return execution.submit(
+            db, task_id, access, body.head_seq, body.data, at, proxy_reason=body.reason
+        )
+
+    return _receipted(db, access, key, operation, digest, at, retention, act)
 
 
 def register_work(
@@ -161,6 +180,26 @@ def register_work(
     @app.get("/api/v1/runs/{id}", responses=problems(401, 403, 404, 422))
     def show_run(id: UUID, access: Principal, db: Database) -> RunView:
         return queries.run_detail(db, access.user_id, id)
+
+    @app.post("/api/v1/runs/{id}/cancel", responses=problems(401, 403, 404, 409, 422))
+    def cancel(
+        id: UUID, body: CancelRun, key: Key, access: Principal, db: Database
+    ) -> RunView:
+        require_admin(db, access.user_id)
+        at = clock()
+        digest = sha256(
+            json.dumps({"run": str(id), "reason": body.reason}, sort_keys=True).encode()
+        ).digest()
+        return _receipted(
+            db,
+            access,
+            key,
+            "cancel",
+            digest,
+            at,
+            retention,
+            lambda: execution.cancel(db, id, access, body.reason, at),
+        )
 
     @app.get(
         "/api/v1/runs/{id}/deliverables", responses=problems(401, 403, 404, 422, 503)

@@ -192,6 +192,7 @@ neither repairs rows nor reads submitted values.
 | `GET /runs`                   | Lists runs by latest activity, newest first. `?team=` keeps runs with an open step bound to that group (US-DIS-06).        | Starter and past or present actors; auditors and administrators see all | `runs list --team`  |
 | `/updates` (WebSocket)        | Change notices for runs you take part in (ADR-0072), or for every run if you are an auditor or administrator (ADR-0091).   | Starter and past or present actors; auditors and administrators see all | `runs watch`        |
 | `GET /runs/{id}`              | One run, with its projections.                                                                                             | As above                                                                | `runs show`         |
+| `POST /runs/{id}/cancel`      | Stops a running run with a reason and records who did it (ADR-0087).                                                       | `Administrators`                                                        | `runs cancel`       |
 | `GET /runs/{id}/events`       | Events in sequence order strictly after `after_seq` (default 0).                                                           | Auditors, starter, administrators                                       | `runs events`       |
 | `GET /runs/{id}/tasks`        | Lists the open tasks of a run with their assignees (US-RUN-16).                                                            | Auditors and administrators                                             | `runs tasks`        |
 | `GET /runs/{id}/deliverables` | Reads shared submission fields (ADR-0066).                                                                                 | Readers with a grant                                                    | `runs deliverables` |
@@ -199,6 +200,13 @@ neither repairs rows nor reads submitted values.
 | `GET /runs/{id}/activations`  | **Planned:** activations of the run, with status, close reason, outcome and deadline. Drives the diagram and the run page. | As above                                                                | `runs activations`  |
 | `GET /runs/{id}/replay`       | Rebuilds the run from its events and reports any mismatch with the recorded state (US-AUD-02). Read-only.                  | Auditors and administrators                                             | `runs replay`       |
 | `POST /runs/{id}/revert`      | **Planned:** reverts to an earlier step, or reopens a completed run (ADR-0038).                                            | Rules in ADR-0038                                                       | `runs revert`       |
+
+An administrator cancels a running run with `POST /runs/{id}/cancel`. Its JSON
+body has a `reason` of 1–1024 characters that is not blank, and it needs
+`X-Prozesswerk-Request: 1` and an `Idempotency-Key`. The response is the run,
+with status `cancelled`. A cancelled run accepts no submissions, and its waiting
+tasks are no longer listed. A run that is not running returns 409
+`run_not_running` (ADR-0087).
 
 A run or task you cannot see returns `404`, the same as one that does not exist
 (ADR-0074). Failing the start rule still returns `403`, because the definition
@@ -435,20 +443,21 @@ Errors are RFC 9457 problem details (ADR-0073). An error with its own meaning
 has the type `https://prozesswerk.example/problems/<name>`. Other errors use
 `about:blank` and mean only their HTTP status.
 
-| Name                         | Status | Meaning and what to do                                                         |
-| ---------------------------- | ------ | ------------------------------------------------------------------------------ |
-| `idempotency_conflict`       | 409    | The `Idempotency-Key` was used for a different request. Do not resubmit.       |
-| `stale_revision`             | 409    | `head_seq` is outdated. Read the task again and let the person review it.      |
-| `already_submitted`          | 409    | You already submitted this task.                                               |
-| `activation_closed`          | 409    | The step closed before your submission, for example another member signed off. |
-| `superseded_definition`      | 409    | A newer version of the definition exists. Start the latest one.                |
-| `username_taken`             | 409    | An account with this username exists.                                          |
-| `group_taken`                | 409    | A group with this name exists.                                                 |
-| `last_active_administrator`  | 409    | The change would leave no administrator who can log in.                        |
-| `user_has_waiting_tasks`     | 409    | Reassign the account’s waiting tasks, then deactivate it again.                |
-| `current_password_incorrect` | 403    | The current password is wrong. Repeated failures are limited.                  |
-| `invalid_request`            | 422    | `fields` maps each invalid field to an error code.                             |
-| Definition errors            | 422    | For example `invalid_archive`. See [Definitions](#definitions-processes).      |
+| Name                         | Status | Meaning and what to do                                                            |
+| ---------------------------- | ------ | --------------------------------------------------------------------------------- |
+| `idempotency_conflict`       | 409    | The `Idempotency-Key` was used for a different request. Do not resubmit.          |
+| `stale_revision`             | 409    | `head_seq` is outdated. Read the task again and let the person review it.         |
+| `run_not_running`            | 409    | The run is cancelled or completed, so nothing more can be submitted or cancelled. |
+| `already_submitted`          | 409    | You already submitted this task.                                                  |
+| `activation_closed`          | 409    | The step closed before your submission, for example another member signed off.    |
+| `superseded_definition`      | 409    | A newer version of the definition exists. Start the latest one.                   |
+| `username_taken`             | 409    | An account with this username exists.                                             |
+| `group_taken`                | 409    | A group with this name exists.                                                    |
+| `last_active_administrator`  | 409    | The change would leave no administrator who can log in.                           |
+| `user_has_waiting_tasks`     | 409    | Reassign the account’s waiting tasks, then deactivate it again.                   |
+| `current_password_incorrect` | 403    | The current password is wrong. Repeated failures are limited.                     |
+| `invalid_request`            | 422    | `fields` maps each invalid field to an error code.                                |
+| Definition errors            | 422    | For example `invalid_archive`. See [Definitions](#definitions-processes).         |
 
 ```json
 {

@@ -338,6 +338,20 @@ follow the run and act on a step that waits on someone who is away.
   gets the same not-found response as for a hidden run.
 - Each task shows its step, its status and the assigned person.
 
+**US-RUN-17. Cancelling a running run.** As an administrator, I stop a run that
+should not continue, giving a reason, so nobody keeps working on it.
+
+- Only administrators may cancel. Anyone else gets 403, and an unknown run gets
+  404 (ADR-0087).
+- The reason is required: 1 to 1024 characters, not blank, with no NUL
+  character. Otherwise the request is refused with 422.
+- `RunCancelled` records me as the actor and the reason. The run status becomes
+  `cancelled`.
+- Its waiting tasks are no longer waiting. Their assignees see no such task, and
+  a submission to one returns 409 `run_not_running`.
+- A run that is not running cannot be cancelled: 409 `run_not_running`.
+- A retry with the same `Idempotency-Key` returns the first response.
+
 **US-RUN-08. Reverting or reopening.** As a current actor, an actor of the
 previous step or the starter, I can send the process back to that step. As the
 starter, I can send it back to any earlier step, and I can reopen a completed

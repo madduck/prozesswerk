@@ -78,6 +78,18 @@ def test_start_rejects_malformed_kickoff(data: str) -> None:
             None,
             {"items": [RUN], "next_cursor": None},
         ),
+        (
+            ["runs", "cancel", ID, "--reason", "Superseded"],
+            f"runs/{ID}/cancel",
+            {"reason": "Superseded"},
+            RUN,
+        ),
+        (
+            ["runs", "cancel", ID, "--reason", "Superseded", "--idempotency-key", KEY],
+            f"runs/{ID}/cancel",
+            {"reason": "Superseded"},
+            RUN,
+        ),
         (["runs", "show", ID], f"runs/{ID}", None, RUN),
         (
             ["runs", "events", ID],
@@ -171,6 +183,13 @@ def test_command(
             assert str(key) == KEY
         else:
             assert key.version == 4
+
+
+@pytest.mark.parametrize("reason", ["", "   "])
+def test_cancel_rejects_blank_reason(reason: str) -> None:
+    """Refuse a blank reason before any request is sent."""
+    result = CliRunner().invoke(app, ["runs", "cancel", ID, "--reason", reason])
+    assert result.exit_code == 2, result.output
 
 
 @pytest.mark.parametrize("data", ["{", "[]", "null"])

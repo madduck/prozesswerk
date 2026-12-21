@@ -121,6 +121,16 @@ def compare(
                 break
             if seq == len(events):
                 break
+            if events[seq].type == "RunCancelled":
+                take("RunCancelled")
+                rebuilt.status = "cancelled"
+                for task in assigned.values():
+                    if task.status == "waiting":
+                        task.status = "cancelled"
+                        task.closed_seq = seq
+                if seq != len(events):
+                    raise ValueError
+                break
             event = take("TaskSubmitted")
             p = event.payload
             task = assigned[UUID(str(p["task_id"]))]

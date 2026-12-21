@@ -12,7 +12,9 @@ class Run(SQLModel, table=True):
     """A checklist pinned to one deployed definition."""
 
     __table_args__ = (
-        sa.CheckConstraint("status IN ('running', 'completed')", name="run_status"),
+        sa.CheckConstraint(
+            "status IN ('running', 'completed', 'cancelled')", name="run_status"
+        ),
         sa.CheckConstraint(
             "(status = 'completed') = (completed_at IS NOT NULL)", name="run_completion"
         ),
@@ -56,7 +58,7 @@ class Event(SQLModel, table=True):
     __table_args__ = (
         sa.CheckConstraint("seq > 0", name="event_seq"),
         sa.CheckConstraint(
-            "type IN ('RunStarted', 'StepActivated', 'TaskCreated', 'TaskSubmitted', 'ActivationClosed', 'StepCompleted', 'RunCompleted')",
+            "type IN ('RunStarted', 'StepActivated', 'TaskCreated', 'TaskSubmitted', 'ActivationClosed', 'StepCompleted', 'RunCompleted', 'RunCancelled')",
             name="event_type",
         ),
         sa.CheckConstraint(

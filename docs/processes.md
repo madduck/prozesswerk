@@ -623,16 +623,29 @@ target, the actor, a reason, and whether the run had completed.
 - Reversible service tasks that run again get a new activation and a new
   idempotency key. Effects of irreversible tasks are never repeated.
 
+## Cancelling a run
+
+An administrator can stop a running run (ADR-0087). The reason is required, and
+`RunCancelled` records it with the administrator.
+
+- The run status becomes `cancelled`. Cancellation is final in this version.
+- Every waiting task of the run is cancelled, so nobody sees it as waiting.
+- Submissions to the run are refused. A run that is not running cannot be
+  cancelled again.
+- Open activations stay in the log. No step of a cancelled run is shown as
+  active.
+- Nobody is notified of a cancellation yet.
+
 ## Events and state
 
 Each run has an append-only event log keyed by `(run_id, seq)`. A unique
 constraint on that pair guards concurrent writers.
 
 Each event records its type, payload, actor identity, session id, recorded time,
-and definition version. Payloads carry a schema version. Seven event types are
+and definition version. Payloads carry a schema version. Eight event types are
 written today: `RunStarted`, `StepActivated`, `TaskCreated`, `TaskSubmitted`,
-`ActivationClosed`, `StepCompleted` and `RunCompleted`. Rows marked Planned are
-not written yet.
+`ActivationClosed`, `StepCompleted`, `RunCancelled` and `RunCompleted`. Rows
+marked Planned are not written yet.
 
 | Event                    | Recorded when                                                                                                                                                                        |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -655,6 +668,7 @@ not written yet.
 | `NotificationSent`       | Planned. A notification is delivered. Records channel and delivery id.                                                                                                               |
 | `NotificationFailed`     | Planned. A notification exhausts its retries.                                                                                                                                        |
 | `RunReverted`            | Planned. A revert or reopen. Records target, actor, reason and whether the run had completed.                                                                                        |
+| `RunCancelled`           | An administrator cancels a running run. Records the reason and the administrator (ADR-0087).                                                                                         |
 | `RunCompleted`           | An end event is reached.                                                                                                                                                             |
 
 Current state is a fold over the log. Projections such as `task`, and planned

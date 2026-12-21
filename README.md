@@ -35,6 +35,9 @@ tasks, shared tasks, parallel branches and optional forms.
 - Auditors and administrators can use `pwk runs replay RUN_ID` to compare the
   stored state with the state rebuilt from the definition and events. Replay
   reports differences without changing the run.
+- Administrators can cancel a running run, giving a reason with
+  `pwk runs cancel RUN_ID --reason`. A cancelled run accepts no more work, and
+  its waiting tasks disappear from every worklist.
 
 See [Running a checklist today](docs/api.md#running-a-checklist-today) for the
 request sequence. The running server lists its routes and request formats at

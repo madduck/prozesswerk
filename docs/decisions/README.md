@@ -105,6 +105,7 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0084](0084-group-deletion-and-definition-downloads.md)         | Group deletion and definition downloads           | Accepted                                                                      |
 | [0085](0085-account-reactivation.md)                            | Account reactivation                              | Accepted                                                                      |
 | [0086](0086-display-name-changes.md)                            | Display name changes                              | Accepted                                                                      |
+| [0087](0087-cancelling-and-archiving-runs.md)                   | Cancelling and archiving runs                     | Accepted                                                                      |
 | [0088](0088-plain-bpmn-uploads.md)                              | Plain BPMN uploads                                | Accepted                                                                      |
 | [0089](0089-localhost-http-origin.md)                           | Accept listed HTTP origins on localhost           | Accepted                                                                      |
 | [0090](0090-password-minimum-length.md)                         | Configurable password minimum length              | Accepted                                                                      |

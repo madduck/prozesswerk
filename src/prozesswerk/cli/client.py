@@ -44,6 +44,7 @@ from ..api.admin_schemas import (
     UserView,
 )
 from ..api.schemas import (
+    CancelRun,
     CurrentUser,
     DefinitionPage,
     DefinitionProblem,
@@ -164,7 +165,7 @@ class RunChange:
     """Start a run or submit work with a retry key."""
 
     endpoint: str
-    body: StartRun | Submission
+    body: StartRun | Submission | CancelRun
     key: UUID
 
 
