@@ -71,6 +71,7 @@ flow. The CLI never stores identity provider tokens.
 - On a terminal with `xdg-open` installed, the CLI offers to open the login page
   for me.
 - If device flow is unavailable, the CLI falls back to the loopback redirect.
+  Planned: the loopback exchange is not implemented yet (ADR-0011).
 
 **US-AUTH-06. Account deactivation.** As an administrator, I deactivate an
 account that must no longer sign in, so a leaver cannot act with it.
@@ -314,15 +315,6 @@ what holds up the run without opening each task.
 - Each person the step still waits on is shown by ID and display name only.
 - People who have finished, or whose task was cancelled, are not shown.
 - The run list shows the same information, so a client needs one request.
-
-**US-DIS-07. Downloading a deployed definition.** As an administrator, I read
-the BPMN of a deployed version, and download its bundle, so I can check what
-runs.
-
-- The BPMN is served as XML and never as HTML.
-- The bundle is a ZIP of every stored file, including templates and assets.
-- Other people do not get these files. They see the definition list and summary
-  only.
 
 **US-RUN-15. Completing a step for an absent person.** As an administrator, I
 record a submission for a person who is unavailable, with a reason, so the run
@@ -614,6 +606,15 @@ is needed.
 - A run waits on a team when an open step is bound to that group. Only the
   binding counts, not the current members.
 - An unknown team name gives an empty list.
+
+**US-DIS-07. Downloading a deployed definition.** As an administrator, I read
+the BPMN of a deployed version, and download its bundle, so I can check what
+runs.
+
+- The BPMN is served as XML and never as HTML.
+- The bundle is a ZIP of every stored file, including templates and assets.
+- Other people do not get these files. They see the definition list and summary
+  only.
 
 ## Open items
 
