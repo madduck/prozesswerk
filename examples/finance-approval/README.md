@@ -64,3 +64,33 @@ administrator:
    `pwk tasks show TASK_ID`. Submit the link with
    `pwk tasks submit TASK_ID --head-seq N --data '{"url": "https://example.org/doc"}'`.
    The link must start with `https://`.
+
+## Webhook receiver (not connected)
+
+`webhook_receiver.py` is a small receiver for the events of this process. It
+uses only the Python standard library. It listens on `127.0.0.1` and appends one
+JSON line for each payload to `/tmp/prozesswerk-webhooks.jsonl`. Each line holds
+the time received, the `webhook-id`, `webhook-timestamp` and `webhook-signature`
+headers, and the body. It replies 204, or 400 when the body is not JSON.
+
+```sh
+python3 examples/finance-approval/webhook_receiver.py --port 8765 \
+  --output /tmp/prozesswerk-webhooks.jsonl
+```
+
+Limits:
+
+- It does not verify `webhook-signature`. Do not use it as a real receiver.
+- It has no size limit on request bodies.
+
+The engine cannot send to it yet. Webhook delivery and bindings are planned, not
+built. `src/prozesswerk` has no webhook code, and `docs/api.md` lists the
+webhook routes as planned. Two more points block the binding:
+
+- The process declaration is not specified. `docs/processes.md` says a
+  definition names its webhooks and their event types, but gives no syntax.
+- The engine refuses loopback addresses and requires TLS for webhooks
+  (`docs/processes.md`, Notifications; ADR-0023). A binding to
+  `http://127.0.0.1:8765/` would be refused. A real setup needs a TLS endpoint
+  that forwards to this receiver. Whether the engine should allow loopback for
+  local testing is a decision for the owner.
