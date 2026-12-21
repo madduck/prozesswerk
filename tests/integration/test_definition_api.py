@@ -2,6 +2,7 @@
 
 import asyncio
 from io import BytesIO
+from random import Random
 from uuid import uuid4
 from zipfile import ZipFile
 
@@ -157,6 +158,18 @@ def test_plain_bpmn_upload(app_database: Engine) -> None:
                 },
             )
             assert broken.status_code == 422
+            # Random bytes do not deflate, so the wrapped ZIP passes 5 MiB.
+            wrapped_over = await client.post(
+                "definitions",
+                content=Random(0).randbytes(5 * 1024 * 1024 - 64),
+                headers={
+                    "Content-Type": "application/bpmn+xml",
+                    "Idempotency-Key": str(uuid4()),
+                },
+            )
+            assert wrapped_over.status_code == 422
+            problem = wrapped_over.json()
+            assert problem["type"] == problem_type("bundle_too_large")
             refused = await client.post(
                 "definitions", content=DRAFT, headers={"Content-Type": "text/plain"}
             )
