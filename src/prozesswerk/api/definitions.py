@@ -26,7 +26,7 @@ from ..db.definitions import DefinitionAsset
 from ..notifications.templates import TemplateError
 from ..processes import deployment
 from ..processes.bpmn import DefinitionError
-from ..processes.bundle import BundleError
+from ..processes.bundle import BundleError, archive_for_upload
 from ..processes.participants import UnknownParticipant
 from .authentication import Authentication
 from .problems import problem_type, problems
@@ -51,13 +51,15 @@ def register_definitions(
         key: Annotated[UUID, Header(alias="Idempotency-Key")],
         raw: Annotated[bytes, Body(media_type="application/zip")],
     ) -> DefinitionView:
-        if request.headers.get("content-type") != "application/zip":
-            raise HTTPException(415)
+        try:
+            archive = archive_for_upload(request.headers.get("content-type", ""), raw)
+        except ValueError:
+            raise HTTPException(415) from None
         response.headers["Cache-Control"] = "no-store"
         try:
             with Session(engine) as db, db.begin():
                 return deployment.deploy(
-                    db, access.user_id, raw, key, clock(), retention
+                    db, access.user_id, archive, key, clock(), retention
                 )
         except PermissionError:
             raise HTTPException(403) from None

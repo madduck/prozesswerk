@@ -16,7 +16,8 @@ activation. Table: `activation`.
 participant's member, the previous step's actor, or the starter (ADR-0052).
 
 **Bundle.** A definition as uploaded: a zip containing `process.bpmn`,
-`templates/` and `assets/` (ADR-0048).
+`templates/` and `assets/` (ADR-0048). A plain `process.bpmn` upload is a bundle
+of that one file (ADR-0087).
 
 **Choice.** One of the options an actor can pick on a user task, such as "Sign
 off" or "Raise a concern". Each choice has an engine behaviour: `count`, `note`

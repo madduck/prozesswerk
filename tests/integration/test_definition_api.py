@@ -95,3 +95,71 @@ def test_deployment_boundaries(app_database: Engine) -> None:
                     )
 
     asyncio.run(exercise())
+
+
+def test_plain_bpmn_upload(app_database: Engine) -> None:
+    with Session(app_database) as db, db.begin():
+        actor = bootstrap(db, "jane", CREDS["password"], at=NOW)
+        designers = Group(name="Designers")
+        db.add(designers)
+        db.flush()
+        db.add(
+            GroupMembership(group_id=designers.id, user_id=actor, source=Source.local)
+        )
+    token = issue_access(SESSIONS, actor, uuid4(), at=NOW)
+    headers = {
+        **HEADERS,
+        "Authorization": f"Bearer {token}",
+        "Idempotency-Key": str(uuid4()),
+    }
+
+    async def exercise() -> None:
+        async with httpx2.AsyncClient(
+            transport=_transport(app_database),
+            base_url="https://example.org/api/v1/",
+            headers=headers,
+        ) as client:
+            plain = await client.post(
+                "definitions",
+                content=DRAFT,
+                headers={"Content-Type": "application/bpmn+xml"},
+            )
+            assert plain.status_code == 200
+            archive = BytesIO()
+            with ZipFile(archive, "w") as bundle:
+                bundle.writestr("process.bpmn", DRAFT)
+            zipped = await client.post(
+                "definitions",
+                content=archive.getvalue(),
+                headers={
+                    "Content-Type": "application/zip",
+                    "Idempotency-Key": str(uuid4()),
+                },
+            )
+            assert zipped.status_code == 200
+            assert zipped.json()["id"] == plain.json()["id"]
+            for media_type in ["application/xml", "text/xml"]:
+                again = await client.post(
+                    "definitions",
+                    content=DRAFT,
+                    headers={
+                        "Content-Type": media_type,
+                        "Idempotency-Key": str(uuid4()),
+                    },
+                )
+                assert again.json()["id"] == plain.json()["id"]
+            broken = await client.post(
+                "definitions",
+                content=b"<definitions",
+                headers={
+                    "Content-Type": "application/bpmn+xml",
+                    "Idempotency-Key": str(uuid4()),
+                },
+            )
+            assert broken.status_code == 422
+            refused = await client.post(
+                "definitions", content=DRAFT, headers={"Content-Type": "text/plain"}
+            )
+            assert refused.status_code == 415
+
+    asyncio.run(exercise())

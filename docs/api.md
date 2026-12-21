@@ -77,8 +77,12 @@ attempts return 429.
 You can deploy, list and inspect checklist definitions. Send the ZIP as the
 request body with `Content-Type: application/zip`, a UUID in `Idempotency-Key`
 and `X-Prozesswerk-Request: 1`. The archive and its expanded contents must each
-fit in 5 MiB. The BPMN declares the start rule. For example,
-`pwk definitions deploy draft.zip` reads the rule from `process.bpmn`.
+fit in 5 MiB. Alternatively, send a plain `process.bpmn` file with
+`Content-Type: application/bpmn+xml` (`application/xml` and `text/xml` also
+work). The engine deploys it as a bundle that holds only that file (ADR-0087),
+and it returns the same version as a ZIP with the same file. The BPMN declares
+the start rule. For example, `pwk definitions deploy draft.zip` reads the rule
+from `process.bpmn`.
 
 Deploy and show return `id`, `name`, `version`, `bundle_hash`, `start_kind`,
 `start_ref` (the participant name or null for `any_authenticated`),
@@ -96,7 +100,7 @@ standard error and exits with status 1.
 
 | Method and path                 | Purpose                                                                                                                                                  | Who                           | CLI                      |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ------------------------ |
-| `POST /definitions`             | Deploys a checklist ZIP with BPMN, templates and assets (ADR-0048). The BPMN includes the start rule (ADR-0035).                                         | `Designers`                   | `definitions deploy`     |
+| `POST /definitions`             | Deploys a checklist ZIP with BPMN, templates and assets (ADR-0048), or a plain BPMN file (ADR-0087). The BPMN includes the start rule (ADR-0035).        | `Designers`                   | `definitions deploy`     |
 | `GET /definitions`              | Lists versions by deployment time, newest first. With `startable=true`, lists only the latest version of each name that the caller may start (ADR-0079). | Any authenticated user        | `definitions list`       |
 | `GET /definitions/{id}`         | One definition, with its start rule and declared participants.                                                                                           | Any authenticated user        | `definitions show`       |
 | `GET /definitions/{id}/summary` | **Planned:** each step with its actor source, form, retry and escalation summary, and any unsupported element (US-DIS-02).                               | Any authenticated user        | `definitions summary`    |

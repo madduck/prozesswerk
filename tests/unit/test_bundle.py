@@ -7,7 +7,12 @@ from zipfile import ZIP_BZIP2, ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 import pytest
 
 from prozesswerk.config.bundle import BundleConfig
-from prozesswerk.processes.bundle import BundleError, read_bundle
+from prozesswerk.processes.bundle import (
+    BPMN_MEDIA_TYPES,
+    BundleError,
+    archive_for_upload,
+    read_bundle,
+)
 
 CONFIG = BundleConfig()
 BPMN = b"<definitions/>"
@@ -145,3 +150,31 @@ def test_limits_before_and_after_decompression() -> None:
                 BundleConfig(max_template_bytes=4, max_asset_bytes=4),
             )
         assert exc.value.path == path
+
+
+@pytest.mark.parametrize("media_type", sorted(BPMN_MEDIA_TYPES))
+def test_plain_bpmn_is_a_bundle_of_one_file(media_type: str) -> None:
+    plain = read_bundle(archive_for_upload(media_type, BPMN), CONFIG)
+    assert dict(plain.files) == {"process.bpmn": BPMN}
+    assert plain == read_bundle(_zip(("process.bpmn", BPMN)), CONFIG)
+
+
+def test_zip_upload_is_checked_unchanged() -> None:
+    archive = _zip(("process.bpmn", BPMN))
+    assert archive_for_upload("application/zip", archive) == archive
+
+
+def test_plain_bpmn_is_limited_like_a_zip() -> None:
+    body = b"x" * (CONFIG.max_bundle_bytes + 1)
+    with pytest.raises(BundleError) as error:
+        read_bundle(archive_for_upload("application/xml", body), CONFIG)
+    assert error.value.code == "bundle_too_large"
+
+
+@pytest.mark.parametrize(
+    "media_type",
+    ["", "text/plain", "application/json", "application/zip; charset=utf-8"],
+)
+def test_other_media_types_are_refused(media_type: str) -> None:
+    with pytest.raises(ValueError):
+        archive_for_upload(media_type, BPMN)

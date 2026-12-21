@@ -11,6 +11,8 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile, ZipInfo
 
 from ..config.bundle import BundleConfig
 
+BPMN_MEDIA_TYPES = frozenset({"application/bpmn+xml", "application/xml", "text/xml"})
+
 
 class BundleError(ValueError):
     """A validation code and the offending archive member, if known."""
@@ -50,6 +52,24 @@ def _check_entry(entry: ZipInfo) -> None:
         or (entry.is_dir() and entry.file_size)
     ):
         raise BundleError("invalid_entry", path)
+
+
+def archive_for_upload(media_type: str, body: bytes) -> bytes:
+    """Return the ZIP to check for an uploaded body.
+
+    A plain BPMN body becomes a ZIP holding only `process.bpmn`.
+
+    Raises:
+        ValueError: The media type is not accepted for uploads.
+    """
+    if media_type == "application/zip":
+        return body
+    if media_type not in BPMN_MEDIA_TYPES:
+        raise ValueError(media_type)
+    archive = BytesIO()
+    with ZipFile(archive, "w", ZIP_DEFLATED) as zipped:
+        zipped.writestr("process.bpmn", body)
+    return archive.getvalue()
 
 
 def read_bundle(data: bytes, limits: BundleConfig) -> Bundle:
