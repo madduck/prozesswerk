@@ -45,7 +45,12 @@ def sync_groups(
         raw = claims[config.groups_claim]
     except KeyError:
         if refresh:
-            logger.warning("oidc_groups_claim_missing")
+            logger.warning(
+                "oidc_groups_claim_missing: groups_claim %r is not in the ID token, "
+                "so all oidc groups were removed. Claims present: %s.",
+                config.groups_claim,
+                ", ".join(sorted(claims)) or "none",
+            )
         raw = []
     try:
         names = sorted(set(_GROUP_NAMES.validate_python(raw, strict=True)))

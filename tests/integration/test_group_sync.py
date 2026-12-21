@@ -55,7 +55,10 @@ def test_missing_claim_clears_grants_and_warns_only_at_refresh(
         )
     assert effective_groups(session, user.id) == set()
     assert [record.message for record in caplog.records] == [
-        "oidc_groups_claim_missing"
+        (
+            "oidc_groups_claim_missing: groups_claim 'teams' is not in the ID token, "
+            "so all oidc groups were removed. Claims present: groups."
+        )
     ]
 
 
