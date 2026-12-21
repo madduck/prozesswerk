@@ -636,16 +636,22 @@ An administrator can stop a running run (ADR-0087). The reason is required, and
   active.
 - Nobody is notified of a cancellation yet.
 
+An administrator can then archive a cancelled run with
+`POST /runs/{id}/archive`. `RunArchived` records the archiving, and the run
+status becomes `archived`. Archived runs leave the default run list and show
+only with the `archived` filter. Archiving keeps every event. Only a cancelled
+run can be archived (ADR-0087).
+
 ## Events and state
 
 Each run has an append-only event log keyed by `(run_id, seq)`. A unique
 constraint on that pair guards concurrent writers.
 
 Each event records its type, payload, actor identity, session id, recorded time,
-and definition version. Payloads carry a schema version. Eight event types are
+and definition version. Payloads carry a schema version. Nine event types are
 written today: `RunStarted`, `StepActivated`, `TaskCreated`, `TaskSubmitted`,
-`ActivationClosed`, `StepCompleted`, `RunCancelled` and `RunCompleted`. Rows
-marked Planned are not written yet.
+`ActivationClosed`, `StepCompleted`, `RunCancelled`, `RunArchived` and
+`RunCompleted`. Rows marked Planned are not written yet.
 
 | Event                    | Recorded when                                                                                                                                                                        |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -669,6 +675,7 @@ marked Planned are not written yet.
 | `NotificationFailed`     | Planned. A notification exhausts its retries.                                                                                                                                        |
 | `RunReverted`            | Planned. A revert or reopen. Records target, actor, reason and whether the run had completed.                                                                                        |
 | `RunCancelled`           | An administrator cancels a running run. Records the reason and the administrator (ADR-0087).                                                                                         |
+| `RunArchived`            | An administrator archives a cancelled run (ADR-0087).                                                                                                                                |
 | `RunCompleted`           | An end event is reached.                                                                                                                                                             |
 
 Current state is a fold over the log. Projections such as `task`, and planned

@@ -13,6 +13,26 @@ the outcome in the relevant ADR or spec.
   untested. Trigger: a SpiffWorkflow workaround exceeds its stated cost. Action:
   evaluate both before adding more workarounds.
 
+## Open question: deleting archived runs (ADR-0087)
+
+The request asked for archived runs to be deleted. ADR-0087 archives them
+instead, because events are append-only (ADR-0013). The application role has no
+delete right on `event` or `run` (migration `0014`, and ADR-0031). A delete has
+to choose one of these options:
+
+- **Delete the projections only.** Remove the `run`, `activation`, `task` and
+  `data_record` rows and keep the events. Replay and the run pages stop working
+  for those runs, and the events point at a run row that no longer exists.
+  Decide how the foreign keys and replay behave first.
+- **Redact.** Remove the form values and keep the events, as ADR-0024 does for
+  data records. The run stays readable, but its values disappear. The run stays
+  in the list, so this does not delete it.
+- **Keep archive as the end state.** Archived runs stay in the database and out
+  of the default list, as ADR-0087 has it.
+
+Decision needed. Trigger: the first request to remove an archived run, or a
+retention rule that requires it.
+
 ## Deferred on purpose
 
 - **Form data retention and erasure.** Deferred by decision. The data table is

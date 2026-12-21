@@ -298,6 +298,27 @@ def cancel(db: Session, run_id: UUID, access: Access, reason: str, at: datetime)
     return run
 
 
+def archive(db: Session, run_id: UUID, access: Access, at: datetime) -> Run:
+    """Hide a cancelled run from the default list, keeping its events (ADR-0087).
+
+    Raises:
+        PermissionError: The caller is not an administrator.
+        LookupError: The run does not exist.
+        RequestConflict: The run is archived already, or it is not cancelled.
+    """
+    require_admin(db, access.user_id)
+    run = db.get(Run, run_id, with_for_update=True, populate_existing=True)
+    if run is None:
+        raise LookupError
+    if run.status == "archived":
+        raise RequestConflict("run_already_archived")
+    if run.status != "cancelled":
+        raise RequestConflict("run_not_cancelled")
+    run.status = "archived"
+    _event(db, run, at, "RunArchived", access)
+    return run
+
+
 def proxy_steps(document: Document) -> set[str]:
     """Return the user tasks whose designer allows a proxy submission (ADR-0083)."""
     return {

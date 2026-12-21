@@ -242,10 +242,15 @@ def list_runs(
     team: Annotated[
         str | None, typer.Option(help=_("Only runs waiting on this group."))
     ] = None,
+    archived: Annotated[
+        bool, typer.Option(help=_("Show archived runs instead of the others."))
+    ] = False,
     server: Server = None,
 ) -> None:
     """Show one page of runs."""
-    client.run(client.ListWork("runs", limit, cursor, team=team), server)
+    client.run(
+        client.ListWork("runs", limit, cursor, team=team, archived=archived), server
+    )
 
 
 @runs.command("watch", help=_("Print a line each time one of your runs changes."))
@@ -277,6 +282,19 @@ def cancel_run(
         ) from None
     client.run(
         client.RunChange(f"runs/{run_id}/cancel", body, idempotency_key or uuid4()),
+        server,
+    )
+
+
+@runs.command("archive", help=_("Archive a cancelled run, hiding it from the list."))
+def archive_run(
+    run_id: UUID,
+    idempotency_key: UUID | None = None,
+    server: Server = None,
+) -> None:
+    """Archive a cancelled run and show it (administrators only)."""
+    client.run(
+        client.RunChange(f"runs/{run_id}/archive", None, idempotency_key or uuid4()),
         server,
     )
 

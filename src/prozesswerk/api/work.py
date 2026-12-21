@@ -174,8 +174,9 @@ def register_work(
         limit: Limit = 50,
         cursor: UUID | None = None,
         team: str | None = None,
+        archived: bool = False,
     ) -> RunPage:
-        return queries.runs(db, access.user_id, limit, cursor, team)
+        return queries.runs(db, access.user_id, limit, cursor, team, archived)
 
     @app.get("/api/v1/runs/{id}", responses=problems(401, 403, 404, 422))
     def show_run(id: UUID, access: Principal, db: Database) -> RunView:
@@ -199,6 +200,22 @@ def register_work(
             at,
             retention,
             lambda: execution.cancel(db, id, access, body.reason, at),
+        )
+
+    @app.post("/api/v1/runs/{id}/archive", responses=problems(401, 403, 404, 409, 422))
+    def archive(id: UUID, key: Key, access: Principal, db: Database) -> RunView:
+        require_admin(db, access.user_id)
+        at = clock()
+        digest = sha256(str(id).encode()).digest()
+        return _receipted(
+            db,
+            access,
+            key,
+            "archive",
+            digest,
+            at,
+            retention,
+            lambda: execution.archive(db, id, access, at),
         )
 
     @app.get(

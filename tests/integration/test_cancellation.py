@@ -1,6 +1,7 @@
-"""Let an administrator cancel a running checklist with a reason (ADR-0087)."""
+"""Let an administrator cancel and archive checklist runs (ADR-0087)."""
 
 import asyncio
+from functools import partial
 from io import BytesIO
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -32,8 +33,8 @@ def _archive() -> bytes:
     return archive.getvalue()
 
 
-@pytest.mark.story("US-RUN-17")
-def test_administrator_cancels_a_run_with_a_reason(app_database: Engine) -> None:
+def _seed(app_database: Engine) -> dict[str, User]:
+    """Create the example's people: a designer, a finance team and an administrator."""
     names = ["jane", "mary", "ben", "joe", "alice", "emily", "ops"]
     users = {name: User(display_name=name) for name in names}
     designers, finance = Group(name="Designers"), Group(name="Finance")
@@ -55,38 +56,48 @@ def test_administrator_cancels_a_run_with_a_reason(app_database: Engine) -> None
                     user_id=users[name].id, group_id=group.id, source=Source.local
                 )
             )
+    return users
 
-    async def request(
-        name: str,
-        method: str,
-        path: str,
-        status: int,
-        *,
-        body: dict[str, object] | None = None,
-        key: UUID | None = None,
-    ) -> dict:
-        token = issue_access(SESSIONS, users[name].id, uuid4(), at=NOW)
-        headers = {
-            **HEADERS,
-            "Authorization": f"Bearer {token}",
-            "Idempotency-Key": str(key or uuid4()),
-        }
-        app = create_app(app_database, AUTH, SESSIONS, clock=lambda: NOW)
-        async with httpx2.AsyncClient(
-            transport=httpx2.ASGITransport(app=app),
-            base_url="https://example.org/api/v1/",
-            headers=headers,
-        ) as client:
-            if method == "upload":
-                response = await client.post(
-                    path,
-                    content=_archive(),
-                    headers={"Content-Type": "application/zip"},
-                )
-            else:
-                response = await client.request(method, path, json=body)
-            assert response.status_code == status, response.text
-            return response.json()
+
+async def _call(
+    app_database: Engine,
+    users: dict[str, User],
+    name: str,
+    method: str,
+    path: str,
+    status: int,
+    *,
+    body: dict[str, object] | None = None,
+    key: UUID | None = None,
+) -> dict:
+    token = issue_access(SESSIONS, users[name].id, uuid4(), at=NOW)
+    headers = {
+        **HEADERS,
+        "Authorization": f"Bearer {token}",
+        "Idempotency-Key": str(key or uuid4()),
+    }
+    app = create_app(app_database, AUTH, SESSIONS, clock=lambda: NOW)
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=app),
+        base_url="https://example.org/api/v1/",
+        headers=headers,
+    ) as client:
+        if method == "upload":
+            response = await client.post(
+                path,
+                content=_archive(),
+                headers={"Content-Type": "application/zip"},
+            )
+        else:
+            response = await client.request(method, path, json=body)
+        assert response.status_code == status, response.text
+        return response.json()
+
+
+@pytest.mark.story("US-RUN-17")
+def test_administrator_cancels_a_run_with_a_reason(app_database: Engine) -> None:
+    users = _seed(app_database)
+    request = partial(_call, app_database, users)
 
     async def exercise() -> UUID:
         definition = await request("jane", "upload", "definitions", 200)
@@ -104,7 +115,7 @@ def test_administrator_cancels_a_run_with_a_reason(app_database: Engine) -> None
         # The sign-off step now waits on mary, ben and ops.
         mary_task = (await request("mary", "get", "tasks", 200))["items"][0]
         url = f"runs/{run['id']}/cancel"
-        reason = {"reason": "Superseded by version 2"}
+        reason: dict[str, object] = {"reason": "Superseded by version 2"}
 
         # Only administrators cancel, and an unknown run is not found.
         await request("mary", "post", url, 403, body=reason)
@@ -159,3 +170,58 @@ def test_administrator_cancels_a_run_with_a_reason(app_database: Engine) -> None
         ).all()
         assert len(cancelled) == 3
         assert {task.closed_seq for task in cancelled} == {event.seq}
+
+
+@pytest.mark.story("US-RUN-18")
+def test_administrator_archives_a_cancelled_run(app_database: Engine) -> None:
+    users = _seed(app_database)
+    request = partial(_call, app_database, users)
+
+    async def exercise() -> UUID:
+        definition = await request("jane", "upload", "definitions", 200)
+        cancelled = await request(
+            "jane", "post", "runs", 200, body={"definition_id": definition["id"]}
+        )
+        await request(
+            "ops",
+            "post",
+            f"runs/{cancelled['id']}/cancel",
+            200,
+            body={"reason": "Mistaken start"},
+        )
+        running = await request(
+            "jane", "post", "runs", 200, body={"definition_id": definition["id"]}
+        )
+        archive = f"runs/{cancelled['id']}/archive"
+
+        # Only administrators archive, and only a cancelled run.
+        await request("jane", "post", archive, 403)
+        await request("ops", "post", f"runs/{uuid4()}/archive", 404)
+        refused = await request("ops", "post", f"runs/{running['id']}/archive", 409)
+        assert refused["type"] == problem_type("run_not_cancelled")
+
+        key = uuid4()
+        archived = await request("ops", "post", archive, 200, key=key)
+        assert archived["status"] == "archived"
+        assert await request("ops", "post", archive, 200, key=key) == archived
+        again = await request("ops", "post", archive, 409)
+        assert again["type"] == problem_type("run_already_archived")
+
+        # The default list hides archived runs, and the filter shows only them.
+        listed = (await request("jane", "get", "runs", 200))["items"]
+        assert [run["id"] for run in listed] == [running["id"]]
+        shown = (await request("ops", "get", "runs?archived=true", 200))["items"]
+        assert [run["id"] for run in shown] == [cancelled["id"]]
+        report = await request("ops", "get", f"runs/{cancelled['id']}/replay", 200)
+        assert report["mismatches"] == []
+        return UUID(cancelled["id"])
+
+    archived_id = asyncio.run(exercise())
+    with Session(app_database) as db:
+        assert db.get_one(Run, archived_id).status == "archived"
+        events = db.exec(
+            select(Event.type)
+            .where(Event.run_id == archived_id)
+            .order_by(col(Event.seq))
+        ).all()
+        assert events[-2:] == ["RunCancelled", "RunArchived"]

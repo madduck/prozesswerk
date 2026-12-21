@@ -128,6 +128,9 @@ def compare(
                     if task.status == "waiting":
                         task.status = "cancelled"
                         task.closed_seq = seq
+                if seq < len(events):
+                    take("RunArchived")
+                    rebuilt.status = "archived"
                 if seq != len(events):
                     raise ValueError
                 break

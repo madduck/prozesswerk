@@ -89,17 +89,17 @@ treats nulls as equal. This permits one `any_authenticated` rule.
 A run of one definition (ADR-0014). The current state is a projection,
 rebuildable from events.
 
-| Column          | Type                                                           | Notes                                                                                                                                                                     |
-| --------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`            | uuid, primary key                                              |                                                                                                                                                                           |
-| `definition_id` | uuid, references `definition`                                  | Pinned for life. Never updated.                                                                                                                                           |
-| `starter_id`    | uuid, references `user`                                        | Set at start. Never updated.                                                                                                                                              |
-| `status`        | enum: `running`, `completed`, `cancelled`. `parked` is planned | Projection.                                                                                                                                                               |
-| `park_reason`   | enum, nullable                                                 | Planned. Set while `status` is `parked`. Values: `ServiceExhausted`, `ActorResolutionFailed`, `InvalidCompletion`, `InvalidQuorum`, `NoRouteAvailable`, `OutcomeUnknown`. |
-| `head_seq`      | integer                                                        | Sequence number of the last event. Used to order writes (see below).                                                                                                      |
-| `started_at`    | timestamptz                                                    |                                                                                                                                                                           |
-| `kickoff_ref`   | uuid, nullable, references `data_record`                       | Kickoff data, if the start form was used (ADR-0079). Set once, in the start transaction.                                                                                  |
-| `completed_at`  | timestamptz, nullable                                          | Planned: cleared when a completed run is reopened (ADR-0038). The history stays in the events.                                                                            |
+| Column          | Type                                                                       | Notes                                                                                                                                                                     |
+| --------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`            | uuid, primary key                                                          |                                                                                                                                                                           |
+| `definition_id` | uuid, references `definition`                                              | Pinned for life. Never updated.                                                                                                                                           |
+| `starter_id`    | uuid, references `user`                                                    | Set at start. Never updated.                                                                                                                                              |
+| `status`        | enum: `running`, `completed`, `cancelled`, `archived`. `parked` is planned | Projection.                                                                                                                                                               |
+| `park_reason`   | enum, nullable                                                             | Planned. Set while `status` is `parked`. Values: `ServiceExhausted`, `ActorResolutionFailed`, `InvalidCompletion`, `InvalidQuorum`, `NoRouteAvailable`, `OutcomeUnknown`. |
+| `head_seq`      | integer                                                                    | Sequence number of the last event. Used to order writes (see below).                                                                                                      |
+| `started_at`    | timestamptz                                                                |                                                                                                                                                                           |
+| `kickoff_ref`   | uuid, nullable, references `data_record`                                   | Kickoff data, if the start form was used (ADR-0079). Set once, in the start transaction.                                                                                  |
+| `completed_at`  | timestamptz, nullable                                                      | Planned: cleared when a completed run is reopened (ADR-0038). The history stays in the events.                                                                            |
 
 Planned constraint: `park_reason` is null unless `status = 'parked'`.
 
@@ -162,7 +162,8 @@ The version returned for a designer's deployment key.
   purpose. An event can be read on its own without joining to the run.
 - **Cancellation closes waiting tasks, not activations (ADR-0087).** Tasks
   become `cancelled` with the settling rule, and the activations stay open. A
-  cancelled run has no `completed_at`.
+  cancelled run has no `completed_at`. Archiving changes only the status, and
+  keeps every event.
 
 ## Open questions for this section
 

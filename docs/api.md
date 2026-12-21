@@ -186,20 +186,21 @@ neither repairs rows nor reads submitted values.
 
 ## Runs (`processes`)
 
-| Method and path               | Purpose                                                                                                                    | Who                                                                     | CLI                 |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------- |
-| `POST /runs`                  | Starts a run of a definition. Optional `kickoff` values are checked against its start form (ADR-0079).                     | Start rule of the definition                                            | `runs start`        |
-| `GET /runs`                   | Lists runs by latest activity, newest first. `?team=` keeps runs with an open step bound to that group (US-DIS-06).        | Starter and past or present actors; auditors and administrators see all | `runs list --team`  |
-| `/updates` (WebSocket)        | Change notices for runs you take part in (ADR-0072), or for every run if you are an auditor or administrator (ADR-0091).   | Starter and past or present actors; auditors and administrators see all | `runs watch`        |
-| `GET /runs/{id}`              | One run, with its projections.                                                                                             | As above                                                                | `runs show`         |
-| `POST /runs/{id}/cancel`      | Stops a running run with a reason and records who did it (ADR-0087).                                                       | `Administrators`                                                        | `runs cancel`       |
-| `GET /runs/{id}/events`       | Events in sequence order strictly after `after_seq` (default 0).                                                           | Auditors, starter, administrators                                       | `runs events`       |
-| `GET /runs/{id}/tasks`        | Lists the open tasks of a run with their assignees (US-RUN-16).                                                            | Auditors and administrators                                             | `runs tasks`        |
-| `GET /runs/{id}/deliverables` | Reads shared submission fields (ADR-0066).                                                                                 | Readers with a grant                                                    | `runs deliverables` |
-| `GET /runs/{id}/diagram`      | **Planned:** definition with the run’s state on each step (US-DIS-02).                                                     | Auditors, starter, administrators                                       | `runs diagram`      |
-| `GET /runs/{id}/activations`  | **Planned:** activations of the run, with status, close reason, outcome and deadline. Drives the diagram and the run page. | As above                                                                | `runs activations`  |
-| `GET /runs/{id}/replay`       | Rebuilds the run from its events and reports any mismatch with the recorded state (US-AUD-02). Read-only.                  | Auditors and administrators                                             | `runs replay`       |
-| `POST /runs/{id}/revert`      | **Planned:** reverts to an earlier step, or reopens a completed run (ADR-0038).                                            | Rules in ADR-0038                                                       | `runs revert`       |
+| Method and path               | Purpose                                                                                                                                                                                             | Who                                                                     | CLI                 |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------- |
+| `POST /runs`                  | Starts a run of a definition. Optional `kickoff` values are checked against its start form (ADR-0079).                                                                                              | Start rule of the definition                                            | `runs start`        |
+| `GET /runs`                   | Lists runs by latest activity, newest first. `?team=` keeps runs with an open step bound to that group (US-DIS-06). Archived runs are left out, unless `?archived=true` lists only them (ADR-0087). | Starter and past or present actors; auditors and administrators see all | `runs list --team`  |
+| `/updates` (WebSocket)        | Change notices for runs you take part in (ADR-0072), or for every run if you are an auditor or administrator (ADR-0091).                                                                             | Starter and past or present actors; auditors and administrators see all | `runs watch`        |
+| `GET /runs/{id}`              | One run, with its projections.                                                                                                                                                                      | As above                                                                | `runs show`         |
+| `POST /runs/{id}/archive`     | Archives a cancelled run, hiding it from the default list (ADR-0087).                                                                                                                               | `Administrators`                                                        | `runs archive`      |
+| `POST /runs/{id}/cancel`      | Stops a running run with a reason and records who did it (ADR-0087).                                                                                                                                | `Administrators`                                                        | `runs cancel`       |
+| `GET /runs/{id}/events`       | Events in sequence order strictly after `after_seq` (default 0).                                                                                                                                    | Auditors, starter, administrators                                       | `runs events`       |
+| `GET /runs/{id}/tasks`        | Lists the open tasks of a run with their assignees (US-RUN-16).                                                                                                                                     | Auditors and administrators                                             | `runs tasks`        |
+| `GET /runs/{id}/deliverables` | Reads shared submission fields (ADR-0066).                                                                                                                                                          | Readers with a grant                                                    | `runs deliverables` |
+| `GET /runs/{id}/diagram`      | **Planned:** definition with the run’s state on each step (US-DIS-02).                                                                                                                              | Auditors, starter, administrators                                       | `runs diagram`      |
+| `GET /runs/{id}/activations`  | **Planned:** activations of the run, with status, close reason, outcome and deadline. Drives the diagram and the run page.                                                                          | As above                                                                | `runs activations`  |
+| `GET /runs/{id}/replay`       | Rebuilds the run from its events and reports any mismatch with the recorded state (US-AUD-02). Read-only.                                                                                           | Auditors and administrators                                             | `runs replay`       |
+| `POST /runs/{id}/revert`      | **Planned:** reverts to an earlier step, or reopens a completed run (ADR-0038).                                                                                                                     | Rules in ADR-0038                                                       | `runs revert`       |
 
 An administrator cancels a running run with `POST /runs/{id}/cancel`. Its JSON
 body has a `reason` of 1–1024 characters that is not blank, and it needs
@@ -207,6 +208,13 @@ body has a `reason` of 1–1024 characters that is not blank, and it needs
 with status `cancelled`. A cancelled run accepts no submissions, and its waiting
 tasks are no longer listed. A run that is not running returns 409
 `run_not_running` (ADR-0087).
+
+An administrator archives a cancelled run with `POST /runs/{id}/archive`, using
+the same headers and key and no body. The response is the run, with status
+`archived`. Only a cancelled run can be archived: other states return 409
+`run_not_cancelled`, and an archived run returns 409 `run_already_archived`.
+`GET /runs` leaves out archived runs, and `?archived=true` lists only them.
+Archiving never deletes events (ADR-0087).
 
 A run or task you cannot see returns `404`, the same as one that does not exist
 (ADR-0074). Failing the start rule still returns `403`, because the definition
@@ -448,6 +456,8 @@ has the type `https://prozesswerk.example/problems/<name>`. Other errors use
 | `idempotency_conflict`       | 409    | The `Idempotency-Key` was used for a different request. Do not resubmit.          |
 | `stale_revision`             | 409    | `head_seq` is outdated. Read the task again and let the person review it.         |
 | `run_not_running`            | 409    | The run is cancelled or completed, so nothing more can be submitted or cancelled. |
+| `run_not_cancelled`          | 409    | Only a cancelled run can be archived. Cancel the run first.                       |
+| `run_already_archived`       | 409    | The run is archived already. Nothing more to do.                                  |
 | `already_submitted`          | 409    | You already submitted this task.                                                  |
 | `activation_closed`          | 409    | The step closed before your submission, for example another member signed off.    |
 | `superseded_definition`      | 409    | A newer version of the definition exists. Start the latest one.                   |

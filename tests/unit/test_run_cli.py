@@ -90,6 +90,12 @@ def test_start_rejects_malformed_kickoff(data: str) -> None:
             {"reason": "Superseded"},
             RUN,
         ),
+        (
+            ["runs", "list", "--archived"],
+            "runs?limit=50&archived=true",
+            None,
+            {"items": [RUN], "next_cursor": None},
+        ),
         (["runs", "show", ID], f"runs/{ID}", None, RUN),
         (
             ["runs", "events", ID],
@@ -249,3 +255,40 @@ def test_watch_refreshes_and_reconnects(
     assert [json.loads(line) for line in result.stdout.splitlines()] == [notice] * 3
     # Any other close code ends the command with an error.
     assert result.exit_code == 1 and "1011" in result.stderr
+
+
+def test_archive_posts_without_a_body(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Archive sends a retry key and no body, and prints the archived run."""
+    calls: list[httpx2.Request] = []
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path == "/api/v1/auth/refresh":
+            return httpx2.Response(
+                200, json={"access_token": "access", "refresh_token": "new"}
+            )
+        calls.append(request)
+        return httpx2.Response(200, json={**RUN, "status": "archived"})
+
+    monkeypatch.setenv("PROZESSWERK_SERVER", SERVER)
+    monkeypatch.setattr(client, "user_config_path", lambda _: tmp_path)
+    monkeypatch.setattr(client, "user_state_path", lambda _: tmp_path)
+    token = tmp_path / (sha256(SERVER.encode()).hexdigest() + ".token")
+    token.touch(mode=0o600)
+    token.write_text("refresh")
+    monkeypatch.setattr(
+        client,
+        "AsyncClient",
+        lambda **kwargs: httpx2.AsyncClient(
+            transport=httpx2.MockTransport(respond), **kwargs
+        ),
+    )
+    result = CliRunner().invoke(app, ["runs", "archive", ID], catch_exceptions=False)
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["status"] == "archived"
+    (request,) = calls
+    assert request.method == "POST"
+    assert request.url == httpx2.URL(SERVER + f"api/v1/runs/{ID}/archive")
+    assert request.content == b""
+    assert UUID(request.headers["Idempotency-Key"]).version == 4

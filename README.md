@@ -37,7 +37,9 @@ tasks, shared tasks, parallel branches and optional forms.
   reports differences without changing the run.
 - Administrators can cancel a running run, giving a reason with
   `pwk runs cancel RUN_ID --reason`. A cancelled run accepts no more work, and
-  its waiting tasks disappear from every worklist.
+  its waiting tasks disappear from every worklist. Administrators can archive a
+  cancelled run with `pwk runs archive RUN_ID`, which hides it from the default
+  list. `pwk runs list --archived` shows archived runs.
 
 See [Running a checklist today](docs/api.md#running-a-checklist-today) for the
 request sequence. The running server lists its routes and request formats at

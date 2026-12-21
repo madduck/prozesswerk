@@ -96,12 +96,18 @@ def _run_views(db: Session, rows: Sequence[Run]) -> list[schemas.RunView]:
 
 
 def runs(
-    db: Session, user_id: UUID, limit: int, cursor: UUID | None, team: str | None = None
+    db: Session,
+    user_id: UUID,
+    limit: int,
+    cursor: UUID | None,
+    team: str | None = None,
+    archived: bool = False,
 ) -> schemas.RunPage:
     """List visible runs by most recent event, newest first.
 
     With ``team``, keep only runs with an open step bound to that group. The
-    caller's visibility still applies, so the team queue adds no access.
+    caller's visibility still applies, so the team queue adds no access. Archived
+    runs are left out unless ``archived`` asks for only them (ADR-0087).
     """
     activity = func.coalesce(
         select(Event.recorded_at)
@@ -112,6 +118,9 @@ def runs(
     query = select(Run, activity)
     if not _oversight(db, user_id):
         query = query.where(_participant(user_id))
+    query = query.where(
+        col(Run.status) == "archived" if archived else col(Run.status) != "archived"
+    )
     if team is not None:
         waiting_for_team = (
             select(Activation.run_id)

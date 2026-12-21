@@ -165,7 +165,7 @@ class RunChange:
     """Start a run or submit work with a retry key."""
 
     endpoint: str
-    body: StartRun | Submission | CancelRun
+    body: StartRun | Submission | CancelRun | None
     key: UUID
 
 
@@ -178,6 +178,7 @@ class ListWork:
     cursor: UUID | None
     run: UUID | None = None
     team: str | None = None
+    archived: bool = False
 
 
 @dataclass(frozen=True)
@@ -422,7 +423,9 @@ async def _request(
             headers["Idempotency-Key"] = str(action.key)
             response = await http.post(
                 action.endpoint,
-                json=action.body.model_dump(mode="json"),
+                json=None
+                if action.body is None
+                else action.body.model_dump(mode="json"),
                 headers=headers,
             )
             response.raise_for_status()
@@ -441,6 +444,8 @@ async def _request(
                     params["run"] = str(action.run)
                 if action.team is not None:
                     params["team"] = action.team
+                if action.archived:
+                    params["archived"] = "true"
                 page = RunPage if endpoint == "runs" else TaskPage
             elif isinstance(action, ListEvents):
                 endpoint, page = "system-events", SystemEvents
