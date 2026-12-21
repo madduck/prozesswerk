@@ -99,15 +99,15 @@ at 1. If a person or group cannot be resolved, `participant` names its
 declaration. `definitions deploy` writes these diagnostic fields as JSON to
 standard error and exits with status 1.
 
-| Method and path                 | Purpose                                                                                                                                                  | Who                           | CLI                      |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ------------------------ |
-| `POST /definitions`             | Deploys a checklist ZIP with BPMN, templates and assets (ADR-0048), or a plain BPMN file (ADR-0088). The BPMN includes the start rule (ADR-0035).        | `Designers`                   | `definitions deploy`     |
-| `GET /definitions`              | Lists versions by deployment time, newest first. With `startable=true`, lists only the latest version of each name that the caller may start (ADR-0079). | Any authenticated user        | `definitions list`       |
-| `GET /definitions/{id}`         | One definition, with its start rule and declared participants.                                                                                           | Any authenticated user        | `definitions show`       |
-| `GET /definitions/{id}/summary` | **Planned:** each step with its actor source, form, retry and escalation summary, and any unsupported element (US-DIS-02).                               | Any authenticated user        | `definitions summary`    |
-| `GET /definitions/{id}/xml`     | The deployed `process.bpmn` as XML (ADR-0084).                                                                                                           | `Administrators`nticated user | `definitions show --xml` |
-| `GET /definitions/{id}/bundle`  | The deployed bundle as a ZIP, with every stored file (ADR-0084). Browser download; no CLI command yet.                                                   | `Administrators`              |
-| `POST /definitions/validate`    | **Planned:** validates a bundle without deploying: BPMN subset, templates, variables. Used by the modeler (ADR-0033).                                    | `Designers`                   | `definitions validate`   |
+| Method and path                 | Purpose                                                                                                                                                  | Who                    | CLI                      |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- | ------------------------ |
+| `POST /definitions`             | Deploys a checklist ZIP with BPMN, templates and assets (ADR-0048), or a plain BPMN file (ADR-0088). The BPMN includes the start rule (ADR-0035).        | `Designers`            | `definitions deploy`     |
+| `GET /definitions`              | Lists versions by deployment time, newest first. With `startable=true`, lists only the latest version of each name that the caller may start (ADR-0079). | Any authenticated user | `definitions list`       |
+| `GET /definitions/{id}`         | One definition, with its start rule and declared participants.                                                                                           | Any authenticated user | `definitions show`       |
+| `GET /definitions/{id}/summary` | **Planned:** each step with its actor source, form, retry and escalation summary, and any unsupported element (US-DIS-02).                               | Any authenticated user | `definitions summary`    |
+| `GET /definitions/{id}/xml`     | The deployed `process.bpmn` as XML (ADR-0084).                                                                                                           | `Administrators`       | `definitions show --xml` |
+| `GET /definitions/{id}/bundle`  | The deployed bundle as a ZIP, with every stored file (ADR-0084). Browser download; no CLI command yet.                                                   | `Administrators`       | —                        |
+| `POST /definitions/validate`    | **Planned:** validates a bundle without deploying: BPMN subset, templates, variables. Used by the modeler (ADR-0033).                                    | `Designers`            | `definitions validate`   |
 
 ## Guest tasks (planned)
 
