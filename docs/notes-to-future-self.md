@@ -316,6 +316,15 @@ retention rule that requires it.
 - **Voting scenarios for UI test data.** Need a second small bundle with
   `pw:quorum`. The team example has no voting. Ask the owner before writing the
   bundle.
+- **Chosen participants.** A starter names people for a run, and a later step's
+  actor is one of them. Not in the engine: actors come only from declared
+  participants, the starter or the previous actors (ADR-0052), and
+  `first_participant` covers the first step only (ADR-0079). Trigger: a process
+  needs a chosen actor. The finance example uses a stand-in (see its README).
+- **Link checks (ADR-0082).** The https, user information and host checks are
+  not implemented, and `format: "uri"` is not enforced. Trigger: the first
+  process that stores links. The finance example guards its URL with a schema
+  `pattern` until then.
 - **Several bundles for human UI testing.** Load more than one process
   definition so people can click through different processes. Not a priority. No
   design yet.

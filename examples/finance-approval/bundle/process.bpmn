@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:pw="https://prozesswerk.example/ns"
+             id="finance-approval" targetNamespace="https://prozesswerk.example/examples">
+  <process id="finance_approval" name="Finance approval" isExecutable="true">
+    <extensionElements>
+      <pw:participants>
+        <pw:participant name="finance" group="Finance"/>
+      </pw:participants>
+      <pw:startRule kind="group" ref="finance"/>
+    </extensionElements>
+
+    <startEvent id="start"/>
+    <sequenceFlow id="f0" sourceRef="start" targetRef="submit_link"/>
+
+    <!-- Stand-in actor: the whole Finance group. The spec asks for one chosen person. -->
+    <userTask id="submit_link" name="Submit link">
+      <extensionElements>
+        <pw:actor source="participant" ref="finance"/>
+        <pw:label action="Submit link" done="Link submitted"/>
+        <pw:completion expr="one"/>
+        <pw:form>{"type": "object", "required": ["url"],
+          "properties": {"url": {"type": "string", "format": "uri", "maxLength": 2048,
+            "pattern": "^https://[^/\\s@\\x00-\\x1f\\x7f]+(/[^\\s\\x00-\\x1f\\x7f]*)?$"}}}</pw:form>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="f1" sourceRef="submit_link" targetRef="end"/>
+
+    <endEvent id="end"/>
+  </process>
+</definitions>

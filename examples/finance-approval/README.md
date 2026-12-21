@@ -1,0 +1,66 @@
+# Finance approval: the process bundle
+
+This folder holds the process: `bundle/process.bpmn`. It is a partial sample.
+The engine cannot yet express some of the spec, so those parts are left out. The
+list below says what is missing and why.
+
+## What the bundle does
+
+1. **Start.** Anyone in the group `Finance` can start a run. The start rule is
+   `kind="group"` with the participant `finance`, which names the group
+   `Finance`. The engine checks the rule when a start is requested (ADR-0035).
+2. **Submit link.** One member of `Finance` submits one `url`. The form accepts
+   only an `https` link with a host. It refuses user names and passwords in the
+   link, spaces and control characters. The schema's `pattern` does this check.
+3. **End.** The run completes after one submission.
+
+## What is not in the bundle
+
+The engine cannot express these parts today. This sample does not add engine
+features to work around them.
+
+- **Naming participants and choosing the actor of step 2 (spec step 1 and the
+  step 2 actor).** The starter cannot name people for a run. A step's actor must
+  be a participant declared at deploy, the starter or the previous actors, and
+  checklists accept only declared participants. `first_participant` (ADR-0079)
+  chooses only the first step's actor, from one value. See
+  `src/prozesswerk/processes/checklist.py`, `docs/processes.md` (Actors) and
+  ADR-0052. The step 2 actor here is therefore a stand-in: the whole `Finance`
+  group. Any member can submit the link.
+- **The vote with everyone's thumbs-up (spec step 4).** The voting rules are in
+  `docs/processes.md` and ADR-0040, but the code does not implement them. Deploy
+  refuses `pw:quorum`, and checklists refuse any completion other than `one`
+  (`checklist.py`). The README says voting is planned. The vote would use
+  `count` as the choice, because only `count` counts toward quorum. The spec's
+  word "approve" is not in the vocabulary (`docs/processes.md`, Voting steps).
+- **Link checks from ADR-0082.** ADR-0082 requires the engine to check `https`,
+  user information and the host at deploy and at submission. The code has none
+  of these checks, and `format: "uri"` is not enforced (no `rfc3987` package is
+  installed). Until the engine checks links, only the schema `pattern` guards
+  the URL field.
+
+## Create the group and run the sample
+
+Follow the setup in the [root README](../../README.md#getting-started) and
+[repository setup](../../docs/repository-setup.md) first. Then, as an
+administrator:
+
+1. Create the group: `pwk groups create Finance`.
+2. Find the user IDs: `pwk users list`. Add each member with
+   `pwk groups add USER_ID Finance`.
+3. Deploying needs membership of `Designers` (ADR-0035). Add the designer with
+   `pwk groups add USER_ID Designers` if needed.
+4. Zip the bundle from its folder:
+
+   ```sh
+   cd examples/finance-approval/bundle
+   python3 -m zipfile -c /tmp/finance-approval.zip process.bpmn
+   ```
+
+5. Deploy it as a designer: `pwk definitions deploy /tmp/finance-approval.zip`.
+   Note the definition ID from `pwk definitions list`.
+6. Start a run as a `Finance` member: `pwk runs start DEFINITION_ID`.
+7. Find the task with `pwk tasks list`, then read its `head_seq` with
+   `pwk tasks show TASK_ID`. Submit the link with
+   `pwk tasks submit TASK_ID --head-seq N --data '{"url": "https://example.org/doc"}'`.
+   The link must start with `https://`.
