@@ -5,7 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import Engine, create_engine, make_url
 from sqlalchemy.exc import ArgumentError, SQLAlchemyError
 
-SCHEMA_HEAD = "0024"
+SCHEMA_HEAD = "0026"
 
 
 def database_ready(engine: Engine) -> bool:
