@@ -9,6 +9,7 @@ from sqlalchemy.orm import aliased
 from sqlmodel import Session, col, select
 
 from ..api.schemas import DefinitionPage, DefinitionView
+from ..auth.administration import require_admin
 from ..auth.groups import effective_groups
 from ..auth.sessions import RequestConflict
 from ..db.audit import SystemEvent, SystemEventType
@@ -192,6 +193,27 @@ def page(
     return DefinitionPage(
         items=_views(db, rows[:limit]),
         next_cursor=rows[limit - 1].id if len(rows) > limit else None,
+    )
+
+
+def bundle_files(
+    db: Session, actor_id: UUID, definition_id: UUID
+) -> list[DefinitionAsset]:
+    """Return every stored file of one version, for administrators (ADR-0084).
+
+    Raises:
+        PermissionError: The actor is not an administrator.
+        LookupError: The version does not exist.
+    """
+    require_admin(db, actor_id)
+    if db.get(Definition, definition_id) is None:
+        raise LookupError(definition_id)
+    return list(
+        db.exec(
+            select(DefinitionAsset)
+            .where(DefinitionAsset.definition_id == definition_id)
+            .order_by(col(DefinitionAsset.path))
+        )
     )
 
 

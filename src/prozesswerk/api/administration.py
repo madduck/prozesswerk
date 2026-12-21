@@ -293,6 +293,19 @@ def register_administration(
                     detail={"type": problem_type("current_password_incorrect")},
                 )
 
+    @app.delete(
+        "/api/v1/groups/{group}",
+        responses=problems(401, 403, 404, 409, 422),
+    )
+    def delete_group(
+        group: GroupName,
+        response: Response,
+        access: Annotated[Access, Depends(current)],
+    ) -> MembershipResult:
+        with transaction(response) as db:
+            administration.delete_group(db, access.user_id, group, at=clock())
+        return MembershipResult(changed=True)
+
     @app.put(
         "/api/v1/users/{user_id}/local-groups/{group}",
         responses=problems(401, 403, 404, 409, 422),

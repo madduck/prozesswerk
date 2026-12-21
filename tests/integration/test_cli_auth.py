@@ -267,6 +267,9 @@ def test_t14_cli_covers_api_and_rotates(
         # Load balancers probe the listener directly, including before login.
         ("get", "/healthz"),
         ("get", "/readyz"),
+        # Bundle downloads write a file for a browser. A CLI download command is planned.
+        ("get", "/api/v1/definitions/{id}/bundle"),
+        ("get", "/api/v1/definitions/{id}/xml"),
     }
 
 

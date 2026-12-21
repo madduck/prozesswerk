@@ -136,6 +136,15 @@ def add(user_id: UUID, group: str, server: Server = None) -> None:
     client.run(client.Membership("PUT", _membership(user_id, group)), server)
 
 
+@groups.command(help=_("Delete a group that no deployed definition names."))
+def delete(name: str, server: Server = None) -> None:
+    """Delete the group and its memberships (ADR-0084)."""
+    client.run(
+        client.Membership("DELETE", f"groups/{quote(_group(name).name, safe='')}"),
+        server,
+    )
+
+
 @groups.command(help=_("Remove a user’s local group membership."))
 def remove(user_id: UUID, group: str, server: Server = None) -> None:
     """Remove only local membership."""

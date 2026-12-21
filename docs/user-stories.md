@@ -294,6 +294,15 @@ what holds up the run without opening each task.
 - People who have finished, or whose task was cancelled, are not shown.
 - The run list shows the same information, so a client needs one request.
 
+**US-DIS-07. Downloading a deployed definition.** As an administrator, I read
+the BPMN of a deployed version, and download its bundle, so I can check what
+runs.
+
+- The BPMN is served as XML and never as HTML.
+- The bundle is a ZIP of every stored file, including templates and assets.
+- Other people do not get these files. They see the definition list and summary
+  only.
+
 **US-RUN-15. Completing a step for an absent person.** As an administrator, I
 record a submission for a person who is unavailable, with a reason, so the run
 can continue.
@@ -306,8 +315,8 @@ can continue.
   them.
 - The person is not notified yet (planned).
 
-**US-RUN-16. Seeing who holds each open task.** As an administrator or auditor, I
-see every open task in a run with the person it is assigned to, so I can
+**US-RUN-16. Seeing who holds each open task.** As an administrator or auditor,
+I see every open task in a run with the person it is assigned to, so I can
 follow the run and act on a step that waits on someone who is away.
 
 - Only administrators and auditors can list a run’s open tasks. Everyone else
@@ -501,6 +510,16 @@ from the CLI, which calls the API, so the two cannot drift apart.
 - A failed command tells me the cause in one sentence, and shows the failure
   behind it unless I pass `--quiet`; `--verbose` also shows each request the CLI
   makes. Neither the message nor the log shows my token or a rejected secret.
+
+**US-OPS-03. Deleting an unused group.** As an administrator, I delete a group
+that nothing uses, so the list of groups stays current.
+
+- The group and its memberships from every source are removed, and a
+  `GroupDeleted` event is recorded.
+- Refused with 409 for `Administrators`, and for a group that a deployed
+  definition names. Deployed definitions are immutable, so their references stay
+  valid.
+- Users are not deleted. Deactivation (US-AUTH-06) keeps their history.
 
 **US-OPS-02. Bootstrapping the first administrator.** As an operator, I create
 the first administrator directly on the server, so someone can log in.

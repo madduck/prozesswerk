@@ -2,8 +2,10 @@
 
 from collections.abc import Callable
 from datetime import datetime, timedelta
+from io import BytesIO
 from typing import Annotated
 from uuid import UUID
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from fastapi import (
     Body,
@@ -20,6 +22,7 @@ from sqlmodel import Session
 
 from ..auth.sessions import RequestConflict
 from ..auth.tokens import Access
+from ..db.definitions import DefinitionAsset
 from ..notifications.templates import TemplateError
 from ..processes import deployment
 from ..processes.bpmn import DefinitionError
@@ -114,3 +117,40 @@ def register_definitions(
                 return deployment.show(db, id)
             except LookupError:
                 raise HTTPException(404) from None
+
+    def stored_files(access: Access, id: UUID) -> list[DefinitionAsset]:
+        with Session(engine) as db:
+            try:
+                return deployment.bundle_files(db, access.user_id, id)
+            except PermissionError:
+                raise HTTPException(403) from None
+            except LookupError:
+                raise HTTPException(404) from None
+
+    @app.get("/api/v1/definitions/{id}/bundle", responses=problems(401, 403, 404, 422))
+    def bundle(id: UUID, access: Annotated[Access, Depends(current)]) -> Response:
+        archive = BytesIO()
+        with ZipFile(archive, "w", ZIP_DEFLATED) as zipped:
+            for stored in stored_files(access, id):
+                zipped.writestr(stored.path, stored.content)
+        return Response(
+            archive.getvalue(),
+            media_type="application/zip",
+            headers={
+                "Cache-Control": "no-store",
+                "Content-Disposition": f'attachment; filename="definition-{id}.zip"',
+            },
+        )
+
+    @app.get("/api/v1/definitions/{id}/xml", responses=problems(401, 403, 404, 422))
+    def process(id: UUID, access: Annotated[Access, Depends(current)]) -> Response:
+        (process_file,) = (
+            stored.content
+            for stored in stored_files(access, id)
+            if stored.path == "process.bpmn"
+        )
+        return Response(
+            process_file,
+            media_type="application/xml",
+            headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+        )

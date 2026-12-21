@@ -102,3 +102,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0081](0081-attachments-on-submissions.md)                      | Attachments on task submissions                   | Superseded by ADR-0082                                                        |
 | [0082](0082-links-to-external-documents.md)                     | Links to external documents on submissions        | Accepted                                                                      |
 | [0083](0083-administrator-proxy-submissions.md)                 | Administrator proxy submissions                   | Accepted                                                                      |
+| [0084](0084-group-deletion-and-definition-downloads.md)         | Group deletion and definition downloads           | Accepted                                                                      |

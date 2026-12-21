@@ -15,6 +15,7 @@ class SystemEventType(StrEnum):
     SessionRevoked = "SessionRevoked"
     DefinitionDeployed = "DefinitionDeployed"
     GroupCreated = "GroupCreated"
+    GroupDeleted = "GroupDeleted"
     LocalUserCreated = "LocalUserCreated"
     MembershipAdded = "MembershipAdded"
     MembershipRemoved = "MembershipRemoved"

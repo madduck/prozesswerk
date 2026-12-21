@@ -24,6 +24,7 @@ ADMIN_ROUTES = {
     ("post", "/api/v1/users"),
     ("get", "/api/v1/groups"),
     ("post", "/api/v1/groups"),
+    ("delete", "/api/v1/groups/{group}"),
     ("put", "/api/v1/users/{user_id}/local-groups/{group}"),
     ("delete", "/api/v1/users/{user_id}/local-groups/{group}"),
     ("post", "/api/v1/users/{user_id}/deactivate"),
@@ -117,6 +118,7 @@ def test_administration_commands(
             assert json.loads(command("groups", verb, user_id, name)) == {
                 "changed": changed
             }
+    assert json.loads(command("groups", "delete", name)) == {"changed": True}
     command("users", "set-password", user_id, stdin="short\nshort\n", code=2)
     command("users", "set-password", user_id, stdin=(password + "\n") * 2)
     command("auth", "login", "--local", "joe", stdin=password + "\n")

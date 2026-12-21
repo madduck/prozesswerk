@@ -7,11 +7,12 @@ from uuid import UUID
 
 from argon2 import PasswordHasher, Type
 from argon2.exceptions import VerificationError
-from sqlalchemy import func, or_, text
+from sqlalchemy import delete, func, or_, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import Session, col, select
 
 from ..db.audit import SystemEvent, SystemEventType
+from ..db.definitions import DefinitionParticipant
 from ..db.identity import (
     Group,
     GroupMembership,
@@ -95,6 +96,34 @@ def create_group(db: Session, actor_id: UUID, name: str, *, at: datetime) -> Gro
         raise ValueError("group_taken")
     _audit(db, actor_id, at, SystemEventType.GroupCreated, group_id=group.id)
     return group
+
+
+def delete_group(db: Session, actor_id: UUID, name: str, *, at: datetime) -> None:
+    """Remove a group and every membership in it, unless it is in use (ADR-0084).
+
+    Raises:
+        PermissionError: The actor is not an administrator.
+        LookupError: The group does not exist.
+        ValueError: The group is `Administrators`, or a deployed definition names it.
+    """
+    require_admin(db, actor_id)
+    group = db.exec(select(Group).where(Group.name == name)).one_or_none()
+    if group is None:
+        raise LookupError("group_not_found")
+    if name == "Administrators":
+        raise ValueError("group_protected")
+    named = db.exec(
+        select(DefinitionParticipant.name).where(
+            col(DefinitionParticipant.kind) == "group",
+            col(DefinitionParticipant.ref) == group.id,
+        )
+    ).first()
+    if named is not None:
+        raise ValueError("group_in_use")
+    _audit(db, actor_id, at, SystemEventType.GroupDeleted, group_id=group.id)
+    db.exec(delete(GroupMembership).where(col(GroupMembership.group_id) == group.id))
+    db.delete(group)
+    db.flush()
 
 
 def create_local_user(

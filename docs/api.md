@@ -94,14 +94,15 @@ at 1. If a person or group cannot be resolved, `participant` names its
 declaration. `definitions deploy` writes these diagnostic fields as JSON to
 standard error and exits with status 1.
 
-| Method and path                 | Purpose                                                                                                                                                  | Who                    | CLI                      |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- | ------------------------ |
-| `POST /definitions`             | Deploys a checklist ZIP with BPMN, templates and assets (ADR-0048). The BPMN includes the start rule (ADR-0035).                                         | `Designers`            | `definitions deploy`     |
-| `GET /definitions`              | Lists versions by deployment time, newest first. With `startable=true`, lists only the latest version of each name that the caller may start (ADR-0079). | Any authenticated user | `definitions list`       |
-| `GET /definitions/{id}`         | One definition, with its start rule and declared participants.                                                                                           | Any authenticated user | `definitions show`       |
-| `GET /definitions/{id}/summary` | **Planned:** each step with its actor source, form, retry and escalation summary, and any unsupported element (US-DIS-02).                               | Any authenticated user | `definitions summary`    |
-| `GET /definitions/{id}/xml`     | **Planned:** the deployed BPMN.                                                                                                                          | Any authenticated user | `definitions show --xml` |
-| `POST /definitions/validate`    | **Planned:** validates a bundle without deploying: BPMN subset, templates, variables. Used by the modeler (ADR-0033).                                    | `Designers`            | `definitions validate`   |
+| Method and path                 | Purpose                                                                                                                                                  | Who                           | CLI                      |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ------------------------ |
+| `POST /definitions`             | Deploys a checklist ZIP with BPMN, templates and assets (ADR-0048). The BPMN includes the start rule (ADR-0035).                                         | `Designers`                   | `definitions deploy`     |
+| `GET /definitions`              | Lists versions by deployment time, newest first. With `startable=true`, lists only the latest version of each name that the caller may start (ADR-0079). | Any authenticated user        | `definitions list`       |
+| `GET /definitions/{id}`         | One definition, with its start rule and declared participants.                                                                                           | Any authenticated user        | `definitions show`       |
+| `GET /definitions/{id}/summary` | **Planned:** each step with its actor source, form, retry and escalation summary, and any unsupported element (US-DIS-02).                               | Any authenticated user        | `definitions summary`    |
+| `GET /definitions/{id}/xml`     | The deployed `process.bpmn` as XML (ADR-0084).                                                                                                           | `Administrators`nticated user | `definitions show --xml` |
+| `GET /definitions/{id}/bundle`  | The deployed bundle as a ZIP, with every stored file (ADR-0084). Browser download; no CLI command yet.                                                   | `Administrators`              |
+| `POST /definitions/validate`    | **Planned:** validates a bundle without deploying: BPMN subset, templates, variables. Used by the modeler (ADR-0033).                                    | `Designers`                   | `definitions validate`   |
 
 ## Guest tasks (planned)
 
@@ -300,18 +301,19 @@ account’s other sessions (ADR-0078). A wrong current password returns 403
 return 429. Retries follow the rules in
 [Password changes](#authentication-auth).
 
-| Method and path                                | Purpose                                                                                                                 | Who                        | CLI                  |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------- | -------------------- |
-| `GET /users`                                   | Lists accounts, each with its `groups` (`group_id`, `name`, `source`).                                                  | `Administrators`           | `users list`         |
-| `GET /groups`                                  | Lists groups, each with its `members` (`user_id`, `display_name`, `is_active`, `source`).                               | `Administrators`           | `groups list`        |
-| `POST /groups`                                 | Creates an empty group.                                                                                                 | `Administrators`           | `groups create`      |
-| `POST /users`                                  | Creates a local account (ADR-0004).                                                                                     | `Administrators`           | `users create`       |
-| `POST /users/{user_id}/password`               | Sets a local password. Holders give `current_password`; see Password changes in [Authentication](#authentication-auth). | Holder or `Administrators` | `users set-password` |
-| `POST /users/{user_id}/deactivate`             | Sets `is_active` false and ends open sessions (ADR-0077).                                                               | `Administrators`           | `users deactivate`   |
-| `PUT /users/{user_id}/local-groups/{group}`    | Adds a `local` membership (ADR-0003).                                                                                   | `Administrators`           | `groups add`         |
-| `DELETE /users/{user_id}/local-groups/{group}` | Removes a `local` membership.                                                                                           | `Administrators`           | `groups remove`      |
-| `POST /users/{user_id}/sessions/revoke`        | Revokes all open sessions of a user. Body requires `reason` (ADR-0046).                                                 | `Administrators`           | `sessions revoke`    |
-| `GET /system-events`                           | Lists the system log (ADR-0043).                                                                                        | `Administrators`           | `system-events list` |
+| Method and path                                | Purpose                                                                                                                   | Who                        | CLI                  |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------- | -------------------- |
+| `GET /users`                                   | Lists accounts, each with its `groups` (`group_id`, `name`, `source`).                                                    | `Administrators`           | `users list`         |
+| `GET /groups`                                  | Lists groups, each with its `members` (`user_id`, `display_name`, `is_active`, `source`).                                 | `Administrators`           | `groups list`        |
+| `DELETE /groups/{group}`                       | Deletes a group and its memberships. Refused for `Administrators` and for a group a deployed definition names (ADR-0084). | `Administrators`           | `groups delete`      |
+| `POST /groups`                                 | Creates an empty group.                                                                                                   | `Administrators`           | `groups create`      |
+| `POST /users`                                  | Creates a local account (ADR-0004).                                                                                       | `Administrators`           | `users create`       |
+| `POST /users/{user_id}/password`               | Sets a local password. Holders give `current_password`; see Password changes in [Authentication](#authentication-auth).   | Holder or `Administrators` | `users set-password` |
+| `POST /users/{user_id}/deactivate`             | Sets `is_active` false and ends open sessions (ADR-0077).                                                                 | `Administrators`           | `users deactivate`   |
+| `PUT /users/{user_id}/local-groups/{group}`    | Adds a `local` membership (ADR-0003).                                                                                     | `Administrators`           | `groups add`         |
+| `DELETE /users/{user_id}/local-groups/{group}` | Removes a `local` membership.                                                                                             | `Administrators`           | `groups remove`      |
+| `POST /users/{user_id}/sessions/revoke`        | Revokes all open sessions of a user. Body requires `reason` (ADR-0046).                                                   | `Administrators`           | `sessions revoke`    |
+| `GET /system-events`                           | Lists the system log (ADR-0043).                                                                                          | `Administrators`           | `system-events list` |
 
 `GET /system-events` returns `items` and `next_cursor`. Each entry includes
 `id`, `type`, `actor`, `occurred_at` (UTC), `payload` and `schema_version`. The
