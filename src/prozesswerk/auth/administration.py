@@ -66,6 +66,22 @@ def list_groups(db: Session, actor_id: UUID) -> list[Group]:
     return list(db.exec(select(Group).order_by(col(Group.name))))
 
 
+def list_memberships(
+    db: Session, actor_id: UUID
+) -> list[tuple[GroupMembership, Group, User]]:
+    """List every membership with its group and user, for the admin pages."""
+    require_admin(db, actor_id)
+    # shortcut: loads every membership on each page request, upgrade to a filtered query when the page is slow
+    return list(
+        db.exec(
+            select(GroupMembership, Group, User)
+            .join(Group, col(GroupMembership.group_id) == col(Group.id))
+            .join(User, col(GroupMembership.user_id) == col(User.id))
+            .order_by(col(Group.name), col(User.display_name), col(User.id))
+        ).all()
+    )
+
+
 def create_group(db: Session, actor_id: UUID, name: str, *, at: datetime) -> Group:
     """Create an empty group or reject a duplicate name."""
     require_admin(db, actor_id)

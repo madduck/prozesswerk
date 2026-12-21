@@ -1,5 +1,6 @@
 """Administrator-only user and group routes."""
 
+from collections import defaultdict
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta
@@ -26,6 +27,8 @@ from .admin_schemas import (
     GroupName,
     GroupPage,
     GroupView,
+    MemberRef,
+    MembershipRef,
     MembershipResult,
     PasswordChange,
     UserPage,
@@ -174,8 +177,25 @@ def register_administration(
             rows, following = _page(
                 administration.list_users(db, access.user_id), limit, cursor
             )
+            groups: dict[UUID, list[MembershipRef]] = defaultdict(list)
+            for membership, group, _ in administration.list_memberships(
+                db, access.user_id
+            ):
+                groups[membership.user_id].append(
+                    MembershipRef(
+                        group_id=group.id, name=group.name, source=membership.source
+                    )
+                )
             return UserPage(
-                items=[UserView.model_validate(row) for row in rows],
+                items=[
+                    UserView(
+                        id=row.id,
+                        display_name=row.display_name,
+                        is_active=row.is_active,
+                        groups=groups[row.id],
+                    )
+                    for row in rows
+                ],
                 next_cursor=following,
             )
 
@@ -190,8 +210,23 @@ def register_administration(
             rows, following = _page(
                 administration.list_groups(db, access.user_id), limit, cursor
             )
+            members: dict[UUID, list[MemberRef]] = defaultdict(list)
+            for membership, group, user in administration.list_memberships(
+                db, access.user_id
+            ):
+                members[group.id].append(
+                    MemberRef(
+                        user_id=user.id,
+                        display_name=user.display_name,
+                        is_active=user.is_active,
+                        source=membership.source,
+                    )
+                )
             return GroupPage(
-                items=[GroupView.model_validate(row) for row in rows],
+                items=[
+                    GroupView(id=row.id, name=row.name, members=members[row.id])
+                    for row in rows
+                ],
                 next_cursor=following,
             )
 

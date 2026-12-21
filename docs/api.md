@@ -298,8 +298,8 @@ return 429. Retries follow the rules in
 
 | Method and path                                | Purpose                                                                                                                 | Who                        | CLI                  |
 | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------- | -------------------- |
-| `GET /users`                                   | Lists accounts.                                                                                                         | `Administrators`           | `users list`         |
-| `GET /groups`                                  | Lists groups.                                                                                                           | `Administrators`           | `groups list`        |
+| `GET /users`                                   | Lists accounts, each with its `groups` (`group_id`, `name`, `source`).                                                  | `Administrators`           | `users list`         |
+| `GET /groups`                                  | Lists groups, each with its `members` (`user_id`, `display_name`, `is_active`, `source`).                               | `Administrators`           | `groups list`        |
 | `POST /groups`                                 | Creates an empty group.                                                                                                 | `Administrators`           | `groups create`      |
 | `POST /users`                                  | Creates a local account (ADR-0004).                                                                                     | `Administrators`           | `users create`       |
 | `POST /users/{user_id}/password`               | Sets a local password. Holders give `current_password`; see Password changes in [Authentication](#authentication-auth). | Holder or `Administrators` | `users set-password` |

@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..auth.fields import StoredText
+from ..db.identity import Source
 
 GroupName = Annotated[
     StoredText, Field(min_length=1, max_length=255, pattern=r"^[^/]*[^./\s][^/]*$")
@@ -19,21 +20,40 @@ class CreateGroup(BaseModel):
     name: GroupName
 
 
+class MembershipRef(BaseModel):
+    """A group that a user belongs to, and the authority that granted it."""
+
+    group_id: UUID
+    name: str
+    source: Source
+
+
+class MemberRef(BaseModel):
+    """A user in a group, and the authority that granted the membership."""
+
+    user_id: UUID
+    display_name: str
+    is_active: bool
+    source: Source
+
+
 class GroupView(BaseModel):
-    """A named group."""
+    """A named group and its members."""
 
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     name: str
+    members: list[MemberRef] = []
 
 
 class UserView(BaseModel):
-    """Account details without credentials or provider identifiers."""
+    """Account details and groups, without credentials or provider identifiers."""
 
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     display_name: str
     is_active: bool
+    groups: list[MembershipRef] = []
 
 
 class UserPage(BaseModel):

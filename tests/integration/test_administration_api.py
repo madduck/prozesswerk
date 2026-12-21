@@ -3,7 +3,7 @@
 import asyncio
 import json
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx2
 import pytest
@@ -14,6 +14,7 @@ from typer.testing import CliRunner
 from prozesswerk.api.problems import problem_type
 from prozesswerk.auth.bootstrap import bootstrap
 from prozesswerk.cli import app, client
+from prozesswerk.db.identity import GroupMembership, Source
 from prozesswerk.db.runs import CommandReceipt
 
 from .test_api import CREDS, HEADERS, NOW, _transport
@@ -77,7 +78,12 @@ def test_administration_commands(
     command("users", "create", "x" * 256, stdin=(password + "\n") * 2, code=2)
     user = json.loads(command("users", "create", "joe", stdin=(password + "\n") * 2))
     user_id = user["id"]
-    assert user == {"id": user_id, "display_name": "joe", "is_active": True}
+    assert user == {
+        "id": user_id,
+        "display_name": "joe",
+        "is_active": True,
+        "groups": [],
+    }
     group = json.loads(command("groups", "create", name))
     assert group["name"] == name
     assert (
@@ -228,5 +234,49 @@ def test_administration_replay(app_database: Engine) -> None:
             ).status_code == 200
             assert (await http.post("users", json=local)).status_code == 403
             assert (await http.post("groups", json=group)).status_code == 403
+
+    asyncio.run(exercise())
+
+
+def test_membership_views(app_database: Engine) -> None:
+    with Session(app_database) as db, db.begin():
+        bootstrap(db, "jane", CREDS["password"], at=NOW)
+
+    async def exercise() -> None:
+        async with httpx2.AsyncClient(
+            base_url="https://example.org/api/v1/",
+            transport=_transport(app_database),
+            headers=HEADERS,
+        ) as http:
+            login = await http.post("auth/local/login", json=CREDS)
+            http.headers["Authorization"] = "Bearer " + login.json()["access_token"]
+            http.headers["Idempotency-Key"] = str(uuid4())
+            joe = (await http.post("users", json={**CREDS, "username": "joe"})).json()
+            finance = (await http.post("groups", json={"name": "Finance"})).json()
+            assert joe["groups"] == [] and finance["members"] == []
+            path = f"users/{joe['id']}/local-groups/Finance"
+            assert (await http.put(path)).json() == {"changed": True}
+            with Session(app_database) as db, db.begin():
+                db.add(
+                    GroupMembership(
+                        user_id=UUID(joe["id"]),
+                        group_id=UUID(finance["id"]),
+                        source=Source.oidc,
+                    )
+                )
+            page = (await http.get("users")).json()["items"]
+            joe_view = next(item for item in page if item["id"] == joe["id"])
+            assert sorted(joe_view["groups"], key=lambda g: g["source"]) == [
+                {"group_id": finance["id"], "name": "Finance", "source": "local"},
+                {"group_id": finance["id"], "name": "Finance", "source": "oidc"},
+            ]
+            members = (await http.get("groups")).json()["items"]
+            finance_view = next(item for item in members if item["id"] == finance["id"])
+            assert {m["source"] for m in finance_view["members"]} == {"local", "oidc"}
+            assert all(m["user_id"] == joe["id"] for m in finance_view["members"])
+            assert (await http.delete(path)).json() == {"changed": True}
+            members = (await http.get("groups")).json()["items"]
+            finance_view = next(item for item in members if item["id"] == finance["id"])
+            assert [m["source"] for m in finance_view["members"]] == ["oidc"]
 
     asyncio.run(exercise())
