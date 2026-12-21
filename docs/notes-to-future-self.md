@@ -15,10 +15,6 @@ the outcome in the relevant ADR or spec.
 
 ## Deferred on purpose
 
-- **Reactivation of a deactivated account.** Not supported (ADR-0077). Trigger:
-  a person returns, or an account was deactivated by mistake. Reactivation needs
-  its own decision on sessions and the audit trail.
-
 - **Form data retention and erasure.** Deferred by decision. The data table is
   separate from events so this can be added later (ADR-0024). Trigger: first
   real personal data in production, or a compliance request.

@@ -28,6 +28,7 @@ ADMIN_ROUTES = {
     ("put", "/api/v1/users/{user_id}/local-groups/{group}"),
     ("delete", "/api/v1/users/{user_id}/local-groups/{group}"),
     ("post", "/api/v1/users/{user_id}/deactivate"),
+    ("post", "/api/v1/users/{user_id}/reactivate"),
     ("post", "/api/v1/users/{user_id}/password"),
 }
 
@@ -135,6 +136,8 @@ def test_administration_commands(
     deactivate = ("users", "deactivate", user_id, "--reason", "left the team")
     assert json.loads(command(*deactivate)) == {"changed": True}
     assert json.loads(command(*deactivate)) == {"changed": False}
+    assert command("users", "reactivate", user_id) == ""
+    command("users", "reactivate", user_id, "--idempotency-key", str(uuid4()))
     assert calls == ADMIN_ROUTES
 
 

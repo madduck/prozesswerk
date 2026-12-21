@@ -52,3 +52,4 @@ up.
   append but cannot alter records (ADR-0060).
 - 2026-12-20: `UserDeactivated` added with account deactivation (ADR-0077).
 - 2026-12-20: `PasswordChanged` added with local password changes (ADR-0078).
+- 2026-12-21: `UserReactivated` added with account reactivation (ADR-0085).

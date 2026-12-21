@@ -27,6 +27,7 @@ from .local import LocalLogin, Refusal
 from .sessions import end_open_sessions
 
 _PASSWORD_OPERATION = "set_password"
+_REACTIVATION_OPERATION = "reactivate_user"
 
 
 def require_admin(db: Session, actor_id: UUID) -> None:
@@ -370,3 +371,51 @@ def change_password(
     )
     db.flush()
     return None
+
+
+def reactivate_user(
+    db: Session,
+    actor_id: UUID,
+    user_id: UUID,
+    *,
+    key: UUID,
+    retention: timedelta,
+    at: datetime,
+) -> None:
+    """Allow an account to sign in again, leaving its ended sessions ended.
+
+    An active account is left unchanged and records no event. A retry with the
+    same key changes nothing, so the first response stands (ADR-0085).
+
+    Raises:
+        PermissionError: The actor is not an administrator.
+        LookupError: The account does not exist.
+        ValueError: The key was used for a different account.
+    """
+    identity = (actor_id, _REACTIVATION_OPERATION, key)
+    db.exec(select(func.pg_advisory_xact_lock(func.hashtext(f"command:{identity}"))))
+    require_admin(db, actor_id)
+    fingerprint = sha256(user_id.bytes).digest()
+    previous = db.get(CommandReceipt, identity)
+    if previous is not None and previous.expires_at > at:
+        if previous.fingerprint != fingerprint:
+            raise ValueError
+        return
+    user = db.get(User, user_id, with_for_update=True)
+    if user is None:
+        raise LookupError("user_not_found")
+    if not user.is_active:
+        user.is_active = True
+        db.add(user)
+        _audit(db, actor_id, at, SystemEventType.UserReactivated, user_id=user_id)
+    db.merge(
+        CommandReceipt(
+            actor_id=actor_id,
+            operation=_REACTIVATION_OPERATION,
+            key=key,
+            fingerprint=fingerprint,
+            result={},
+            expires_at=at + retention,
+        )
+    )
+    db.flush()

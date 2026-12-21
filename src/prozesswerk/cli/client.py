@@ -91,6 +91,14 @@ class Deactivate:
 
 
 @dataclass(frozen=True)
+class Reactivate:
+    """Allow a deactivated account to sign in again, with its retry key."""
+
+    user_id: UUID
+    key: str
+
+
+@dataclass(frozen=True)
 class ListEvents:
     """Page through the administrator audit log."""
 
@@ -201,6 +209,7 @@ Action = (
     | Literal["login", "whoami", "logout"]
     | Revoke
     | Deactivate
+    | Reactivate
     | ListEvents
     | Deploy
     | ListDefinitions
@@ -437,6 +446,12 @@ async def _request(
             )
             response.raise_for_status()
             typer.echo(RevokeResult.model_validate_json(response.content).revoked)
+        elif isinstance(action, Reactivate):
+            headers["Idempotency-Key"] = action.key
+            response = await http.post(
+                f"users/{action.user_id}/reactivate", headers=headers
+            )
+            response.raise_for_status()
         elif isinstance(action, Deactivate):
             headers["Idempotency-Key"] = action.key
             response = await http.post(

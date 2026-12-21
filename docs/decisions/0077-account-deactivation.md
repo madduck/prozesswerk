@@ -44,3 +44,4 @@ rather than the original result.
 ## History
 
 - 2026-12-20: Accepted.
+- 2026-12-21: Extended by ADR-0085, which adds reactivation.

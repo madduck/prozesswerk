@@ -254,6 +254,27 @@ def register_administration(
                 )
             )
 
+    @app.post(
+        "/api/v1/users/{user_id}/reactivate",
+        status_code=204,
+        responses=problems(401, 403, 404, 409, 422),
+    )
+    def reactivate(
+        user_id: UUID,
+        key: Key,
+        response: Response,
+        access: Annotated[Access, Depends(current)],
+    ) -> None:
+        with transaction(response) as db:
+            administration.reactivate_user(
+                db,
+                access.user_id,
+                user_id,
+                key=key,
+                retention=retention,
+                at=clock(),
+            )
+
     if login is not None:
 
         @app.post(

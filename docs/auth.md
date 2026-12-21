@@ -150,6 +150,10 @@ digests in `spent_refresh`.
   Access tokens already issued last until the access token TTL (5 minutes).
   Deactivation is refused while the account holds waiting tasks, and for the
   last active administrator (ADR-0077).
+- **Reactivation:** an administrator sets `is_active` to true again with
+  `POST /users/{id}/reactivate` or `pwk users reactivate`. The account can sign
+  in again, but sessions that deactivation ended stay ended. Login itself never
+  reactivates an account (ADR-0085).
 - **Admin revocation:** administrators revoke a user's sessions through
   `POST /users/{id}/sessions/revoke` or the CLI. Each revocation is recorded in
   the system log with a reason (ADR-0046).

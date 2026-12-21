@@ -84,6 +84,14 @@ def deactivate_user(
     )
 
 
+@users.command("reactivate", help=_("Allow a deactivated account to sign in again."))
+def reactivate_user(
+    user_id: UUID, idempotency_key: UUID | None = None, server: Server = None
+) -> None:
+    """Print nothing on success; sessions ended by deactivation stay ended."""
+    client.run(client.Reactivate(user_id, str(idempotency_key or uuid4())), server)
+
+
 @users.command("set-password", help=_("Set a local account’s password."))
 def set_password(
     user_id: UUID,

@@ -99,6 +99,17 @@ recover access without an identity provider.
 - The change is recorded in the system log as `PasswordChanged`.
 - A retry with the same key does not change the password again.
 
+**US-AUTH-08. Account reactivation.** As an administrator, I reactivate a
+deactivated account, so a returning person can sign in again.
+
+- The change is recorded in the system log as `UserReactivated`, with my
+  identity.
+- The account can sign in again. Sessions ended by deactivation stay ended.
+- Only members of `Administrators` may reactivate an account.
+- Reactivating an active account changes nothing and records nothing.
+- A retry with the same key returns the first response and does not repeat the
+  change.
+
 ## Designing processes
 
 **US-DES-01. Deploying a definition.** As a holder of the deployment privilege,

@@ -349,6 +349,10 @@ To deactivate an account, run
 refuses while the account holds waiting tasks. Reassign those tasks first
 (ADR-0077).
 
+To let a returning person sign in again, run
+`uv run pwk users reactivate USER_ID`. Their earlier sessions stay ended, so
+they sign in again to get a new session (ADR-0085).
+
 To set a local password as an administrator, run
 `uv run pwk users set-password USER_ID`. The command prompts for the new
 password twice. To change your own password, add `--current` and answer the

@@ -20,6 +20,7 @@ class SystemEventType(StrEnum):
     MembershipAdded = "MembershipAdded"
     MembershipRemoved = "MembershipRemoved"
     UserDeactivated = "UserDeactivated"
+    UserReactivated = "UserReactivated"
     PasswordChanged = "PasswordChanged"
 
 

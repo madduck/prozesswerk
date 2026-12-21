@@ -293,6 +293,13 @@ Use the user UUID and group name to change a local membership. Repeating the
 change returns `{"changed":false}`. A missing target returns 404. Removing the
 last administrator with an enabled login method returns 409 (ADR-0067).
 
+`POST /users/{user_id}/reactivate` requires `X-Prozesswerk-Request: 1` and an
+`Idempotency-Key`. It returns 204 and lets the account sign in again. Sessions
+that deactivation ended stay ended, so the person signs in again to get a new
+one (ADR-0085). Reactivating an active account returns 204 and records nothing.
+A retry with the same key returns the first response. The same key for another
+account returns 409 `idempotency_conflict`. A missing account returns 404.
+
 `POST /users/{user_id}/password` requires `X-Prozesswerk-Request: 1` and an
 `Idempotency-Key`. The body is `password` (12–4096 characters) and, when you
 change your own password, `current_password`. It returns 204 and ends the
@@ -310,6 +317,7 @@ return 429. Retries follow the rules in
 | `POST /users`                                  | Creates a local account (ADR-0004).                                                                                       | `Administrators`           | `users create`       |
 | `POST /users/{user_id}/password`               | Sets a local password. Holders give `current_password`; see Password changes in [Authentication](#authentication-auth).   | Holder or `Administrators` | `users set-password` |
 | `POST /users/{user_id}/deactivate`             | Sets `is_active` false and ends open sessions (ADR-0077).                                                                 | `Administrators`           | `users deactivate`   |
+| `POST /users/{user_id}/reactivate`             | Sets `is_active` true again. Sessions ended by deactivation stay ended (ADR-0085).                                        | `Administrators`           | `users reactivate`   |
 | `PUT /users/{user_id}/local-groups/{group}`    | Adds a `local` membership (ADR-0003).                                                                                     | `Administrators`           | `groups add`         |
 | `DELETE /users/{user_id}/local-groups/{group}` | Removes a `local` membership.                                                                                             | `Administrators`           | `groups remove`      |
 | `POST /users/{user_id}/sessions/revoke`        | Revokes all open sessions of a user. Body requires `reason` (ADR-0046).                                                   | `Administrators`           | `sessions revoke`    |
