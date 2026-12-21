@@ -1,5 +1,6 @@
 """Discover the configured provider and exchange browser authorisation codes."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from functools import cached_property
@@ -143,7 +144,12 @@ class Provider:
         return LoginTokens.model_validate(tokens)
 
     def renew(
-        self, token: str, subject: str, ids: IDTokens, *, at: datetime
+        self,
+        token: str,
+        subject: str,
+        ids: IDTokens,
+        *,
+        clock: Callable[[], datetime],
     ) -> tuple[dict[str, object], str]:
         """Use a signed ID token when present, otherwise query userinfo once."""
         with self._client() as client:
@@ -151,7 +157,8 @@ class Provider:
                 self.metadata.token_endpoint, refresh_token=token
             )
         if "id_token" in tokens:
-            claims = ids.refresh(tokens["id_token"], subject=subject, at=at)
+            # Read the clock after the exchange: the IdP stamps iat during it.
+            claims = ids.refresh(tokens["id_token"], subject=subject, at=clock())
         else:
             if self.metadata.userinfo_endpoint is None:
                 raise ValueError("missing_userinfo_endpoint")

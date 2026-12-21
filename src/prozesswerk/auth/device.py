@@ -1,5 +1,6 @@
 """Broker CLI device grants without exposing provider credentials."""
 
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from hashlib import sha256
 from math import ceil
@@ -66,9 +67,10 @@ def poll(
     sessions: SessionConfig,
     ticket: str,
     *,
-    at: datetime,
+    clock: Callable[[], datetime],
 ) -> Tokens | int | None:
     """Serialise polls. Return tokens, a delay in seconds or permanent refusal."""
+    at = clock()
     grant = db.get(DeviceGrant, sha256(ticket.encode()).digest(), with_for_update=True)
     if grant is None:
         return None
@@ -86,7 +88,8 @@ def poll(
             .decode()
         )
         tokens = login.provider.poll_device(code)
-        claims = login.ids.device(tokens.id_token.get_secret_value(), at=at)
+        # Read the clock after the exchange: the IdP stamps iat during it.
+        claims = login.ids.device(tokens.id_token.get_secret_value(), at=clock())
         with db.begin_nested():
             pair = issue_oidc(
                 db,

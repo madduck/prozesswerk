@@ -1,6 +1,7 @@
 """Manage engine sessions inside caller-owned PostgreSQL transactions."""
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from hashlib import sha256
@@ -136,7 +137,9 @@ def refresh_local(
     db: Session, config: SessionConfig, token: str, *, at: datetime, enabled: bool
 ) -> Tokens | None:
     """Rotate a local credential without enabling any external exchanges."""
-    return refresh_session(db, config, token, at=at, local_enabled=enabled, oidc=None)
+    return refresh_session(
+        db, config, token, clock=lambda: at, local_enabled=enabled, oidc=None
+    )
 
 
 def refresh_session(
@@ -144,11 +147,12 @@ def refresh_session(
     config: SessionConfig,
     token: str,
     *,
-    at: datetime,
+    clock: Callable[[], datetime],
     local_enabled: bool,
     oidc: FederatedLogin | None,
 ) -> Tokens | None:
     """Rotate once. Commit even on refusal so reuse revokes the session."""
+    at = clock()
     digest = _digest(token)
     # Match the user-before-session lock order of administrative revocation.
     if oidc is not None:
@@ -199,7 +203,7 @@ def refresh_session(
             logger.info("Session %s refused: the provider is not configured.", row.id)
             return None
         try:
-            _renew(db, row, user, oidc, at)
+            _renew(db, row, user, oidc, clock)
         except (
             AuthlibBaseError,
             httpx2.HTTPError,
@@ -223,7 +227,11 @@ def refresh_session(
 
 
 def _renew(
-    db: Session, row: LoginSession, user: User, oidc: FederatedLogin, at: datetime
+    db: Session,
+    row: LoginSession,
+    user: User,
+    oidc: FederatedLogin,
+    clock: Callable[[], datetime],
 ) -> None:
     credential = db.get(ProviderCredential, row.id)
     if credential is None:
@@ -238,7 +246,7 @@ def _renew(
     subject = subjects[0]
     keys = oidc.config.keys
     token = open_credential(keys, row, credential)
-    claims, replacement = oidc.provider.renew(token, subject, oidc.ids, at=at)
+    claims, replacement = oidc.provider.renew(token, subject, oidc.ids, clock=clock)
     profile = _Profile.model_validate(claims)
     sealed = seal_credential(keys, row, replacement)
     sync_groups(db, row.user_id, claims, oidc.config.groups, refresh=True)

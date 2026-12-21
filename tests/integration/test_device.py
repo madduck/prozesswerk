@@ -32,6 +32,8 @@ class DeviceIssuer:
         )
         self.jwks = {"keys": [{**public, "kid": "test", "alg": "RS256"}]}
         self.outcome = "success"
+        self.slow_mint = False
+        self.slow_mint = False
 
     async def wait(self, seconds: int) -> None:
         self.now += timedelta(seconds=seconds)
@@ -83,6 +85,8 @@ class DeviceIssuer:
         self.polls.append(self.now)
         if self.outcome != "success":
             return httpx2.Response(400, json={"error": self.outcome})
+        if self.slow_mint:
+            self.now += timedelta(seconds=1)
         claims = {
             "iss": CONFIG.issuer,
             "sub": "42",
@@ -195,3 +199,20 @@ def test_device_errors(app_database: Engine, outcome: str) -> None:
                 assert db.exec(select(DeviceGrant)).first() is None
 
     asyncio.run(exercise())
+
+
+def test_token_issued_during_poll_is_accepted(app_database: Engine) -> None:
+    issuer = DeviceIssuer()
+
+    async def exercise() -> None:
+        async with httpx2.AsyncClient(
+            transport=issuer.app_transport(app_database), base_url=URL, headers=HEADERS
+        ) as client:
+            ticket = (await client.post("cli/device")).json()["ticket"]
+            await issuer.wait(2)
+            issuer.slow_mint = True
+            success = await client.post("cli/token", json={"ticket": ticket})
+            assert success.status_code == 200
+
+    with patch.object(jwt.PyJWKClient, "fetch_data", return_value=issuer.jwks):
+        asyncio.run(exercise())

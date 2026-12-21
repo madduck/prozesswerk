@@ -3,6 +3,7 @@
 import asyncio
 import logging
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
 from threading import Barrier
 from unittest.mock import patch
 from urllib.parse import parse_qs
@@ -291,3 +292,60 @@ def test_concurrent_provider_refresh(app_database: Engine) -> None:
     with Session(app_database) as db:
         assert db.exec(select(LoginSession)).one().revoked_at == NOW
         assert db.exec(select(ProviderCredential)).first() is None
+
+
+def test_id_token_issued_during_refresh_is_accepted(app_database: Engine) -> None:
+    # The provider mints the ID token one second after the request started.
+    private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    public = jwt.algorithms.RSAAlgorithm.to_jwk(private.public_key(), as_dict=True)
+    token = _issue(app_database)
+    exchanged = []
+
+    def clock() -> datetime:
+        return NOW + timedelta(seconds=1) if exchanged else NOW
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        if request.method == "GET":
+            return httpx2.Response(200, json=METADATA)
+        assert str(request.url) == METADATA["token_endpoint"]
+        exchanged.append(True)
+        issued = int(clock().timestamp())
+        signed = jwt.encode(
+            {**CLAIMS, "aud": CONFIG.client_id, "iat": issued, "exp": issued + 120},
+            private,
+            algorithm="RS256",
+            headers={"kid": "test"},
+        )
+        return httpx2.Response(
+            200,
+            json={
+                "access_token": "upstream-access",
+                "token_type": "Bearer",
+                "id_token": signed,
+                "refresh_token": "new-secret",
+            },
+        )
+
+    app = create_app(
+        app_database,
+        AuthConfig(),
+        SESSIONS,
+        clock=clock,
+        federation=Federation(provider=CONFIG, keys=KEYS),
+        provider_transport=httpx2.MockTransport(respond),
+    )
+
+    async def exercise() -> None:
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url=URL, headers=HEADERS
+        ) as client:
+            response = await client.post("refresh", json={"refresh_token": token})
+            assert response.status_code == 200
+
+    with patch.object(
+        jwt.PyJWKClient,
+        "fetch_data",
+        return_value={"keys": [{**public, "kid": "test", "alg": "RS256"}]},
+    ):
+        asyncio.run(exercise())
+    assert exchanged

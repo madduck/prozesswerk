@@ -279,7 +279,7 @@ def create_app(
                 db,
                 sessions,
                 token,
-                at=clock(),
+                clock=clock,
                 local_enabled=auth.local_enabled,
                 oidc=oidc,
             )
@@ -325,7 +325,7 @@ def create_app(
         provider: Annotated[FederatedLogin, Depends(require_oidc)],
     ) -> TokenPair | Response:
         with Session(engine) as db, db.begin():
-            result = device.poll(db, provider, sessions, body.ticket, at=clock())
+            result = device.poll(db, provider, sessions, body.ticket, clock=clock)
         if result is None:
             raise HTTPException(401)
         if isinstance(result, int):

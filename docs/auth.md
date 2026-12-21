@@ -96,7 +96,9 @@ configured JSON Web Key Set (JWKS). `iss` must match the issuer and `aud` must
 be the client ID as a single string. If present, `azp` must match that client.
 The verifier requires a non-empty subject and integer `iat` and `exp` values. It
 checks `nbf` if present. Login checks the nonce. Refresh checks the original
-subject instead. The API does not use this verifier for incoming requests.
+subject instead. It reads the time after the provider exchange, because the IdP
+stamps `iat` during that call. The API does not use this verifier for incoming
+requests.
 
 ## Guest assignments (planned)
 
