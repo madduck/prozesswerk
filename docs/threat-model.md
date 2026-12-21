@@ -1,14 +1,15 @@
 # Threat model
 
 Status: draft. Derived from the specs as they stand. Each threat has a control
-and a test. Where a threat needs a decision, it is listed under Decisions
+and a test. A control marked (planned) is not in the code yet, and its test does
+not exist yet. Where a threat needs a decision, it is listed under Decisions
 needed.
 
 ## Scope and assumptions
 
 - The engine runs on a server we control. The database is reachable only from
   the engine and its worker. Administrators of the database are trusted, but
-  their actions are not invisible (see T-22).
+  their actions are not invisible (see T-28).
 - Clients are untrusted: browsers, the CLI, designers' uploads, integrators'
   webhook receivers, and the external services that service tasks call.
 - Designers are trusted to write processes, but not trusted to reach beyond the
@@ -82,7 +83,8 @@ refresh; administrator revocation (ADR-0046). _Test:_ a revoked session cannot
 refresh.
 
 **T-10. Refresh token reuse.** _Control:_ rotation, with reuse revoking the
-session (ADR-0006). _Test:_ the reuse test in `auth.md`.
+session (ADR-0006). _Test:_ `test_t10_reuse_after_multiple_rotations` in
+`tests/integration/test_sessions.py`.
 
 **T-11. Cross-site request on a state change.** _Control:_ the custom header,
 and `SameSite=Lax` cookies (ADR-0045, ADR-0019). _Test:_ a POST without the
@@ -98,7 +100,8 @@ request logger does not record `Authorization` headers.
 
 **T-14. Compromised CLI credential.** _Control:_ the refresh token file is
 readable only by its owner, and holds no identity provider token (ADR-0011).
-_Test:_ file mode is checked at write.
+_Test:_ the saved token file has mode 0600. The CLI refuses a file with another
+mode or owner on its next use.
 
 ### Process definitions and deployment
 
@@ -107,9 +110,10 @@ entity loading when parsed. _Control:_ parse with entity resolution off and no
 network access; size limit on the bundle (ADR-0048). _Test:_ a billion-laughs
 document and an external entity reference are refused, without a memory spike.
 
-**T-16. Expression cost.** A CEL condition or quorum expression is expensive to
-evaluate. _Control:_ CEL is not Turing-complete, and expressions are checked at
-deploy. _Test:_ a deeply nested expression is refused above a configured depth.
+**T-16. Expression cost (planned).** A CEL condition or quorum expression is
+expensive to evaluate. _Control:_ CEL is not Turing-complete, and expressions
+are checked at deploy. _Test:_ a deeply nested expression is refused above a
+configured depth.
 
 **T-17. Header injection in email.** A placeholder value contains a line break
 and forges a header, such as a hidden copy. _Control:_ carriage returns and line
@@ -135,20 +139,21 @@ set is refused.
 
 ### Outbound calls
 
-**T-21. Server-side request forgery.** A webhook URL points at an internal
-address, or resolves to one after the check. _Control:_ the private-address
-rule, applied after DNS resolution, and again at delivery (ADR-0023). Redirects
-are not followed. Connections are made to the address that was checked. _Test:_
-a URL resolving to a loopback, link-local or private address is refused,
-including on redirect and on a second lookup that changes its answer.
+**T-21. Server-side request forgery (planned).** A webhook URL points at an
+internal address, or resolves to one after the check. _Control:_ the
+private-address rule, applied after DNS resolution, and again at delivery
+(ADR-0023). Redirects are not followed. Connections are made to the address that
+was checked. _Test:_ a URL resolving to a loopback, link-local or private
+address is refused, including on redirect and on a second lookup that changes
+its answer.
 
-**T-22. Webhook receiver replays old messages.** _Control:_ Standard Webhooks
-timestamp, with a five-minute tolerance, and the event id for de-duplication
-(ADR-0023). _Test:_ an old timestamp is refused.
+**T-22. Webhook receiver replays old messages (planned).** _Control:_ Standard
+Webhooks timestamp, with a five-minute tolerance, and the event id for
+de-duplication (ADR-0023). _Test:_ an old timestamp is refused.
 
-**T-23. Webhook secret leaks at rest.** _Control:_ secrets and bearer tokens
-encrypted at rest, with the key held outside the database (ADR-0049). _Test:_
-the database holds ciphertext only; the API never returns a secret after
+**T-23. Webhook secret leaks at rest (planned).** _Control:_ secrets and bearer
+tokens encrypted at rest, with the key held outside the database (ADR-0049).
+_Test:_ the database holds ciphertext only; the API never returns a secret after
 creation.
 
 **T-24. Notification flood.** A process sends many emails to one person.
@@ -166,17 +171,19 @@ store no content (ADR-0023). _Test:_ notification rows contain no body field.
 
 **T-27. Audit trail altered by an application user.** _Control:_ the application
 role has no update or delete on events, system log or data records, except
-redaction (ADR-0031, ADR-0024). _Test:_ the role's grants are checked in a
-migration test.
+redaction (ADR-0031, ADR-0024). _Test:_
+`test_t27_application_cannot_rewrite_history` in
+`tests/integration/test_permissions.py` checks that the runtime login cannot
+update, delete or truncate `system_event`, `event` or `data_record`.
 
 **T-28. Audit trail altered by a database administrator.** Accepted for now.
 Hash chaining is deferred (US-AUD-04). Mitigation: off-host backups of the event
 log.
 
-**T-29. Evidence removed by pruning.** Queue pruning or notification pruning
-removes records. _Control:_ pruning is administrator-only, a dry run unless
-confirmed, and recorded in the system log (ADR-0043, ADR-0050). _Test:_ each
-prune writes a system event.
+**T-29. Evidence removed by pruning (planned).** Queue pruning or notification
+pruning removes records. _Control:_ pruning is administrator-only, a dry run
+unless confirmed, and recorded in the system log (ADR-0043, ADR-0050). _Test:_
+each prune writes a system event.
 
 **T-30. Secrets in logs.** _Control:_ logs never include secrets, tokens or form
 values. _Test:_ a log scan in the test suite finds no known secret.

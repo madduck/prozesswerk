@@ -40,8 +40,9 @@ Local auth is off by default and enabled with `AuthConfig.local_enabled`.
 - Usernames, provider profile fields, group names and audit reasons must be
   valid UTF-8 text without NUL characters. Reject invalid claims before changing
   the profile or memberships.
-- Passwords are hashed with argon2id. Local login and bootstrap accept usernames
-  of 1–255 characters and passwords of 1–4096 characters.
+- Passwords are hashed with argon2id. Local login, bootstrap and account
+  creation accept usernames of 1–255 characters and passwords of 1–4096
+  characters. Only a password change requires 12 characters (ADR-0078).
 - Login checks a dummy hash when the username is unknown, so timing does not
   reveal which usernames exist. Unknown user and wrong password return the same
   response.
@@ -58,7 +59,8 @@ Local auth is off by default and enabled with `AuthConfig.local_enabled`.
 
 ## Login entry point
 
-`GET /auth/login` is the single browser entry point.
+`GET /auth/login` is the single browser entry point. Paths in this document are
+relative to `/api/v1`, so `GET /auth/login` means `GET /api/v1/auth/login`.
 
 - By default it redirects straight to the IdP. If OIDC is the only enabled
   method, users never see an intermediate page.
@@ -69,9 +71,10 @@ Local auth is off by default and enabled with `AuthConfig.local_enabled`.
 - `?all=1` changes what is shown and nothing else. No other query parameter may
   change authentication behaviour.
 - `return_to` defaults to `/`. Use a path starting with one slash, or an
-  absolute URL whose exact HTTPS origin is in `AuthConfig.browser_origins`. Both
-  login methods reject paths that start with `//`, contain a backslash or
-  contain control characters, including after percent decoding.
+  absolute URL whose exact HTTPS origin is in `AuthConfig.browser_origins`. The
+  check rejects paths that start with `//`, contain a backslash, or contain
+  ASCII control characters (U+0000 to U+001F), including after percent decoding.
+  It runs when login starts at `GET /auth/login`.
 - The OIDC redirect uses PKCE, plus `state` and `nonce`, all verified on the
   callback. The `__Host-pw-login` cookie holds the verifier. Migration `0008`
   stores a digest of the request and its browser binding, the nonce, return
@@ -122,11 +125,12 @@ expiry. Migration `0004` stores the current digest on `session` and previous
 digests in `spent_refresh`.
 
 - **Access token:** JWT signed with HS256 using a secret from settings. Lifetime
-  5 minutes (`SessionConfig.access_token_ttl`). Claims: `sub` (user id), `sid`
-  (session id), `aud` (`prozesswerk`), `iat`, `exp`. Use a random signing secret
-  of at least 32 bytes. Verification requires exactly these five claims, pins
-  HS256 and rejects all other algorithms, including `none`. The token is valid
-  from its issue time up to, but not including, its expiry.
+  5 minutes, fixed in code (`SessionConfig.access_token_ttl`). It is not
+  configurable. Claims: `sub` (user id), `sid` (session id), `aud`
+  (`prozesswerk`), `iat`, `exp`. Use a random signing secret of at least 32
+  bytes. Verification requires exactly these five claims, pins HS256 and rejects
+  all other algorithms, including `none`. The token is valid from its issue time
+  up to, but not including, its expiry.
 - **Engine refresh token:** opaque random value of at least 256 bits, returned
   once. The server stores its SHA-256 hash in `session` with `user_id`,
   `provider`, `expires_at` and `revoked_at`. Keep spent hashes linked to the
@@ -328,12 +332,14 @@ The engine brokers the login, so the CLI never handles IdP tokens.
   token pair. The CLI saves only the engine refresh token. When standard input
   is a terminal and `xdg-open` is installed, the CLI offers to open the page
   itself.
-- **Loopback redirect (fallback).** The CLI starts a listener on `127.0.0.1` and
-  opens the browser login. The engine redirects back to the loopback address
-  with a one-time code, which the CLI exchanges for an engine session. Authentik
-  is configured with the regular expression `http://127\.0\.0\.1:\d+/callback`
-  as an allowed redirect URI, so any port works. The pattern covers only that
-  path on loopback.
+- **Loopback redirect (planned, not implemented).** This is the intended
+  fallback when device flow is unavailable (US-AUTH-05). The CLI would start a
+  listener on `127.0.0.1` and open the browser login. The engine would redirect
+  back to the loopback address with a one-time code, which the CLI would
+  exchange for an engine session. Authentik would be configured with the regular
+  expression `http://127\.0\.0\.1:\d+/callback` as an allowed redirect URI, so
+  any port would work. The pattern would cover only that path on loopback. Until
+  this ships, there is no fallback.
 - **Local accounts.** `pwk auth login --local` prompts for the password and
   posts it to the local login endpoint.
 
@@ -391,9 +397,9 @@ command prints the ID only after commit. It does not change `local_enabled`.
 
 ## Decisions
 
-The decisions behind this document are recorded in `docs/decisions/`: ADR-0001
-to ADR-0012 cover identity, sessions, local accounts, groups, the CLI and its
-login. This document links to them rather than restating them.
+The decisions behind this document are recorded in `docs/decisions/`. ADR-0001
+to ADR-0012 record identity, sessions, local accounts, groups, the CLI and its
+login. Cite one where a rule depends on it. ADR-0008 is superseded by ADR-0046.
 
 ## Test coverage
 
