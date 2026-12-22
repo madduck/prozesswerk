@@ -164,11 +164,14 @@ bound. Changing it requires updating `docs/auth.md` and this file together.
   socket in `/pwk`, so no host port is published. On rootless Podman, follow the
   `podman-database-tests` skill in `.agents/skills/`. In a sandbox, do not
   control systemd or the Podman service. Do not stop or remove containers you
-  did not start. Port 15433 is the development database.
-- The PostgreSQL server and its container are outside the agent's control. Do
-  not start, stop, reset, or reconfigure them, and do not change their ports or
-  data. If a database step needs anything from them (a running server, a free
-  port, credentials, a new container), stop and ask the user.
+  did not start.
+- The development database on port 15433 belongs to the agent. The agent may
+  delete its data, reinitialise it, migrate it, and seed it. Its passwords are
+  in `.dev/`; use them through the tools, and never print or copy them into
+  output or files.
+- Every other PostgreSQL server, including port 15432, is outside the agent's
+  control. Do not start, stop, reset, or reconfigure it, and do not change its
+  ports or data. If a step needs anything from it, stop and ask the user.
 - Do not weaken checks, remove assertions, or mark regressions as expected
   failures. Report any check you did not run, and why.
 
