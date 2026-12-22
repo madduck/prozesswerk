@@ -2,6 +2,8 @@
 
 import logging
 import os
+from base64 import b64encode
+from json import dumps
 from runpy import run_path
 from unittest.mock import patch
 
@@ -28,7 +30,15 @@ def test_fastapi_cli_entry_point(
         caplog.at_level(logging.INFO, logger=logger.name),
         patch.dict(
             os.environ,
-            SERVER_ENV | {"PROZESSWERK_DATABASE_URL": DATABASE_URL},
+            SERVER_ENV
+            | {
+                "PROZESSWERK_DATABASE_URL": DATABASE_URL,
+                # Without a ring, the startup warning would be a second message.
+                "PROZESSWERK_SECRETS__ACTIVE": "test",
+                "PROZESSWERK_SECRETS__KEYS": dumps(
+                    {"test": b64encode(b"a" * 32).decode()}
+                ),
+            },
             clear=True,
         ),
     ):
@@ -82,7 +92,18 @@ def test_fastapi_cli_explains_missing_database_url() -> None:
             },
             (
                 "Check PROZESSWERK_FEDERATION__KEYS__ACTIVE and PROZESSWERK_FEDERATION__KEYS__KEYS. "
-                "The active key must exist. Each OIDC encryption key must be valid base64 "
+                "The active key must exist. Each encryption key must be valid base64 "
+                "and decode to exactly 32 bytes."
+            ),
+        ),
+        (
+            {
+                "PROZESSWERK_SECRETS__ACTIVE": "gone",
+                "PROZESSWERK_SECRETS__KEYS": '{"new":"not-base64!"}',
+            },
+            (
+                "Check PROZESSWERK_SECRETS__ACTIVE and PROZESSWERK_SECRETS__KEYS. "
+                "The active key must exist. Each encryption key must be valid base64 "
                 "and decode to exactly 32 bytes."
             ),
         ),

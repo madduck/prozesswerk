@@ -70,7 +70,7 @@ def test_key_validation_requires_active_key() -> None:
 def test_key_validation_explains_encoding_and_length(value: str) -> None:
     with pytest.raises(
         ValidationError,
-        match="Each OIDC encryption key must be valid base64 and decode to exactly 32 bytes",
+        match="Each encryption key must be valid base64 and decode to exactly 32 bytes",
     ) as exc:
         CredentialKeys(active="a", keys={"a": SecretStr(value)})
     assert value not in str(exc.value)

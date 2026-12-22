@@ -34,7 +34,7 @@ class CredentialKeys(BaseModel):
             if not valid:
                 raise ValueError(
                     _(
-                        "Each OIDC encryption key must be valid base64 and decode to exactly 32 bytes."
+                        "Each encryption key must be valid base64 and decode to exactly 32 bytes."
                     )
                 )
         return self

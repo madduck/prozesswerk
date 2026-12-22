@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from ..auth.credentials import CredentialKeys
 from ..auth.provider import Federation
 from ..config.auth import AuthConfig
 from ..config.cleanup import CleanupConfig
@@ -31,6 +32,7 @@ class ServerSettings(BaseSettings):
     data_database_url: SecretStr | None = None
     auth: AuthConfig = AuthConfig()
     federation: Federation | None = None
+    secrets: CredentialKeys | None = None
     session: SessionConfig
     cleanup: CleanupConfig | None = None
 
