@@ -228,7 +228,7 @@ here are planned: `pw:quorum`, `pw:veto`, `pw:close`, `pw:call`, `pw:retry` and
 | `pw:actor`       | User task          | Yes                               | Who may act. Only `source="participant"` works today. See Actor resolution.                                                                                                                                                                       |
 | `pw:form`        | User task          | No                                | JSON Schema for each actor's submission.                                                                                                                                                                                                          |
 | `pw:completion`  | Ordinary user task | No, default `one`                 | Number of distinct actors who must submit work. Only `one` works today.                                                                                                                                                                           |
-| `pw:quorum`      | Voting task        | Yes                               | Planned. Number of `count` votes needed.                                                                                                                                                                                                          |
+| `pw:quorum`      | Voting task        | Yes                               | Built: `one` or `all` (ADR-0062). Other expressions are planned.                                                                                                                                                                                  |
 | `pw:veto`        | User task          | No, default not allowed           | Planned. Whether any actor may block the round.                                                                                                                                                                                                   |
 | `pw:close`       | User task          | No                                | Planned. Actors who may close the round early.                                                                                                                                                                                                    |
 | `pw:proxy`       | User task          | No, default not allowed           | Whether an administrator (ADR-0083) may complete a task for its actors. The owner (ADR-0041) is planned. Planned option `ownerAsActor` (default `forbid`) controls whether the owner may also do so for their own task; administrators never may. |
@@ -302,23 +302,24 @@ specified number of different people to submit. Once the rule is met, the engine
 cancels any remaining tasks for that step, not other branches.
 
 Use `<pw:completion expr="one"/>` for ordinary work and `pw:quorum` instead for
-voting. Planned: reject a step that declares both. Without either, one
+voting. A step declares one or the other, not both. Without either, one
 submission finishes the work. Planned: evaluate the CEL expression once per
-activation. Ordinary work records `count` without asking the actor to choose.
-Planned: a voting step requires an explicit choice. Planned: only `count` votes
-contribute to quorum.
+activation. Ordinary work records `count` without asking the actor to choose. A
+voting step records `count`, the only vote built so far.
 
 | Expression   | Meaning                                                                  |
 | ------------ | ------------------------------------------------------------------------ |
 | `one`        | One actor.                                                               |
 | `majority`   | Planned. More than half of the actors: 1 of 1, 2 of 3, 3 of 4.           |
-| `all`        | Planned. Every actor.                                                    |
+| `all`        | Voting steps only (`pw:quorum`). Every actor counts.                     |
 | `count(n)`   | Planned. `n` different actors. Fails if there are fewer than `n` actors. |
 | `percent(p)` | Planned. `p` per cent of the actors, rounded up.                         |
 | `min(a, b)`  | Planned. Standard CEL minimum, for example `min(2, all)`.                |
 
-- Planned: literal arguments are checked at deploy time. Only `one` works today.
-  `count(0)`, `percent(0)`, `percent(101)` and negative counts are rejected.
+- Deployment accepts `one` for ordinary work, and `one` or `all` for a voting
+  step. Other expressions are rejected. Planned: the other helpers, with their
+  literal arguments checked at deploy time. `count(0)`, `percent(0)`,
+  `percent(101)` and negative counts are rejected.
 - Planned: the result must be an integer from 1 to the number of actors.
   Otherwise the run parks with `InvalidCompletion` for work or `InvalidQuorum`
   for voting.
@@ -326,8 +327,12 @@ contribute to quorum.
 
 ## Voting steps
 
-Voting is planned. Deployment rejects `pw:quorum` today. A voting step either
-auto-advances or requires confirmation (ADR-0040).
+The first cut builds `count` votes on a voting step (`pw:quorum`). Each actor
+named for the step casts one `count` vote. With `expr="all"`, the round closes
+as `ok` on the last count, and the step completes and auto-advances. Until then
+the round stays open. With `expr="one"`, the first count closes it. There is no
+deadline, manual close or escalation yet. Planned: a step that requires
+confirmation after quorum (ADR-0040).
 
 - Auto-advance: reaching quorum closes the round and cancels outstanding tasks.
 - Confirmation: reaching quorum is recorded, and outstanding actors may still
@@ -346,10 +351,10 @@ one vote in that round.
 - A second vote from the same actor in the same round is rejected.
 - Planned: a proxy vote (below) is an approval attributed to the actor, with the
   owner recorded as submitter.
-- Planned: the round closes on quorum (auto-advance), by manual close, at a
-  deadline or by forced advance. A block does not close the round. Closing emits
-  `ActivationClosed` with its reason and outcome. A round with any block closes
-  as `veto`.
+- Built: the round closes on quorum (auto-advance). Planned: by manual close, at
+  a deadline or by forced advance. A block does not close the round. Closing
+  emits `ActivationClosed` with its reason and outcome. A round with any block
+  closes as `veto`.
 
 **Proxy votes (planned).** Allowed only where `pw:proxy` is set. Today an
 administrator can record a proxy submission where the step allows it (ADR-0083).

@@ -243,8 +243,8 @@ the revision from `tasks show`. Omit `--data` for a task without a form.
 
 The planned API extends the same routes. Use `tasks submit` for both ordinary
 work and votes. For ordinary work the client can omit `choice`. The engine
-records `count` for the submission. On a voting step, supply an explicit choice
-allowed by the definition (ADR-0062).
+records `count` for the submission. On a voting step, `count` is the only choice
+built, and the client does not send one yet (ADR-0062).
 
 | Method and path                                                    | Purpose                                                                                                 | Who                                                                                                                | CLI                    |
 | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------- |

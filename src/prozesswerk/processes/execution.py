@@ -19,7 +19,7 @@ from ..db.definitions import (
 from ..db.identity import GroupMembership, User
 from ..db.runs import Activation, DataRecord, Event, Run, RunParticipant, Task
 from . import notices
-from .bpmn import BPMN, PW, Document, parse_bpmn
+from .bpmn import BPMN, PW, Document, completion_rule, parse_bpmn
 from .director import replay
 from .forms import (
     chosen_people,
@@ -174,7 +174,8 @@ def _advance(
         return
     cause = run.head_seq
     assignments: list[tuple[Activation, UUID]] = []
-    for node in parse_bpmn(xml).process.findall(f"{{{BPMN}}}userTask"):
+    document = parse_bpmn(xml)
+    for node in document.process.findall(f"{{{BPMN}}}userTask"):
         step = node.attrib["id"]
         if step not in pending:
             continue
@@ -207,6 +208,8 @@ def _advance(
             members = active_members(db, run.definition_id, step_participant)
         if not members:
             raise ValueError("actor_resolution_failed")
+        _, expr = completion_rule(document, step)
+        result = len(members) if expr == "all" else 1
         activation = Activation(
             id=pending[step],
             run_id=run.id,
@@ -214,8 +217,8 @@ def _advance(
             status="open",
             actor_source=source,
             participant=step_participant,
-            completion_expr="one",
-            completion_result=1,
+            completion_expr=expr,
+            completion_result=result,
             activated_at=at,
             caused_by_seq=cause,
             parent_activation_id=parent,
@@ -229,8 +232,8 @@ def _advance(
             step=step,
             activation_id=str(activation.id),
             actors=list(map(str, members)),
-            completion_expr="one",
-            completion_result=1,
+            completion_expr=expr,
+            completion_result=result,
             parent_activation_id=str(parent) if parent else None,
             actor_source=source,
             schema_version=2,
@@ -490,19 +493,20 @@ def submit(
     )
     for user in sorted({UUID(u) for names in named.values() for u in names} - known):
         db.add(RunParticipant(run_id=run.id, user_id=user, first_seq=run.head_seq))
+    tasks = list(db.exec(select(Task).where(Task.activation_id == activation.id)))
+    counted = sum(other.status == "submitted" for other in tasks)
+    if counted < activation.completion_result:
+        return run
+    reason, _ = completion_rule(document, activation.step_id)
     activation.status = "closed"
     activation.closed_at = at
-    activation.close_reason = "completion"
+    activation.close_reason = reason
     activation.outcome = "ok"
-    activation.count_total = 1
-    _event(db, run, at, "ActivationClosed", **common, reason="completion", outcome="ok")
-    task.closed_seq = run.head_seq
-    for other in db.exec(
-        select(Task).where(
-            Task.activation_id == activation.id, Task.status == "waiting"
-        )
-    ):
-        other.status = "cancelled"
+    activation.count_total = counted
+    _event(db, run, at, "ActivationClosed", **common, reason=reason, outcome="ok")
+    for other in tasks:
+        if other.status == "waiting":
+            other.status = "cancelled"
         other.closed_seq = run.head_seq
     _advance(db, run, at, xml, activation, task.data_ref)
     return run

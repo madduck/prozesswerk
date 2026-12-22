@@ -1,4 +1,4 @@
-"""Golden run: finance approval with named people and a lead (US-RUN-19, US-RUN-20).
+"""Golden run: finance approval with named people, a lead and a vote (US-RUN-19, US-RUN-20).
 
 The process is in examples/finance-approval/bundle. The scenario and its expected trace
 are here, in one place. Run `pytest --inline-snapshot=review` to see proposed changes, and
@@ -27,6 +27,8 @@ def test_finance_approval_names_people_and_the_lead_submits(process) -> None:
     run.task("submit_link").act(
         by="mary", at="10:00", choice="count", url="https://example.org/doc"
     )
+    run.task("vote").act(by="mary", at="10:30", choice="count")
+    run.task("vote").act(by="ben", at="11:00", choice="count")
 
     assert run.status == "completed"
     assert run.trace() == snapshot(
@@ -88,7 +90,39 @@ def test_finance_approval_names_people_and_the_lead_submits(process) -> None:
                 "outcome": "ok",
             },
             {"at": "10:00", "type": "StepCompleted", "step": "submit_link"},
-            {"at": "10:00", "type": "RunCompleted"},
+            {
+                "at": "10:00",
+                "type": "StepActivated",
+                "step": "vote",
+                "actors": ["mary", "ben"],
+            },
+            {"at": "10:00", "type": "TaskCreated", "step": "vote", "actor": "mary"},
+            {"at": "10:00", "type": "TaskCreated", "step": "vote", "actor": "ben"},
+            {
+                "at": "10:30",
+                "type": "TaskSubmitted",
+                "step": "vote",
+                "actor": "mary",
+                "choice": "count",
+                "has_data": False,
+            },
+            {
+                "at": "11:00",
+                "type": "TaskSubmitted",
+                "step": "vote",
+                "actor": "ben",
+                "choice": "count",
+                "has_data": False,
+            },
+            {
+                "at": "11:00",
+                "type": "ActivationClosed",
+                "step": "vote",
+                "reason": "quorum",
+                "outcome": "ok",
+            },
+            {"at": "11:00", "type": "StepCompleted", "step": "vote"},
+            {"at": "11:00", "type": "RunCompleted"},
         ]
     )
     assert run.state() == snapshot(
@@ -96,6 +130,7 @@ def test_finance_approval_names_people_and_the_lead_submits(process) -> None:
             "activations": [
                 {"step": "name_people", "close_reason": "completion", "outcome": "ok"},
                 {"step": "submit_link", "close_reason": "completion", "outcome": "ok"},
+                {"step": "vote", "close_reason": "quorum", "outcome": "ok"},
             ],
             "tasks": [
                 {
@@ -110,6 +145,81 @@ def test_finance_approval_names_people_and_the_lead_submits(process) -> None:
                     "status": "submitted",
                     "choice": "count",
                 },
+                {
+                    "step": "vote",
+                    "actor": "mary",
+                    "status": "submitted",
+                    "choice": "count",
+                },
+                {
+                    "step": "vote",
+                    "actor": "ben",
+                    "status": "submitted",
+                    "choice": "count",
+                },
+            ],
+        }
+    )
+
+
+def test_finance_vote_stays_open_until_everyone_counts(process) -> None:
+    """Ben has not counted, so the round stays open and the run keeps going."""
+    run = process.deploy("finance-approval", groups={"Finance": ["ben", "mary", "joe"]})
+
+    run.start(by="ben", at="09:00")
+    run.task("name_people").act(
+        by="ben",
+        at="09:10",
+        choice="count",
+        people=[str(_USERS["ben"]), str(_USERS["mary"])],
+        lead=str(_USERS["mary"]),
+    )
+    run.task("submit_link").act(
+        by="mary", at="10:00", choice="count", url="https://example.org/doc"
+    )
+    run.task("vote").act(by="mary", at="10:30", choice="count")
+
+    assert run.status == "running"
+    assert run.trace()[-2:] == snapshot(
+        [
+            {"at": "10:00", "type": "TaskCreated", "step": "vote", "actor": "ben"},
+            {
+                "at": "10:30",
+                "type": "TaskSubmitted",
+                "step": "vote",
+                "actor": "mary",
+                "choice": "count",
+                "has_data": False,
+            },
+        ]
+    )
+    assert run.state() == snapshot(
+        {
+            "activations": [
+                {"step": "name_people", "close_reason": "completion", "outcome": "ok"},
+                {"step": "submit_link", "close_reason": "completion", "outcome": "ok"},
+                {"step": "vote", "close_reason": None, "outcome": None},
+            ],
+            "tasks": [
+                {
+                    "step": "name_people",
+                    "actor": "ben",
+                    "status": "submitted",
+                    "choice": "count",
+                },
+                {
+                    "step": "submit_link",
+                    "actor": "mary",
+                    "status": "submitted",
+                    "choice": "count",
+                },
+                {
+                    "step": "vote",
+                    "actor": "mary",
+                    "status": "submitted",
+                    "choice": "count",
+                },
+                {"step": "vote", "actor": "ben", "status": "waiting"},
             ],
         }
     )

@@ -40,6 +40,11 @@ default is not allowed, so a step that must allow blocking says so.
 
 ## History
 
+- 2026-12-22: First cut. Only `count` votes are built, with the built-in quorums
+  `all` and `one`. Reaching quorum closes the round as `ok` with close reason
+  `quorum`, and the step auto-advances. There is no manual close, `veto`,
+  `note`, proxy vote, deadline or forced advance yet. A round below quorum stays
+  open.
 - 2026-12-16: Record voting closure with the shared activation event (ADR-0062).
 
 - 2026-12-16: Scope voting rules to explicit voting steps (ADR-0062).

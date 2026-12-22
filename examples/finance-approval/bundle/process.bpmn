@@ -38,7 +38,16 @@
             "pattern": "^https://[^/\\s@\\x00-\\x1f\\x7f]+(/[^\\s\\x00-\\x1f\\x7f]*)?$"}}}</pw:form>
       </extensionElements>
     </userTask>
-    <sequenceFlow id="f2" sourceRef="submit_link" targetRef="end"/>
+    <sequenceFlow id="f2" sourceRef="submit_link" targetRef="vote"/>
+
+    <userTask id="vote" name="Vote">
+      <extensionElements>
+        <pw:actor source="field" step="name_people" field="people"/>
+        <pw:label action="Give thumbs-up" done="Thumbs-up given"/>
+        <pw:quorum expr="all"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="f3" sourceRef="vote" targetRef="end"/>
 
     <endEvent id="end"/>
   </process>

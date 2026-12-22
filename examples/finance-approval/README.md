@@ -16,21 +16,20 @@ list below says what is missing and why.
 3. **Submit link.** The lead submits one `url`. The form accepts only an `https`
    link with a host. It refuses user names and passwords in the link, spaces and
    control characters. The schema's `pattern` does this check.
-4. **End.** The run completes after one submission.
+4. **Vote.** Each person named in `people` gives a thumbs-up. The step is a
+   voting step with `pw:quorum expr="all"` (ADR-0062). Each person counts once.
+   The round stays open until everyone named has counted. Then it closes as
+   `ok`, and the run completes (ADR-0040). The named people are the actors, so
+   the lead also counts.
 
 ## What is not in the bundle
 
 The engine cannot express these parts today. This sample does not add engine
 features to work around them.
 
-- **The vote with everyone's thumbs-up (spec step 4).** Not built, and left out
-  of this bundle on purpose. The voting rules are in `docs/processes.md` and
-  ADR-0040, but the code does not implement them. Deploy refuses `pw:quorum`,
-  and checklists refuse any completion other than `one` (`checklist.py`). The
-  vote would use `count` as the choice, because only `count` counts toward
-  quorum. The spec's word "approve" is not in the vocabulary
-  (`docs/processes.md`, Voting steps). Tracked in
-  `docs/notes-to-future-self.md`.
+- **Majority, veto, notes, proxy votes, manual close and deadlines.** Not built.
+  The vote in this bundle uses only `count` and `all` (ADR-0040). The spec's
+  other voting rules stay planned.
 - **Link checks from ADR-0082.** ADR-0082 requires the engine to check `https`,
   user information and the host at deploy and at submission. The code has none
   of these checks, and `format: "uri"` is not enforced (no `rfc3987` package is
@@ -66,6 +65,10 @@ administrator:
    then reads its `head_seq` with `pwk tasks show TASK_ID`. Submit the link with
    `pwk tasks submit TASK_ID --head-seq N --data '{"url": "https://example.org/doc"}'`.
    The link must start with `https://`.
+9. Each person named in `people` counts the vote. Find the task with
+   `pwk tasks list`, then submit it with
+   `pwk tasks submit TASK_ID --head-seq N`. Omit `--data`, because the vote has
+   no form. The run completes after the last count.
 
 ## Webhook receiver (not connected)
 

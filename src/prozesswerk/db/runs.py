@@ -121,7 +121,9 @@ class Activation(SQLModel, table=True):
         sa.CheckConstraint(
             "(status = 'open' AND closed_at IS NULL AND close_reason IS NULL AND outcome IS NULL) "
             "OR (status = 'closed' AND closed_at IS NOT NULL "
-            "AND close_reason IS NOT DISTINCT FROM 'completion' AND outcome IS NOT DISTINCT FROM 'ok')",
+            "AND (close_reason IS NOT DISTINCT FROM 'completion' "
+            "OR close_reason IS NOT DISTINCT FROM 'quorum') "
+            "AND outcome IS NOT DISTINCT FROM 'ok')",
             name="activation_closure",
         ),
         sa.CheckConstraint(

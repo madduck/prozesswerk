@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from uuid import UUID
 
 from ..db.runs import Activation, Event, Run, RunParticipant, Task
-from .bpmn import BPMN, PW, parse_bpmn
+from .bpmn import BPMN, PW, completion_rule, parse_bpmn
 from .director import replay
 
 
@@ -18,9 +18,10 @@ def compare(
     named_people: Sequence[RunParticipant],
 ) -> list[str]:
     """Report divergent projections without reading live actors or form values."""
+    document = parse_bpmn(xml)
     participants = {
         step.attrib["id"]: actor.attrib.get("ref")
-        for step in parse_bpmn(xml).process.findall(f"{{{BPMN}}}userTask")
+        for step in document.process.findall(f"{{{BPMN}}}userTask")
         for actor in step.findall(f"{{{BPMN}}}extensionElements/{{{PW}}}actor")
     }
     problems: set[str] = set()
@@ -58,6 +59,7 @@ def compare(
         )
         cause = first
         parent = None
+        fresh = False
         while True:
             progress = replay(xml, completed)
             active = {a.step_id for a in opened.values() if a.status == "open"}
@@ -76,8 +78,6 @@ def compare(
                 pending.remove(step)
                 aid = UUID(str(p["activation_id"]))
                 new[step] = aid
-                if (p["completion_expr"], p["completion_result"]) != ("one", 1):
-                    problems.add("completion")
                 members = p["actors"]
                 if (
                     not isinstance(members, list)
@@ -87,6 +87,12 @@ def compare(
                     or p["parent_activation_id"] != (str(parent) if parent else None)
                 ):
                     raise ValueError
+                _, expr = completion_rule(document, step)
+                if (p["completion_expr"], p["completion_result"]) != (
+                    expr,
+                    len(members) if expr == "all" else 1,
+                ):
+                    problems.add("completion")
                 waiting.update((aid, UUID(member)) for member in members)
                 opened[aid] = Activation(
                     id=aid,
@@ -101,10 +107,10 @@ def compare(
                     caused_by_seq=cause.seq,
                     parent_activation_id=parent,
                 )
-            if parent and cause.payload["successors"] != [
-                str(new[s]) for s in sorted(new)
-            ]:
-                raise ValueError
+            if fresh:
+                if cause.payload["successors"] != [str(new[s]) for s in sorted(new)]:
+                    raise ValueError
+                fresh = False
             while waiting:
                 event = take("TaskCreated")
                 p = event.payload
@@ -165,24 +171,32 @@ def compare(
             task.source = str(p["source"])
             task.choice = str(p["choice"])
             task.data_ref = UUID(str(p["data_ref"])) if p["data_ref"] else None
+            if (p["activation_id"], p["step"]) != (str(parent), activation.step_id):
+                raise ValueError
+            round_tasks = [o for o in assigned.values() if o.activation_id == parent]
+            counted = sum(o.status == "submitted" for o in round_tasks)
+            _, expr = completion_rule(document, activation.step_id)
+            if counted < (len(round_tasks) if expr == "all" else 1):
+                continue
             close = take("ActivationClosed")
             activation.status = "closed"
             activation.close_reason = str(close.payload["reason"])
             activation.outcome = str(close.payload["outcome"])
             activation.closed_at = close.recorded_at
-            activation.count_total = 1
+            activation.count_total = counted
             for other in assigned.values():
                 if other.activation_id == parent:
                     other.closed_seq = seq
                     if other.status == "waiting":
                         other.status = "cancelled"
             cause = take("StepCompleted")
+            fresh = True
             if cause.payload["output"] != {
                 "outcome": activation.outcome,
                 "data_ref": p["data_ref"],
             }:
                 raise ValueError
-            for item in (event, close, cause):
+            for item in (close, cause):
                 if (item.payload["activation_id"], item.payload["step"]) != (
                     str(parent),
                     activation.step_id,

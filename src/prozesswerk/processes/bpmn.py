@@ -117,3 +117,22 @@ def parse_bpmn(data: bytes) -> Document:
     if len(root) != 1:
         raise DefinitionError("process_count", "definitions", lines[root], 1)
     return Document(root[0], lines, columns)
+
+
+def completion_rule(document: Document, step: str) -> tuple[str, str]:
+    """Return the close reason and completion expression of a user task.
+
+    A voting step declares `pw:quorum` and closes as `quorum`. Any other step
+    declares `pw:completion`, which defaults to `one`, and closes as `completion`.
+    """
+    task = next(
+        node
+        for node in document.process.findall(f"{{{BPMN}}}userTask")
+        if node.attrib["id"] == step
+    )
+    extensions = f"{{{BPMN}}}extensionElements/{{{PW}}}"
+    vote = task.find(extensions + "quorum")
+    if vote is not None:
+        return "quorum", vote.attrib["expr"]
+    work = task.find(extensions + "completion")
+    return "completion", "one" if work is None else work.attrib["expr"]

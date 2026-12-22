@@ -32,6 +32,7 @@ _ATTRIBUTES = {
     _P + "startRule": {"kind", "ref"},
     _P + "label": {"action", "done"},
     _P + "completion": {"expr"},
+    _P + "quorum": {"expr"},
     _P + "form": set[str](),
     _P + "startForm": set[str](),
     _P + "proxy": set[str](),
@@ -194,12 +195,18 @@ def check_bundle(raw: bytes) -> Checklist:
                 "actor",
                 "label",
                 "completion",
+                "quorum",
                 "form",
                 "input",
                 "deliverable",
                 "proxy",
             }
         )
+        if (
+            node.find(f"{_EXT}/{_P}quorum") is not None
+            and node.find(f"{_EXT}/{_P}completion") is not None
+        ):
+            raise doc.error("conflicting_completion", node)
         seen: set[tuple[str, str, str]] = set()
         for child in extensions[0]:
             name = child.tag.removeprefix(_P)
@@ -235,6 +242,8 @@ def check_bundle(raw: bytes) -> Checklist:
             allowed.remove(name)
             if name == "completion" and child.get("expr") != "one":
                 raise doc.error("unsupported_completion", child)
+            if name == "quorum" and child.get("expr") not in ("all", "one"):
+                raise doc.error("unsupported_quorum", child)
             if name == "actor":
                 source = child.get("source")
                 if source == "field":

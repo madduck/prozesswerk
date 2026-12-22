@@ -36,6 +36,33 @@ def test_team_signoff(completion: str) -> None:
     assert result.forms["draft"]["required"] == ["summary"]
 
 
+@pytest.mark.parametrize("quorum", ["all", "one"])
+def test_voting_step_accepts_all_and_one(quorum: str) -> None:
+    """A voting step may require every actor or one, and nothing else (ADR-0062)."""
+    xml = _EXAMPLE.replace(_ONE, f'<pw:quorum expr="{quorum}"/>')
+    assert set(check_bundle(_archive(xml)).forms) == {
+        "draft",
+        "joe_task",
+        "alice_task",
+        "finalise",
+    }
+
+
+@pytest.mark.parametrize(
+    ("quorum", "code"),
+    [
+        ('<pw:quorum expr="majority"/>', "unsupported_quorum"),
+        ('<pw:quorum expr="count(2)"/>', "unsupported_quorum"),
+        ('<pw:quorum expr="all"/>' + _ONE, "conflicting_completion"),
+    ],
+)
+def test_voting_step_error_codes(quorum: str, code: str) -> None:
+    """Only built-in quorums are accepted, and a step cannot declare both rules."""
+    with pytest.raises(DefinitionError) as error:
+        check_bundle(_archive(_EXAMPLE.replace(_ONE, quorum, 1)))
+    assert error.value.code == code
+
+
 def test_starter_actor_is_accepted() -> None:
     """A step may go to the run's starter, without a participant (ADR-0092)."""
     xml = _EXAMPLE.replace('source="participant" ref="jane"', 'source="starter"')
@@ -60,7 +87,10 @@ def test_starter_actor_is_accepted() -> None:
         (_ONE, _ONE + "unexpected"),
         (_ONE, "</extensionElements><extensionElements>"),
         (_ONE, '<pw:completion expr="all"/>'),
-        (_ONE, '<pw:quorum expr="one"/>'),
+        (_ONE, '<pw:quorum expr="majority"/>'),
+        (_ONE, '<pw:quorum expr="count(2)"/>'),
+        (_ONE, "<pw:quorum/>"),
+        (_ONE, '<pw:quorum expr="all"/>' + _ONE),
         (_ONE, '<pw:completion expr="one"><pw:veto/></pw:completion>'),
         (_ONE, "<pw:unknown/>"),
         ('source="participant" ref="jane"', 'source="previous"'),
