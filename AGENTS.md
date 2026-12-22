@@ -167,8 +167,13 @@ bound. Changing it requires updating `docs/auth.md` and this file together.
   did not start.
 - The development database on port 15433 belongs to the agent. The agent may
   delete its data, reinitialise it, migrate it, and seed it. Its passwords are
-  in `.dev/`; use them through the tools, and never print or copy them into
-  output or files.
+  in `.dev/`.
+- `./.dev/` is explicitly on-limits: the agent owns it and may read, change and
+  recreate its files. Keep it in step with the database. Still never print its
+  secrets or copy them elsewhere.
+- `PROZESSWERK_TEST_DATABASE_URL` makes the database tests use an existing
+  PostgreSQL server instead of a container. It is for development only and must
+  not be set in CI.
 - Every other PostgreSQL server, including port 15432, is outside the agent's
   control. Do not start, stop, reset, or reconfigure it, and do not change its
   ports or data. If a step needs anything from it, stop and ask the user.
