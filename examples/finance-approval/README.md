@@ -9,30 +9,28 @@ list below says what is missing and why.
 1. **Start.** Anyone in the group `Finance` can start a run. The start rule is
    `kind="group"` with the participant `finance`, which names the group
    `Finance`. The engine checks the rule when a start is requested (ADR-0035).
-2. **Submit link.** One member of `Finance` submits one `url`. The form accepts
-   only an `https` link with a host. It refuses user names and passwords in the
-   link, spaces and control characters. The schema's `pattern` does this check.
-3. **End.** The run completes after one submission.
+2. **Name people.** The starter names one to ten members of `Finance` in
+   `people`, and one of them as `lead`. The form refuses anyone outside
+   `Finance` or inactive, repeats, and a lead who is not in `people` (ADR-0092).
+   The named people can see the run and get its notices.
+3. **Submit link.** The lead submits one `url`. The form accepts only an `https`
+   link with a host. It refuses user names and passwords in the link, spaces and
+   control characters. The schema's `pattern` does this check.
+4. **End.** The run completes after one submission.
 
 ## What is not in the bundle
 
 The engine cannot express these parts today. This sample does not add engine
 features to work around them.
 
-- **Naming participants and choosing the actor of step 2 (spec step 1 and the
-  step 2 actor).** The starter cannot name people for a run. A step's actor must
-  be a participant declared at deploy, the starter or the previous actors, and
-  checklists accept only declared participants. `first_participant` (ADR-0079)
-  chooses only the first step's actor, from one value. See
-  `src/prozesswerk/processes/checklist.py`, `docs/processes.md` (Actors) and
-  ADR-0052. The step 2 actor here is therefore a stand-in: the whole `Finance`
-  group. Any member can submit the link.
-- **The vote with everyone's thumbs-up (spec step 4).** The voting rules are in
-  `docs/processes.md` and ADR-0040, but the code does not implement them. Deploy
-  refuses `pw:quorum`, and checklists refuse any completion other than `one`
-  (`checklist.py`). The README says voting is planned. The vote would use
-  `count` as the choice, because only `count` counts toward quorum. The spec's
-  word "approve" is not in the vocabulary (`docs/processes.md`, Voting steps).
+- **The vote with everyone's thumbs-up (spec step 4).** Not built, and left out
+  of this bundle on purpose. The voting rules are in `docs/processes.md` and
+  ADR-0040, but the code does not implement them. Deploy refuses `pw:quorum`,
+  and checklists refuse any completion other than `one` (`checklist.py`). The
+  vote would use `count` as the choice, because only `count` counts toward
+  quorum. The spec's word "approve" is not in the vocabulary
+  (`docs/processes.md`, Voting steps). Tracked in
+  `docs/notes-to-future-self.md`.
 - **Link checks from ADR-0082.** ADR-0082 requires the engine to check `https`,
   user information and the host at deploy and at submission. The code has none
   of these checks, and `format: "uri"` is not enforced (no `rfc3987` package is
@@ -60,8 +58,12 @@ administrator:
 5. Deploy it as a designer: `pwk definitions deploy /tmp/finance-approval.zip`.
    Note the definition ID from `pwk definitions list`.
 6. Start a run as a `Finance` member: `pwk runs start DEFINITION_ID`.
-7. Find the task with `pwk tasks list`, then read its `head_seq` with
-   `pwk tasks show TASK_ID`. Submit the link with
+7. Name people as the starter. Find the task with `pwk tasks list`, then run
+   `pwk tasks show TASK_ID`. It gives the `head_seq` and the `candidates`, the
+   `Finance` members to choose from. Submit the choice with
+   `pwk tasks submit TASK_ID --head-seq N --data '{"people": ["USER_ID"], "lead": "USER_ID"}'`.
+8. Submit the link as the lead. The lead finds the task with `pwk tasks list`,
+   then reads its `head_seq` with `pwk tasks show TASK_ID`. Submit the link with
    `pwk tasks submit TASK_ID --head-seq N --data '{"url": "https://example.org/doc"}'`.
    The link must start with `https://`.
 

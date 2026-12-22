@@ -11,12 +11,26 @@
     </extensionElements>
 
     <startEvent id="start"/>
-    <sequenceFlow id="f0" sourceRef="start" targetRef="submit_link"/>
+    <sequenceFlow id="f0" sourceRef="start" targetRef="name_people"/>
 
-    <!-- Stand-in actor: the whole Finance group. The spec asks for one chosen person. -->
+    <userTask id="name_people" name="Name people">
+      <extensionElements>
+        <pw:actor source="starter"/>
+        <pw:label action="Name people" done="People named"/>
+        <pw:completion expr="one"/>
+        <pw:form>{"type": "object", "required": ["people", "lead"],
+          "properties": {
+            "people": {"type": "array", "minItems": 1, "maxItems": 10,
+              "uniqueItems": true, "items": {"type": "string", "maxLength": 36},
+              "x-pw-people": "finance"},
+            "lead": {"type": "string", "maxLength": 36, "x-pw-person": "people"}}}</pw:form>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="f1" sourceRef="name_people" targetRef="submit_link"/>
+
     <userTask id="submit_link" name="Submit link">
       <extensionElements>
-        <pw:actor source="participant" ref="finance"/>
+        <pw:actor source="field" step="name_people" field="lead"/>
         <pw:label action="Submit link" done="Link submitted"/>
         <pw:completion expr="one"/>
         <pw:form>{"type": "object", "required": ["url"],
@@ -24,7 +38,7 @@
             "pattern": "^https://[^/\\s@\\x00-\\x1f\\x7f]+(/[^\\s\\x00-\\x1f\\x7f]*)?$"}}}</pw:form>
       </extensionElements>
     </userTask>
-    <sequenceFlow id="f1" sourceRef="submit_link" targetRef="end"/>
+    <sequenceFlow id="f2" sourceRef="submit_link" targetRef="end"/>
 
     <endEvent id="end"/>
   </process>
