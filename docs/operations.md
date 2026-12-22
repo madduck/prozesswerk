@@ -369,7 +369,7 @@ For a trusted proxy on the same host, start the listener with:
 
 ```sh
 uv run uvicorn prozesswerk.api.server:create_server --factory \
-  --host 127.0.0.1 --port 8000 --no-access-log --forwarded-allow-ips 127.0.0.1
+  --host 127.0.0.1 --port 8002 --no-access-log --forwarded-allow-ips 127.0.0.1
 ```
 
 Only trust forwarded client addresses from the proxy. The API uses this address

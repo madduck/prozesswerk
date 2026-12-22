@@ -47,7 +47,7 @@ when files change and listens on `127.0.0.1`.
 To sign in as `jane` with the CLI, run:
 
 ```sh
-export PROZESSWERK_SERVER=http://127.0.0.1:8002
+export PROZESSWERK_SERVER=http://localhost:8002
 uv run --locked pwk auth login --local jane
 uv run --locked pwk auth whoami
 ```
