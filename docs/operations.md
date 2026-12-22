@@ -131,9 +131,10 @@ log entry records a retirement.
 
 A binding's host must resolve only to public addresses (T-21). The engine checks
 the answers when a binding is set, and again at delivery, and connects only to
-an address it has checked. Private, loopback, link-local and other non-public
-addresses are refused. No setting relaxes this rule. URLs must use HTTPS, with
-no credentials or fragment.
+an address it has checked. Private, link-local and other non-public addresses
+are refused. Loopback addresses are refused unless the
+[development flag](#development-flag) is on. URLs must use HTTPS, with no
+credentials or fragment.
 
 ## PostgreSQL roles
 
@@ -506,6 +507,12 @@ Any local process that serves a listed `localhost` port receives the user’s
 credentials for that origin. It can read API responses and open
 cookie-authenticated sockets. Remove the origin, or turn the flag off, and
 restart the engine to remove that access.
+
+When the flag is on, a webhook target may also resolve to loopback: `localhost`,
+`127.0.0.1` or `::1`. Private, link-local and other non-public addresses stay
+refused. Deliveries still use HTTPS. An administrator can then bind a webhook to
+a service on the same machine, such as a database or admin port. The engine
+cannot tell what listens there, so use this only with a development server.
 
 ## Decisions
 

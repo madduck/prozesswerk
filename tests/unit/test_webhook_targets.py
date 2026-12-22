@@ -4,6 +4,7 @@ import socket
 
 import pytest
 
+from prozesswerk.config.dev import ALLOW_HTTP_LOCALHOST
 from prozesswerk.notifications.targets import (
     Unresolvable,
     UnsafeTarget,
@@ -99,3 +100,54 @@ def test_system_resolver_answers_for_localhost() -> None:
     answers = system_resolver("localhost")
     assert answers
     assert all(address in {"127.0.0.1", "::1"} for address in answers)
+
+
+@pytest.mark.parametrize(
+    "addresses",
+    [["127.0.0.1"], ["::1"], ["::ffff:127.0.0.1"], ["127.0.0.1", "::1"]],
+)
+def test_loopback_names_are_allowed_with_the_dev_flag(
+    monkeypatch: pytest.MonkeyPatch, addresses: list[str]
+) -> None:
+    monkeypatch.setenv(ALLOW_HTTP_LOCALHOST, "1")
+    assert public_addresses("localhost", lambda host: addresses) == addresses
+
+
+@pytest.mark.parametrize(
+    "addresses",
+    [
+        ["10.0.0.5"],
+        ["169.254.169.254"],
+        ["0.0.0.0"],
+        ["100.64.0.1"],
+        ["fe80::1"],
+        ["fc00::1"],
+        ["::ffff:10.0.0.5"],
+        ["127.0.0.1", "10.0.0.5"],
+    ],
+)
+def test_private_and_link_local_names_stay_refused_with_the_dev_flag(
+    monkeypatch: pytest.MonkeyPatch, addresses: list[str]
+) -> None:
+    monkeypatch.setenv(ALLOW_HTTP_LOCALHOST, "1")
+    with pytest.raises(UnsafeTarget):
+        public_addresses("internal.example.org", lambda host: addresses)
+
+
+@pytest.mark.parametrize(
+    ("literal", "allowed"),
+    [("127.0.0.1", True), ("::1", True), ("10.0.0.5", False)],
+)
+def test_ip_literals_with_the_dev_flag(
+    monkeypatch: pytest.MonkeyPatch, literal: str, allowed: bool
+) -> None:
+    monkeypatch.setenv(ALLOW_HTTP_LOCALHOST, "1")
+
+    def never(name: str) -> list[str]:
+        raise AssertionError(f"resolved {name}")
+
+    if allowed:
+        assert public_addresses(literal, never) == [literal]
+    else:
+        with pytest.raises(UnsafeTarget):
+            public_addresses(literal, never)

@@ -104,7 +104,8 @@ def bind(
     """Create or re-point a binding. A new binding gets a secret, returned once.
 
     The name must be declared by the process's latest version. The host must
-    resolve to public addresses only, now and at delivery (T-21).
+    resolve to public addresses only, now and at delivery (T-21). With the
+    development flag on, loopback also counts (ADR-0095).
 
     Raises:
         PermissionError: The actor is not an administrator.

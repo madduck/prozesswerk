@@ -19,6 +19,7 @@ from sqlmodel import Session, select
 
 from prozesswerk.api.server import create_server
 from prozesswerk.auth.credentials import CredentialKeys
+from prozesswerk.config.dev import ALLOW_HTTP_LOCALHOST
 from prozesswerk.db.notifications import Notification, WebhookBinding
 from prozesswerk.notifications.bindings import seal
 from prozesswerk.notifications.delivery import DeliveryFailed, deliver, sign
@@ -366,6 +367,36 @@ def test_ip_literal_with_port_keeps_both_in_the_request(app_database: Engine) ->
     assert request.url.host == address
     assert request.url.port == 8443
     assert request.headers["host"] == f"[{address}]:8443"
+
+
+@pytest.mark.story("US-NTF-03")
+def test_dev_flag_posts_over_https_to_the_checked_loopback_address(
+    app_database: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(ALLOW_HTTP_LOCALHOST, "1")
+    row_id = _queue_row(app_database, "https://localhost:8443/hooks/finance")
+    seen: list[httpx2.Request] = []
+    resolve = _resolver({"localhost": ["127.0.0.1"]})
+    deliver(app_database, KEYS, _transport(seen), resolve, _clock, row_id)
+    (request,) = seen
+    assert request.url.scheme == "https"
+    assert request.url.host == "127.0.0.1"
+    assert request.url.port == 8443
+    assert request.headers["host"] == "localhost:8443"
+    assert request.extensions["sni_hostname"] == "localhost"
+
+
+@pytest.mark.story("US-NTF-03")
+def test_loopback_target_is_refused_without_the_dev_flag(
+    app_database: Engine,
+) -> None:
+    row_id = _queue_row(app_database, "https://localhost:8443/hooks/finance")
+    seen: list[httpx2.Request] = []
+    resolve = _resolver({"localhost": ["127.0.0.1"]})
+    with pytest.raises(DeliveryFailed) as failure:
+        deliver(app_database, KEYS, _transport(seen), resolve, _clock, row_id)
+    assert failure.value.error_class == "unsafe_target"
+    assert seen == []
 
 
 def test_consumer_delivers_queued_events(app_database: Engine) -> None:

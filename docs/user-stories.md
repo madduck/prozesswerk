@@ -496,8 +496,9 @@ events a process declares, so I can react without polling.
 to send webhooks to private or loopback addresses, so a designer cannot aim a
 webhook at the internal network.
 
-- A webhook URL that resolves to a private, loopback or link-local address is
-  refused.
+- A webhook URL that resolves to a private or link-local address is refused.
+- A webhook URL that resolves to a loopback address is refused, unless the
+  development flag `PROZESSWERK_DEV_ALLOW_HTTP_LOCALHOST` is on (ADR-0095).
 - The check applies after DNS resolution.
 
 **US-NTF-04. Notification bodies.** As an auditor, I see that a notification was

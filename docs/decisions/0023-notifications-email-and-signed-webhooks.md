@@ -51,3 +51,6 @@ Other channels are out of scope until recorded here.
   but a retried event may arrive after later events of its run.
 - 2026-12-22: Delivery order is per `seq`, not per arrival. Receivers sort a
   run's events by the envelope's `seq` (ADR-0094, ADR-0093).
+- 2026-12-22: Development exception. With `PROZESSWERK_DEV_ALLOW_HTTP_LOCALHOST`
+  on, loopback webhook targets (`localhost`, `127.0.0.1`, `::1`) are allowed.
+  Private and link-local addresses stay refused (ADR-0095).

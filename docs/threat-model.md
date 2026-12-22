@@ -147,11 +147,14 @@ set is refused.
 **T-21. Server-side request forgery.** A webhook URL points at an internal
 address, or resolves to one after the check. _Control:_ the private-address
 rule, applied after DNS resolution when the binding is set and again at delivery
-(ADR-0023, ADR-0093). Redirects are not followed. Connections are made to the
-address that was checked. _Test:_ `tests/unit/test_webhook_targets.py` and
-`tests/integration/test_webhook_delivery.py`. They refuse loopback, link-local
-and private addresses, and a changed answer at delivery. A redirect is refused,
-not followed (`test_redirect_is_not_followed`).
+(ADR-0023, ADR-0093). Loopback is allowed only while the development flag is on
+(ADR-0095). Redirects are not followed. Connections are made to the address that
+was checked. _Test:_ `tests/unit/test_webhook_targets.py` and
+`tests/integration/test_webhook_delivery.py`. They refuse loopback without the
+flag, refuse link-local and private addresses with or without it, and refuse a
+changed answer at delivery. A redirect is refused, not followed
+(`test_redirect_is_not_followed`). _Residual:_ with the flag on, an
+administrator can aim a binding at a service on the same machine.
 
 **T-22. Webhook receiver replays old messages (planned).** _Control:_ Standard
 Webhooks timestamp, with a five-minute tolerance, and the event id for

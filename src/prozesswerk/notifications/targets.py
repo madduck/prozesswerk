@@ -1,8 +1,13 @@
-"""Refuse webhook targets that are not globally routable (T-21, ADR-0093)."""
+"""Refuse webhook targets that are not globally routable (T-21, ADR-0093).
+
+Loopback is also allowed while the development flag is on (ADR-0095).
+"""
 
 import socket
 from collections.abc import Callable
 from ipaddress import IPv4Address, IPv6Address, ip_address
+
+from ..config.dev import allow_http_localhost
 
 Resolver = Callable[[str], list[str]]
 
@@ -26,14 +31,15 @@ def _public(address: str) -> bool:
     parsed: IPv4Address | IPv6Address = ip_address(address)
     if isinstance(parsed, IPv6Address) and parsed.ipv4_mapped is not None:
         parsed = parsed.ipv4_mapped
-    return parsed.is_global
+    return parsed.is_global or (allow_http_localhost() and parsed.is_loopback)
 
 
 def public_addresses(host: str, resolve: Resolver) -> list[str]:
     """Resolve a host and return its addresses, refusing any that are not public.
 
     An IP literal is checked without resolution. A name must resolve, and every
-    address it resolves to must be public, so a mixed answer is refused.
+    address it resolves to must be public, so a mixed answer is refused. With the
+    development flag on, loopback counts as public.
 
     Raises:
         Unresolvable: The lookup failed, for example with no such name or a
