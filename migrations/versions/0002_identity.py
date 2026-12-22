@@ -63,6 +63,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Refuse to discard users and groups except the seeded Administrators group."""
+    op.execute('LOCK TABLE "user", "group" IN ACCESS EXCLUSIVE MODE')
     op.execute("""
         DO $$ BEGIN
             IF EXISTS (SELECT FROM "user")

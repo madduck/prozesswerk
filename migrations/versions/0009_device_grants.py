@@ -26,6 +26,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Refuse to discard unfinished device logins, which users can still complete."""
+    op.execute("LOCK TABLE device_grant IN ACCESS EXCLUSIVE MODE")
     op.execute("""
         DO $$ BEGIN
             IF EXISTS (SELECT FROM device_grant) THEN

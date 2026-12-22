@@ -45,6 +45,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Refuse to discard sessions and revocation events."""
+    op.execute("LOCK TABLE session, spent_refresh IN ACCESS EXCLUSIVE MODE")
     op.execute("""
         DO $$ BEGIN
             IF EXISTS (SELECT FROM session) OR EXISTS (SELECT FROM spent_refresh) THEN

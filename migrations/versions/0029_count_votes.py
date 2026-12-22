@@ -30,6 +30,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Refuse to discard voting closures, which events cannot rebuild as completions."""
+    op.execute("LOCK TABLE activation IN ACCESS EXCLUSIVE MODE")
     op.execute("""
         DO $$ BEGIN
             IF EXISTS (SELECT FROM activation WHERE close_reason = 'quorum') THEN

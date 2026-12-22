@@ -20,6 +20,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Refuse to discard login counters, which lock accounts until they expire."""
+    op.execute("LOCK TABLE login_failures IN ACCESS EXCLUSIVE MODE")
     op.execute("""
         DO $$ BEGIN
             IF EXISTS (SELECT FROM login_failures) THEN

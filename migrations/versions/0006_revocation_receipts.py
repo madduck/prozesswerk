@@ -22,6 +22,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Refuse to discard revocation receipts, which replay a stored answer."""
+    op.execute("LOCK TABLE revocation_receipt IN ACCESS EXCLUSIVE MODE")
     op.execute("""
         DO $$ BEGIN
             IF EXISTS (SELECT FROM revocation_receipt) THEN

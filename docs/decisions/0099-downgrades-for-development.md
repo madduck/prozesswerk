@@ -128,3 +128,5 @@ downgrade needs a guard and a test in the same change.
   for login counters, login requests, device logins and retry receipts. Tests
   added for every existing guard. The may-run list now holds only caches,
   renames, value swaps and indexes.
+- 2026-12-22: Guards take an ACCESS EXCLUSIVE lock on the tables they check,
+  before the check, so a row inserted concurrently cannot escape the guard.

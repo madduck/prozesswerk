@@ -22,6 +22,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Refuse to discard cancelled runs and their cancellation events."""
+    op.execute("LOCK TABLE run, event IN ACCESS EXCLUSIVE MODE")
     op.execute("""
         DO $$ BEGIN
             IF EXISTS (SELECT FROM run WHERE status = 'cancelled')

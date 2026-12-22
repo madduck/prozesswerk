@@ -82,6 +82,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Refuse to discard deployed definitions, then remove their bundle records."""
+    op.execute("LOCK TABLE definition IN ACCESS EXCLUSIVE MODE")
     op.execute("""
         DO $$ BEGIN
             IF EXISTS (SELECT FROM definition) THEN

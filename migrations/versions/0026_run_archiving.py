@@ -24,6 +24,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Refuse to discard archived runs and their archiving events."""
+    op.execute("LOCK TABLE run, event IN ACCESS EXCLUSIVE MODE")
     op.execute("""
         DO $$ BEGIN
             IF EXISTS (SELECT FROM run WHERE status = 'archived')

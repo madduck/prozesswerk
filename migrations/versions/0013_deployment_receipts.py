@@ -32,6 +32,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Refuse while deployment receipts or deployment events exist."""
+    op.execute("LOCK TABLE deployment_receipt IN ACCESS EXCLUSIVE MODE")
     op.execute("""
         DO $$ BEGIN
             IF EXISTS (SELECT FROM deployment_receipt) THEN

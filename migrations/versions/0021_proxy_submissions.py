@@ -37,6 +37,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Refuse to drop proxy submissions, whose reasons the event log keeps."""
+    op.execute("LOCK TABLE task IN ACCESS EXCLUSIVE MODE")
     op.execute("""
         DO $$ BEGIN
             IF EXISTS (SELECT FROM task WHERE source = 'proxy') THEN

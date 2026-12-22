@@ -1,3 +1,4 @@
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime
 from functools import partial
@@ -8,7 +9,8 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
-from sqlalchemy import Connection, inspect
+from sqlalchemy import Connection, event, inspect
+from sqlalchemy.engine.interfaces import DBAPICursor
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlmodel import Session, SQLModel
 
@@ -628,6 +630,54 @@ def test_downgrade_refuses_stored_data(
         _downgrade(session, target)
     assert _schema(session.connection()) == before
     assert _revision(session.connection()) == "0031"
+
+
+_CHECKED_TABLE = re.compile(r'FROM\s+"?(\w+)"?')
+_EXCLUSIVE_LOCKS = (
+    "SELECT c.relname FROM pg_locks l JOIN pg_class c ON c.oid = l.relation "
+    "WHERE l.pid = pg_backend_pid() AND l.locktype = 'relation' "
+    "AND l.mode = 'AccessExclusiveLock'"
+)
+
+
+@pytest.mark.parametrize(("target", "seed", "message"), _GUARDS)
+def test_downgrade_guard_locks_tables_before_check(
+    session: Session,
+    target: str,
+    seed: Callable[[Session], object],
+    message: str,
+) -> None:
+    """Hold ACCESS EXCLUSIVE on each checked table before the check runs.
+
+    Otherwise a row can be inserted between the check and the drop.
+    """
+    seed(session)
+    connection = session.connection()
+    checks: list[tuple[set[str], set[str]]] = []
+
+    def record(
+        _connection: Connection,
+        cursor: DBAPICursor,
+        statement: str,
+        _parameters: object,
+        _context: object,
+        _executemany: bool,
+    ) -> None:
+        if "DO $$" not in statement:
+            return
+        cursor.execute(_EXCLUSIVE_LOCKS)
+        locked = {row[0] for row in cursor.fetchall()}
+        checks.append((set(_CHECKED_TABLE.findall(statement)), locked))
+
+    event.listen(connection, "before_cursor_execute", record)
+    try:
+        with pytest.raises(DBAPIError, match=message), session.begin_nested():
+            _downgrade(session, target)
+    finally:
+        event.remove(connection, "before_cursor_execute", record)
+    assert checks
+    for tables, locked in checks:
+        assert tables <= locked
 
 
 @pytest.mark.parametrize(("target", "seed", "constraint"), _CONSTRAINTS)

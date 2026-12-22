@@ -115,6 +115,7 @@ def downgrade() -> None:
     if any exist, as voting closures do in revision 0029. Bindings hold sealed
     signing secrets (ADR-0096), which cannot be rebuilt, so it stops for them too.
     """
+    op.execute("LOCK TABLE notification, webhook_binding IN ACCESS EXCLUSIVE MODE")
     op.execute("""
         DO $$ BEGIN
             IF EXISTS (SELECT FROM notification) THEN

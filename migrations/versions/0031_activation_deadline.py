@@ -17,6 +17,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Refuse to discard stored activation deadlines."""
+    op.execute("LOCK TABLE activation IN ACCESS EXCLUSIVE MODE")
     op.execute("""
         DO $$ BEGIN
             IF EXISTS (SELECT FROM activation WHERE deadline_at IS NOT NULL) THEN

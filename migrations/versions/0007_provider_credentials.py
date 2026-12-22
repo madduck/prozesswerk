@@ -27,6 +27,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Refuse to discard stored provider credentials."""
+    op.execute("LOCK TABLE provider_credential IN ACCESS EXCLUSIVE MODE")
     op.execute("""
         DO $$ BEGIN
             IF EXISTS (SELECT FROM provider_credential) THEN

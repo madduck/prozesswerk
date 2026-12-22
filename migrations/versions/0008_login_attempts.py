@@ -22,6 +22,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Refuse to discard unfinished login requests, which users can still complete."""
+    op.execute("LOCK TABLE login_attempt IN ACCESS EXCLUSIVE MODE")
     op.execute("""
         DO $$ BEGIN
             IF EXISTS (SELECT FROM login_attempt) THEN

@@ -39,6 +39,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Refuse to discard the system log, then remove runtime grants."""
+    op.execute("LOCK TABLE system_event IN ACCESS EXCLUSIVE MODE")
     op.execute("""
         DO $$ BEGIN
             IF EXISTS (SELECT FROM system_event) THEN
