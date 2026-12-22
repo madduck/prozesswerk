@@ -98,9 +98,40 @@ retention rule that requires it.
   deadline or an escalation. The first strategies are closing the round and
   reassigning (ADR-0022, ADR-0043).
 - **A worker that fires timers.** Not built. Trigger: boundary timers are built.
-- **Webhook delivery.** Planned, with no code (ADR-0023, ADR-0049). An
-  escalation must fire its webhook when one is configured (ADR-0022). Trigger:
-  the first deployment that needs a webhook.
+- **Webhook escalation.** Escalation is not built, so no escalation event can
+  fire a webhook yet. An escalation must fire its webhook when one is configured
+  (ADR-0022). Trigger: escalation is built.
+
+## Deferred from the webhook slice (ADR-0093)
+
+- **Bearer auth mode.** Receivers that cannot verify signatures (ADR-0023).
+  Trigger: the first receiver that cannot verify.
+- **Secret rotation.** Today a binding's secret is replaced by deleting and
+  setting it again. Trigger: the first receiver that cannot accept a new secret
+  without downtime. The 24-hour overlap in `docs/api.md` stays planned until
+  then.
+- **Deliveries endpoint.** `GET /webhooks/{id}/deliveries`. Trigger: the first
+  integrator who asks for delivery history over the API.
+- **Pruning notifications (ADR-0050).** Rows grow without bound. Trigger: the
+  outbox passes a size an administrator wants to bound.
+- **Retries and `NotificationFailed`.** A failed attempt is not retried. The
+  receiver misses the event, and the row records why. Trigger: the first
+  receiver that is down for longer than a deployment accepts losing events.
+- **`NotificationSent` and `NotificationFailed` events (ADR-0050, US-NTF-04).**
+  Recording deliveries in the run's log. These events would change the run's
+  head sequence from the worker, so they need their own design. Trigger: an
+  auditor asks for delivery in the run's log.
+- **System webhooks and `/api/v1/webhooks` (ADR-0023, ADR-0043).** Trigger: the
+  first system event that an integrator needs.
+- **Email.** Trigger: a process needs a message that a webhook cannot serve
+  (ADR-0023, ADR-0048).
+- **A worker process of its own.** Delivery runs in the server process
+  (ADR-0093). Trigger: delivery competes with requests for resources, or a
+  second server process runs.
+- **Key ring outside federation.** Bindings need the identity provider settings.
+  Trigger: a deployment without an identity provider needs webhooks.
+- **Paged binding list.** `GET /webhook-bindings` returns everything. Trigger: a
+  deployment declares enough webhooks to make one response large.
 
 ## Deferred from the voting design
 

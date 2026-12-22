@@ -42,6 +42,7 @@ def test_public_names_are_allowed(addresses: list[str]) -> None:
         ["::ffff:127.0.0.1"],
         ["::ffff:10.0.0.5"],
         [_PUBLIC, "10.0.0.5"],
+        ["not-an-address"],
         [],
     ],
 )

@@ -71,13 +71,14 @@ do. ADR-0020 is verified, so the job queue can carry the outbox.
    are injected. No configuration can relax the rule.
 
 7. **Retries.** None. Each job makes one attempt. A failed attempt sets the row
-   to `failed` with `last_error_class` (`unsafe_target`, `transport` or
-   `http_<status>`), then raises, so PgQueuer records the failed job in its log.
-   A later event is delivered on its own.
+   to `failed` with `last_error_class` (`secret`, `unsafe_target`, `transport`
+   or `http_<status>`), then raises, so PgQueuer records the failed job in its
+   log. A later event is delivered on its own.
 
-8. **Order.** One consumer runs with a concurrency limit of one. Events of a run
-   reach a receiver in sequence order. A failed event leaves a gap, and nothing
-   resends it.
+8. **Order.** Each server process runs one consumer with a concurrency limit of
+   one. A single process delivers the events of a run in sequence order, and
+   several processes do not guarantee it. A failed event leaves a gap, and
+   nothing resends it.
 
 9. **Consumer placement.** The consumer runs in the server process, and only
    while the key ring is configured. ADR-0025 asks for one worker. A separate
@@ -96,8 +97,9 @@ do. ADR-0020 is verified, so the job queue can carry the outbox.
 
 A designer can name a webhook and its events in the bundle. A deployer can point
 it at an address, and move it later without a new version. A missing binding
-shows up as `unbound` rows, so the gap is visible. Delivery is at least once for
-each attempt, and in sequence order for the events that succeed.
+shows up as `unbound` rows, so the gap is visible. A crash during a call can
+repeat it, as ADR-0023 allows. Otherwise the events that succeed arrive in
+sequence order.
 
 Receivers get no retry. A receiver that is down for one event misses it. The
 run's events remain in the log, and an operator can see the failed rows. A
@@ -114,3 +116,5 @@ breaking configuration change, so it is left as a question for the maintainer.
 ## History
 
 - 2026-12-22: Accepted.
+- 2026-12-22: Delivery built. The error class `secret` covers a secret that
+  cannot be opened. Redirects are refused, and the consumer runs in the server.

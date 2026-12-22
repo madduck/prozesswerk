@@ -36,9 +36,10 @@ def public_addresses(host: str, resolve: Resolver) -> list[str]:
     """
     try:
         addresses = [host] if _literal(host) else resolve(host)
+        public = all(_public(address) for address in addresses)
     except (OSError, ValueError) as error:
         raise UnsafeTarget(host) from error
-    if not addresses or not all(_public(address) for address in addresses):
+    if not addresses or not public:
         raise UnsafeTarget(host)
     return addresses
 

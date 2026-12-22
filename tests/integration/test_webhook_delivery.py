@@ -1,0 +1,289 @@
+"""Deliver outbox rows to bound endpoints, through the queue (ADR-0093, ADR-0023)."""
+
+import asyncio
+import json
+import os
+from base64 import b64encode
+from collections.abc import Callable
+from datetime import datetime
+from functools import partial
+from uuid import UUID
+
+import httpx2
+import pytest
+from sqlalchemy import Engine
+from sqlmodel import Session, select
+
+from prozesswerk.api.server import create_server
+from prozesswerk.db.notifications import Notification, WebhookBinding
+from prozesswerk.notifications.delivery import DeliveryFailed, deliver, sign
+from prozesswerk.notifications.targets import Resolver
+from prozesswerk.processes.execution import start
+from prozesswerk.queue.worker import serve
+
+from .test_api import NOW
+from .test_provider_credentials import KEYS
+from .test_webhook_outbox import _AT, _bind, _deploy
+
+_SECRET = "whsec_test"
+_PUBLIC = "93.184.216.34"
+_HOOK = "https://example.org/hooks/finance"
+
+
+def _resolver(answers: dict[str, list[str]]) -> Resolver:
+    """Answer from a table, so a test can change an answer between two steps."""
+
+    def resolve(host: str) -> list[str]:
+        return answers[host]
+
+    return resolve
+
+
+def _clock() -> datetime:
+    return NOW
+
+
+def _queue_row(engine: Engine, url: str = _HOOK) -> UUID:
+    """Bind the draft's webhook, start a run, and return its outbox row ID."""
+    _bind(engine, url)
+    access, definition_id = _deploy(engine)
+    with Session(engine) as db, db.begin():
+        start(db, definition_id, access, _AT)
+    with Session(engine) as db:
+        return db.exec(select(Notification.id)).one()
+
+
+def _row(engine: Engine, row_id: UUID) -> Notification:
+    with Session(engine) as db:
+        row = db.get_one(Notification, row_id)
+        db.expunge(row)
+        return row
+
+
+def _transport(
+    seen: list[httpx2.Request], status: int = 204, error: bool = False
+) -> httpx2.MockTransport:
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        if error:
+            raise httpx2.ConnectError("refused", request=request)
+        return httpx2.Response(status)
+
+    return httpx2.MockTransport(handle)
+
+
+@pytest.mark.story("US-NTF-03")
+def test_signed_cloudevent_is_posted_to_the_checked_address(
+    app_database: Engine,
+) -> None:
+    row_id = _queue_row(app_database)
+    seen: list[httpx2.Request] = []
+    resolve = _resolver({"example.org": [_PUBLIC]})
+    deliver(app_database, KEYS, _transport(seen), resolve, _clock, row_id)
+    (request,) = seen
+    assert request.method == "POST"
+    assert request.url.host == _PUBLIC
+    assert request.url.path == "/hooks/finance"
+    assert request.headers["host"] == "example.org"
+    assert request.extensions["sni_hostname"] == "example.org"
+    assert request.headers["content-type"] == "application/cloudevents+json"
+    timestamp = int(NOW.timestamp())
+    assert request.headers["webhook-id"] == str(row_id)
+    assert request.headers["webhook-timestamp"] == str(timestamp)
+    expected = sign(_SECRET, str(row_id), timestamp, request.content)
+    assert request.headers["webhook-signature"] == expected
+    body = json.loads(request.content)
+    assert body["type"] == "prozesswerk.RunStarted"
+    assert body["process"] == "Draft" and body["webhook"] == "finance"
+    assert body["seq"] == 1 and body["data"]["schema_version"] == 1
+    row = _row(app_database, row_id)
+    assert (row.status, row.attempts, row.sent_at) == ("sent", 1, NOW)
+    assert row.last_error_class is None
+    deliver(app_database, KEYS, _transport(seen), resolve, _clock, row_id)
+    assert len(seen) == 1
+
+
+@pytest.mark.story("US-NTF-03")
+def test_address_that_turns_private_is_refused_at_delivery(
+    app_database: Engine,
+) -> None:
+    row_id = _queue_row(app_database)
+    answers = {"example.org": ["10.0.0.5"]}
+    seen: list[httpx2.Request] = []
+    with pytest.raises(DeliveryFailed) as failure:
+        deliver(
+            app_database,
+            KEYS,
+            _transport(seen),
+            _resolver(answers),
+            _clock,
+            row_id,
+        )
+    assert failure.value.error_class == "unsafe_target"
+    assert seen == []
+    row = _row(app_database, row_id)
+    assert (row.status, row.attempts, row.last_error_class) == (
+        "failed",
+        1,
+        "unsafe_target",
+    )
+
+
+@pytest.mark.parametrize(
+    ("transport", "error_class"),
+    [
+        (lambda seen: _transport(seen, status=500), "http_500"),
+        (lambda seen: _transport(seen, error=True), "transport"),
+    ],
+)
+def test_failed_attempt_is_recorded_once_and_raised(
+    app_database: Engine,
+    transport: Callable[[list[httpx2.Request]], httpx2.MockTransport],
+    error_class: str,
+) -> None:
+    row_id = _queue_row(app_database)
+    seen: list[httpx2.Request] = []
+    resolve = _resolver({"example.org": [_PUBLIC]})
+    with pytest.raises(DeliveryFailed) as failure:
+        deliver(app_database, KEYS, transport(seen), resolve, _clock, row_id)
+    assert failure.value.error_class == error_class
+    assert len(seen) == 1
+    row = _row(app_database, row_id)
+    assert (row.status, row.attempts, row.last_error_class) == (
+        "failed",
+        1,
+        error_class,
+    )
+
+
+def test_unreadable_secret_is_recorded_as_a_failure(app_database: Engine) -> None:
+    row_id = _queue_row(app_database)
+    with Session(app_database) as db, db.begin():
+        binding = db.get_one(WebhookBinding, ("Draft", "finance"))
+        binding.secret_ciphertext = binding.secret_ciphertext[:-1] + b"\x00"
+    seen: list[httpx2.Request] = []
+    resolve = _resolver({"example.org": [_PUBLIC]})
+    with pytest.raises(DeliveryFailed) as failure:
+        deliver(app_database, KEYS, _transport(seen), resolve, _clock, row_id)
+    assert failure.value.error_class == "secret"
+    assert seen == []
+
+
+def test_removed_binding_records_unbound_without_sending(
+    app_database: Engine,
+) -> None:
+    row_id = _queue_row(app_database)
+    with Session(app_database) as db, db.begin():
+        db.delete(db.get_one(WebhookBinding, ("Draft", "finance")))
+    seen: list[httpx2.Request] = []
+    resolve = _resolver({"example.org": [_PUBLIC]})
+    deliver(app_database, KEYS, _transport(seen), resolve, _clock, row_id)
+    assert seen == []
+    row = _row(app_database, row_id)
+    assert (row.status, row.reason) == ("failed", "unbound")
+
+
+def test_ip_literal_with_port_keeps_both_in_the_request(app_database: Engine) -> None:
+    address = "2606:2800:220:1:248:1893:25c8:1946"
+    row_id = _queue_row(app_database, f"https://[{address}]:8443/hooks/finance")
+    seen: list[httpx2.Request] = []
+    resolve = _resolver({})
+    deliver(app_database, KEYS, _transport(seen), resolve, _clock, row_id)
+    (request,) = seen
+    assert request.url.host == address
+    assert request.url.port == 8443
+    assert request.headers["host"] == f"[{address}]:8443"
+
+
+def test_consumer_delivers_queued_events(app_database: Engine) -> None:
+    row_id = _queue_row(app_database)
+    url = app_database.url.set(drivername="postgresql").render_as_string(
+        hide_password=False
+    )
+    seen: list[httpx2.Request] = []
+    deliver_one = partial(
+        deliver,
+        app_database,
+        KEYS,
+        _transport(seen),
+        _resolver({"example.org": [_PUBLIC]}),
+        _clock,
+    )
+
+    async def exercise() -> None:
+        stop = asyncio.Event()
+        consumer = asyncio.create_task(serve(url, deliver_one, stop))
+        for _ in range(100):
+            await asyncio.sleep(0.1)
+            if _row(app_database, row_id).status != "pending":
+                break
+        stop.set()
+        await consumer
+
+    asyncio.run(exercise())
+    assert _row(app_database, row_id).status == "sent"
+    assert len(seen) == 1
+
+
+@pytest.mark.parametrize("federated", [False, True])
+def test_server_runs_the_consumer_only_with_federation_keys(
+    app_database: Engine, monkeypatch: pytest.MonkeyPatch, federated: bool
+) -> None:
+    # Ambient federation settings must not decide the case under test.
+    for name in [
+        name for name in os.environ if name.startswith("PROZESSWERK_FEDERATION__")
+    ]:
+        monkeypatch.delenv(name)
+    monkeypatch.setenv("PROZESSWERK_AUTH__LOCAL_ENABLED", "true")
+    monkeypatch.setenv("PROZESSWERK_AUTH__LIMITS__PER_USERNAME", "3")
+    monkeypatch.setenv("PROZESSWERK_AUTH__LIMITS__PER_IP", "5")
+    monkeypatch.setenv("PROZESSWERK_AUTH__LIMITS__WINDOW", "PT1M")
+    monkeypatch.setenv("PROZESSWERK_SESSION__SIGNING_KEY", "test-only-" * 4)
+    monkeypatch.setenv("PROZESSWERK_SESSION__SESSION_TTL", "P1D")
+    if federated:
+        key = b64encode(b"a" * 32).decode()
+        monkeypatch.setenv("PROZESSWERK_FEDERATION__KEYS__ACTIVE", "test")
+        monkeypatch.setenv(
+            "PROZESSWERK_FEDERATION__KEYS__KEYS", json.dumps({"test": key})
+        )
+        monkeypatch.setenv(
+            "PROZESSWERK_FEDERATION__PROVIDER__ISSUER", "https://id.example.org"
+        )
+        monkeypatch.setenv("PROZESSWERK_FEDERATION__PROVIDER__CLIENT_ID", "test")
+        monkeypatch.setenv(
+            "PROZESSWERK_FEDERATION__PROVIDER__CLIENT_SECRET", "test-only"
+        )
+        monkeypatch.setenv(
+            "PROZESSWERK_FEDERATION__PROVIDER__CALLBACK",
+            "https://example.org/callback",
+        )
+    app = create_server()
+
+    async def exercise() -> None:
+        async with app.router.lifespan_context(app):
+            await asyncio.sleep(0.1)
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.story("US-NTF-03")
+def test_redirect_is_not_followed(app_database: Engine) -> None:
+    row_id = _queue_row(app_database)
+    seen: list[httpx2.Request] = []
+
+    def redirect(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        return httpx2.Response(302, headers={"location": "https://10.0.0.5/hook"})
+
+    resolve = _resolver({"example.org": [_PUBLIC]})
+    with pytest.raises(DeliveryFailed) as failure:
+        deliver(
+            app_database,
+            KEYS,
+            httpx2.MockTransport(redirect),
+            resolve,
+            _clock,
+            row_id,
+        )
+    assert failure.value.error_class == "http_302"
+    assert len(seen) == 1

@@ -189,7 +189,8 @@ cover:
 - Non-actors get `404` on a task (T-01).
 - Proxy refused for `forbid`, allowed for `allow` (T-04).
 - Header folding (T-17).
-- Private and redirected webhook addresses refused (T-21).
+- Private webhook addresses refused at binding and at delivery, and redirects
+  not followed (T-21).
 - Replayed webhook timestamps refused (T-22).
 - Secrets encrypted at rest and not returned after creation (T-23).
 - Form values never in a template or payload (T-25).

@@ -597,50 +597,55 @@ call and the commit, or a database outage at that moment.
 
 ## Notifications
 
-Two channels are planned: email and webhook. Nothing else in this version. Built
-so far: a webhook outbox row for each declared webhook that receives a run
-event, written in the event's transaction. Rows without a binding record
-`unbound`. Delivery, email and retries are planned.
+Two channels are planned: email and webhook. Built so far is the webhook
+channel, in one slice (ADR-0093). Email and retries are planned.
 
 - A notification is written to an outbox table in the same transaction as the
   event that causes it, then delivered by a background job. This is the same
-  pattern as service tasks.
-- **Email** is sent through a configured SMTP relay. The message carries the
-  task id and the step name (ADR-0047).
+  pattern as service tasks. Built for webhooks.
+- **Email** is planned. It is sent through a configured SMTP relay, and the
+  message carries the task id and the step name (ADR-0047).
 - **Webhook** is an HTTP POST whose body is a CloudEvents JSON envelope. The
   body is signed following the Standard Webhooks specification. Three headers
   carry the message: `webhook-id` (the delivery id), `webhook-timestamp`, and
   `webhook-signature`. The signature is HMAC-SHA256 over `id.timestamp.body`,
   using the per-webhook secret. Receivers reject timestamps more than five
   minutes from their clock, which stops a captured message being replayed later.
-- **Auth mode.** Each subscription uses `hmac` (default) or, if the receiver
-  cannot verify signatures, `bearer`. A bearer subscription sends a static token
-  in `Authorization`, and is recorded as weaker. Both modes are over TLS only.
-- Webhooks retry with the same backoff machinery as service tasks, then give up
-  and record `NotificationFailed`. A failed notification does not stop the
-  process.
+  Built.
+- **Auth mode.** Bindings use `hmac`, which is built. Bearer mode is planned: a
+  bearer subscription would send a static token in `Authorization`, and it is
+  recorded as weaker. Both modes are over TLS only.
+- **Retries** are planned. Today a webhook makes one attempt. A failed attempt
+  is recorded on its outbox row with an error class, and the job fails in the
+  queue's log. `NotificationFailed` is planned.
 - The webhook client refuses addresses in private, loopback and link-local
-  ranges, after DNS resolution, to prevent server-side request forgery.
-- Notifications are recorded as events with the channel and a delivery id. The
-  body of the notification is not stored in the event.
+  ranges, after DNS resolution, to prevent server-side request forgery. The
+  check runs when a binding is set and again at delivery, and the connection
+  uses the checked address (T-21, ADR-0093). Built.
+- Planned: `NotificationSent` and `NotificationFailed` events, which record the
+  channel and a delivery id, and never the body. Until they exist, the outbox
+  row is the delivery record.
 
 ### Webhooks
 
 Process webhooks come from declarations and bindings (ADR-0049). System webhooks
-are administrator subscriptions that receive system-log events (ADR-0043).
+are administrator subscriptions that receive system-log events (ADR-0043). The
+system webhooks are planned.
 
 - **Event types.** A declared webhook names the event types it receives.
 - **Scope.** A binding applies to one process, across all its versions.
 - **Payload.** Event metadata and payload as stored. Form values are never in
   the payload (ADR-0024).
-- **Envelope.** CloudEvents. `type` is `prozesswerk.<EventName>`, `subject` is
-  the run id, and `id` is the run id and sequence number, so a receiver can
+- **Envelope.** CloudEvents 1.0. `type` is `prozesswerk.<EventName>`, `subject`
+  is the run id, and `id` is `<run id>:<sequence number>`, so a receiver can
   de-duplicate.
 - **Signing.** Standard Webhooks headers; receivers reject timestamps more than
   five minutes from their clock.
-- **Delivery.** At least once. Events for one run are sent in sequence order. A
-  delivery that exhausts its retry policy records `NotificationFailed`, and
-  later events still go out.
+- **Delivery.** One attempt for each outbox row, made by a job. A repeated job
+  sends nothing once the row is `sent`. Each server process runs one delivery at
+  a time, so one process sends a run's events in sequence order. Across several
+  server processes that order is not guaranteed. A failed event is not resent.
+  Retries are planned (ADR-0093).
 
 ## Reverting and reopening
 

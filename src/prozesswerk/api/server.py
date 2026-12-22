@@ -1,9 +1,11 @@
 """ASGI application factory and deployment settings."""
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from functools import partial
 
 from fastapi import FastAPI
 from pydantic import SecretStr
@@ -14,6 +16,9 @@ from ..config.auth import AuthConfig
 from ..config.cleanup import CleanupConfig
 from ..config.session import SessionConfig
 from ..db.engine import database_engine
+from ..notifications.delivery import deliver
+from ..notifications.targets import system_resolver
+from ..queue.worker import serve
 from . import create_app
 
 
@@ -28,6 +33,10 @@ class ServerSettings(BaseSettings):
     federation: Federation | None = None
     session: SessionConfig
     cleanup: CleanupConfig | None = None
+
+
+def _clock() -> datetime:
+    return datetime.now(UTC)
 
 
 def create_server() -> FastAPI:
@@ -46,7 +55,7 @@ def create_server() -> FastAPI:
         engine,
         settings.auth,
         settings.session,
-        clock=lambda: datetime.now(UTC),
+        clock=_clock,
         cleanup=settings.cleanup,
         data_engine=reader,
         federation=settings.federation,
@@ -54,9 +63,28 @@ def create_server() -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        # Deliveries need the key ring, which only federation settings provide.
+        stop = asyncio.Event()
+        consumer = None
+        if settings.federation is not None:
+            url = engine.url.set(drivername="postgresql").render_as_string(
+                hide_password=False
+            )
+            deliver_one = partial(
+                deliver,
+                engine,
+                settings.federation.keys,
+                None,
+                system_resolver,
+                _clock,
+            )
+            consumer = asyncio.create_task(serve(url, deliver_one, stop))
         try:
             yield
         finally:
+            stop.set()
+            if consumer is not None:
+                await consumer
             engine.dispose()
             if reader is not None:
                 reader.dispose()
