@@ -204,6 +204,8 @@ cover:
 - Upgrade from the previous head to the new head, on a database holding example
   data.
 - The schema matches the models: no drift between migrations and the code.
+- A downgrade that would drop data refuses while the data exists, and runs when
+  the data is absent (ADR-0099).
 - The application role's grants match the specification.
 
 ### Operations

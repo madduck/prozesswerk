@@ -117,3 +117,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0096](0096-secrets-key-ring.md)                                | Separate secrets key ring for webhook bindings    | Accepted                                                                      |
 | [0097](0097-keyset-paging-for-task-lists.md)                    | Keyset paging for task lists                      | Accepted                                                                      |
 | [0098](0098-deadline-order-for-task-lists.md)                   | Deadline order for task lists                     | Accepted                                                                      |
+| [0099](0099-downgrades-for-development.md)                      | Downgrades are for development and tests          | Accepted                                                                      |

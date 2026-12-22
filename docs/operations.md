@@ -177,8 +177,9 @@ pass the URL as a command argument or put it in `alembic.ini`.
 
 ## Migrations
 
-- Alembic, forward-only in production. Downgrades are restore-from-backup, not
-  reverse scripts.
+- Alembic. Downgrades exist for development and tests. Production is
+  forward-only. A downgrade that would drop data refuses while that data exists.
+  A production rollback is a restore from backup.
 - Expand then contract. A change that breaks the previous API or worker is split
   across two releases.
 - A migration sets the application role's grants, including the absence of

@@ -32,6 +32,9 @@ separate liveness check makes no database query.
 
 ## History
 
+- 2026-12-22: Downgrades run as the migration owner and refuse to drop stored
+  data (ADR-0099). No grants change.
+
 - 2026-12-16: Migration `0014` gives the runtime insert-only access to form
   values and read and insert access to events. `prozesswerk_data` can read form
   values. The runtime cannot change the version pinned to a run.
