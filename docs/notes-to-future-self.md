@@ -246,8 +246,9 @@ the outcome in the relevant ADR or spec.
   When open sockets approach the connection limit, share one listener per
   process. An idle socket whose client vanished holds its connection until the
   token expires.
-- **Notices for oversight.** Auditors and administrators get notices only for
-  runs they take part in. Add a separate stream if a dashboard needs all runs.
+- **Notice load.** Every socket receives every notice on the channel and checks
+  access for each one. Oversight sockets get all of them (ADR-0091). Share one
+  listener per process when this load matters.
 - **CLI portability.** The credential lock uses POSIX `flock`. Review before
   supporting clients without that facility.
 

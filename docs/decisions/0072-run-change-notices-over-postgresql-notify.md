@@ -1,6 +1,6 @@
 # ADR-0072: Run change notices over PostgreSQL NOTIFY
 
-- **Status:** Accepted
+- **Status:** Accepted. The oversight clause is amended by ADR-0091.
 - **Specs:** `docs/api.md`, `docs/auth.md`, `docs/operations.md`
 - **Date:** 2026-12-19
 
@@ -48,3 +48,5 @@ stream exists.
 ## History
 
 - 2026-12-19: Accepted.
+- 2026-12-22: Oversight clause amended by ADR-0091: auditors and administrators
+  get notices for every run.

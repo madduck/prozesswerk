@@ -592,7 +592,8 @@ do next and in what order.
 moments when it changes, so my screen stays current without reloading.
 
 - One connection carries changes to every run I started or am or was an actor
-  on. Being an auditor or administrator adds no other runs.
+  on. As an auditor or administrator, it carries changes to every run
+  (ADR-0091).
 - A change notice holds only the run and its new revision. I read the run again
   to see what changed.
 - A change that is rolled back sends nothing.

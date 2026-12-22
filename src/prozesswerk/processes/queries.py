@@ -57,6 +57,11 @@ def participates(db: Session, user_id: UUID, run_id: UUID) -> bool:
     return db.exec(query).first() is not None
 
 
+def notified(db: Session, user_id: UUID, run_id: UUID) -> bool:
+    """Tell whether a change notice for the run may reach the user (ADR-0091)."""
+    return _oversight(db, user_id) or participates(db, user_id, run_id)
+
+
 def _run_views(db: Session, rows: Sequence[Run]) -> list[schemas.RunView]:
     _, labels = _definitions(db, {row.definition_id for row in rows})
     definitions = {row.id: row.definition_id for row in rows}

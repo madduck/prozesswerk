@@ -158,12 +158,13 @@ group. It does not yet support worklist filters, prefill, notifications.
 
 `/api/v1/updates` is a WebSocket for change notices (ADR-0072). It sends
 `{"run_id": "<uuid>", "head_seq": 7}` when a run you started, or are or were an
-actor on, records an event. Read the run again over HTTP when `head_seq` is
-newer than yours. The server accepts the socket only when it is listening, so
-read everything again after each connect. Close code `1012` means the server
-lost track of changes; reconnect. Code `4401` means the access token expired;
-refresh it and reconnect. `pwk runs watch` prints each notice as a JSON line and
-handles both codes itself.
+actor on, records an event. Auditors and administrators get it for every run
+(ADR-0091). Read the run again over HTTP when `head_seq` is newer than yours.
+The server accepts the socket only when it is listening, so read everything
+again after each connect. Close code `1012` means the server lost track of
+changes; reconnect. Code `4401` means the access token expired; refresh it and
+reconnect. `pwk runs watch` prints each notice as a JSON line and handles both
+codes itself.
 
 Use `GET /runs/{id}/deliverables` or `pwk runs deliverables RUN_ID` to read your
 own submissions, the inputs to your waiting tasks and completed outputs shared
@@ -189,7 +190,7 @@ neither repairs rows nor reads submitted values.
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------- |
 | `POST /runs`                  | Starts a run of a definition. Optional `kickoff` values are checked against its start form (ADR-0079).                     | Start rule of the definition                                            | `runs start`        |
 | `GET /runs`                   | Lists runs by latest activity, newest first. `?team=` keeps runs with an open step bound to that group (US-DIS-06).        | Starter and past or present actors; auditors and administrators see all | `runs list --team`  |
-| `/updates` (WebSocket)        | Change notices for runs you take part in (ADR-0072).                                                                       | Starter and past or present actors                                      | `runs watch`        |
+| `/updates` (WebSocket)        | Change notices for runs you take part in (ADR-0072), or for every run if you are an auditor or administrator (ADR-0091).   | Starter and past or present actors; auditors and administrators see all | `runs watch`        |
 | `GET /runs/{id}`              | One run, with its projections.                                                                                             | As above                                                                | `runs show`         |
 | `GET /runs/{id}/events`       | Events in sequence order strictly after `after_seq` (default 0).                                                           | Auditors, starter, administrators                                       | `runs events`       |
 | `GET /runs/{id}/tasks`        | Lists the open tasks of a run with their assignees (US-RUN-16).                                                            | Auditors and administrators                                             | `runs tasks`        |

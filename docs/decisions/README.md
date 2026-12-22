@@ -108,3 +108,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0088](0088-plain-bpmn-uploads.md)                              | Plain BPMN uploads                                | Accepted                                                                      |
 | [0089](0089-localhost-http-origin.md)                           | Accept listed HTTP origins on localhost           | Accepted                                                                      |
 | [0090](0090-password-minimum-length.md)                         | Configurable password minimum length              | Accepted                                                                      |
+| [0091](0091-oversight-run-notices.md)                           | Oversight users receive run change notices        | Accepted                                                                      |

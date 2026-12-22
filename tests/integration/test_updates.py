@@ -1,10 +1,11 @@
-"""Push run change notices to participants over a real WebSocket."""
+"""Push run change notices over a real WebSocket (ADR-0072, ADR-0091)."""
 
 import asyncio
 import json
+from collections.abc import Sequence
 from datetime import timedelta
 from io import BytesIO
-from uuid import uuid4
+from uuid import UUID, uuid4
 from zipfile import ZipFile
 
 import pytest
@@ -15,6 +16,7 @@ from websockets.exceptions import ConnectionClosedError
 
 from prozesswerk.api import create_app
 from prozesswerk.auth.tokens import Access, issue_access
+from prozesswerk.db.definitions import Definition
 from prozesswerk.db.identity import Group, GroupMembership, Identity, Source, User
 from prozesswerk.processes import deployment, execution, queries
 
@@ -22,32 +24,82 @@ from .test_api import AUTH, NOW, SESSIONS
 from .test_server import _serve
 
 
+def _deploy_signoff(db: Session, deployer: User) -> Definition:
+    raw = BytesIO()
+    with ZipFile(raw, "w") as bundle:
+        bundle.write("examples/team-signoff/bundle/process.bpmn", "process.bpmn")
+    return deployment.deploy(
+        db, deployer.id, raw.getvalue(), uuid4(), NOW, timedelta(hours=1)
+    )
+
+
+def _connect(host: str, user_id: UUID) -> connect:
+    token = issue_access(SESSIONS, user_id, uuid4(), at=NOW)
+    return connect(
+        f"ws://{host}/api/v1/updates",
+        additional_headers={"Authorization": f"Bearer {token}"},
+        proxy=None,
+    )
+
+
+async def _latest(ws: ClientConnection, head_seq: int) -> None:
+    """Read notices until the given revision arrives; fail if one never does."""
+    seen = 0
+    while seen < head_seq:
+        seen = json.loads(await asyncio.wait_for(ws.recv(), timeout=3))["head_seq"]
+
+
+async def _nothing(ws: ClientConnection) -> None:
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(ws.recv(), timeout=0.5)
+
+
+async def _lose_listeners(
+    postgres: Engine, sockets: Sequence[ClientConnection]
+) -> None:
+    """Drop every listener; each socket must then close with code 1012."""
+    with postgres.connect() as db, db.begin():
+        db.execute(
+            text(
+                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity"
+                " WHERE query = 'LISTEN pw_run'"
+            )
+        )
+    for ws in sockets:
+        with pytest.raises(ConnectionClosedError) as closed:
+            while True:
+                await asyncio.wait_for(ws.recv(), timeout=3)
+        assert closed.value.rcvd is not None
+        assert closed.value.rcvd.code == 1012
+
+
 @pytest.mark.story("US-DIS-05")
-def test_notices_reach_participants_only(
+def test_notices_reach_participants_and_oversight_only(
     postgres: Engine, app_database: Engine
 ) -> None:
-    names = ("jane", "ben", "joe", "alice", "emily", "admin")
+    names = ("jane", "ben", "joe", "alice", "emily", "admin", "audrey")
     users = {name: User(display_name=name) for name in names}
     with Session(app_database, expire_on_commit=False) as db, db.begin():
         db.add_all(users.values())
         designers, finance = Group(name="Designers"), Group(name="Finance")
-        db.add_all([designers, finance])
+        auditors = Group(name="Auditors")
+        db.add_all([designers, finance, auditors])
         db.flush()
         admins = db.exec(select(Group).where(Group.name == "Administrators")).one()
         for name, user in users.items():
             db.add(Identity(user_id=user.id, provider="local", subject=name))
-        for group, name in [(designers, "jane"), (finance, "ben"), (admins, "admin")]:
+        for group, name in [
+            (designers, "jane"),
+            (finance, "ben"),
+            (admins, "admin"),
+            (auditors, "audrey"),
+        ]:
             db.add(
                 GroupMembership(
                     group_id=group.id, user_id=users[name].id, source=Source.local
                 )
             )
-        raw = BytesIO()
-        with ZipFile(raw, "w") as bundle:
-            bundle.write("examples/team-signoff/bundle/process.bpmn", "process.bpmn")
-        definition = deployment.deploy(
-            db, users["jane"].id, raw.getvalue(), uuid4(), NOW, timedelta(hours=1)
-        )
+        definition = _deploy_signoff(db, users["jane"])
     jane = Access(users["jane"].id, uuid4(), NOW + timedelta(minutes=5))
     app = create_app(app_database, AUTH, SESSIONS, clock=lambda: NOW)
 
@@ -58,60 +110,114 @@ def test_notices_reach_participants_only(
             if not commit:
                 db.rollback()
 
-    async def latest(ws: ClientConnection, head_seq: int) -> None:
-        """Read notices until the given revision arrives."""
-        while json.loads(await ws.recv())["head_seq"] < head_seq:
-            pass
+    async def exercise() -> None:
+        async with (
+            _serve(app) as host,
+            _connect(host, users["jane"].id) as starter,
+            _connect(host, users["ben"].id) as ben,
+            _connect(host, users["admin"].id) as admin,
+            _connect(host, users["audrey"].id) as audrey,
+            _connect(host, users["alice"].id) as alice,
+        ):
+            with Session(app_database, expire_on_commit=False) as db, db.begin():
+                run = execution.start(db, definition.id, jane, NOW)
+                run_id, started = run.id, run.head_seq
+            first = json.loads(await starter.recv())
+            assert first == {"run_id": str(run_id), "head_seq": 1}
+            await _latest(starter, started)
+            await _nothing(ben)
+            # Oversight users get notices for runs they never touched.
+            await _latest(admin, started)
+            await _latest(audrey, started)
+            await _nothing(alice)
+            submit_draft(commit=False)
+            # PostgreSQL sends nothing for a rolled-back transaction.
+            await _nothing(starter)
+            await _nothing(admin)
+            await _nothing(audrey)
+            submit_draft(commit=True)
+            # Access is checked per notice, so the new sign-off actor hears it.
+            assert json.loads(await ben.recv())["head_seq"] > started
+            await _latest(starter, started + 1)
+            await _latest(admin, started + 1)
+            await _latest(audrey, started + 1)
+            await _nothing(alice)
+            await _lose_listeners(postgres, (starter, ben, admin, audrey, alice))
 
-    async def nothing(ws: ClientConnection) -> None:
-        with pytest.raises(TimeoutError):
-            await asyncio.wait_for(ws.recv(), timeout=0.5)
+    asyncio.run(exercise())
+
+
+@pytest.mark.story("US-DIS-05")
+def test_lost_oversight_ends_notices_for_other_runs(
+    postgres: Engine, app_database: Engine
+) -> None:
+    names = ("jane", "carol", "joe", "alice", "emily")
+    users = {name: User(display_name=name) for name in names}
+    jane, carol = users["jane"], users["carol"]
+    with Session(app_database, expire_on_commit=False) as db, db.begin():
+        db.add_all(users.values())
+        designers = Group(name="Designers")
+        auditors, finance = Group(name="Auditors"), Group(name="Finance")
+        db.add_all([designers, auditors, finance])
+        db.flush()
+        for name, user in users.items():
+            db.add(Identity(user_id=user.id, provider="local", subject=name))
+        # Carol is the only Finance member, so she is the sign-off actor on a run.
+        for group, user in [(designers, jane), (auditors, carol), (finance, carol)]:
+            db.add(
+                GroupMembership(group_id=group.id, user_id=user.id, source=Source.local)
+            )
+        definition = _deploy_signoff(db, jane)
+    jane_access = Access(jane.id, uuid4(), NOW + timedelta(minutes=5))
+    carol_access = Access(carol.id, uuid4(), NOW + timedelta(minutes=5))
+    app = create_app(app_database, AUTH, SESSIONS, clock=lambda: NOW)
+
+    def start() -> UUID:
+        with Session(app_database) as db, db.begin():
+            return execution.start(db, definition.id, jane_access, NOW).id
+
+    def act(access: Access, run_id: UUID, data: dict[str, object]) -> int:
+        """Submit the user's open task in the run and return the new head."""
+        with Session(app_database) as db, db.begin():
+            (task,) = queries.tasks(db, access.user_id, 10, None, run_id).items
+            return execution.submit(
+                db, task.id, access, task.head_seq, data, NOW
+            ).head_seq
+
+    def remove_auditor() -> None:
+        with Session(app_database) as db, db.begin():
+            membership = db.exec(
+                select(GroupMembership)
+                .join(Group)
+                .where(GroupMembership.user_id == carol.id, Group.name == "Auditors")
+            ).one()
+            db.delete(membership)
 
     async def exercise() -> None:
-        async with _serve(app) as host:
+        async with (
+            _serve(app) as host,
+            _connect(host, jane.id) as starter,
+            _connect(host, carol.id) as carol_ws,
+        ):
+            first = start()
+            # While Carol is an auditor, she gets notices for runs she is not in.
+            await _latest(carol_ws, 1)
+            assert json.loads(await starter.recv())["run_id"] == str(first)
+            draft_head = act(jane_access, first, {"summary": "x"})
+            await _latest(carol_ws, draft_head)
 
-            def open_as(name: str):  # type: ignore[no-untyped-def]
-                token = issue_access(SESSIONS, users[name].id, uuid4(), at=NOW)
-                return connect(
-                    f"ws://{host}/api/v1/updates",
-                    additional_headers={"Authorization": f"Bearer {token}"},
-                    proxy=None,
-                )
+            remove_auditor()
 
-            async with (
-                open_as("jane") as starter,
-                open_as("ben") as ben,
-                open_as("admin") as admin,
-            ):
-                with Session(app_database) as db, db.begin():
-                    run = execution.start(db, definition.id, jane, NOW)
-                    run_id, started = run.id, run.head_seq
-                first = json.loads(await starter.recv())
-                assert first == {"run_id": str(run_id), "head_seq": 1}
-                await latest(starter, started)
-                await nothing(ben)
-                # Oversight groups may read every run but get no notices for it.
-                await nothing(admin)
-                submit_draft(commit=False)
-                # PostgreSQL sends nothing for a rolled-back transaction.
-                await nothing(starter)
-                submit_draft(commit=True)
-                # Access is checked per notice, so the new sign-off actor hears it.
-                assert json.loads(await ben.recv())["head_seq"] > started
-                await latest(starter, started + 1)
-                await nothing(admin)
-                with postgres.connect() as db, db.begin():
-                    db.execute(
-                        text(
-                            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity"
-                            " WHERE query = 'LISTEN pw_run'"
-                        )
-                    )
-                for ws in (starter, ben, admin):
-                    with pytest.raises(ConnectionClosedError) as closed:
-                        while True:
-                            await asyncio.wait_for(ws.recv(), timeout=3)
-                    assert closed.value.rcvd is not None
-                    assert closed.value.rcvd.code == 1012
+            other = start()
+            # Carol is no longer an auditor and takes no part in the second run.
+            await _nothing(carol_ws)
+            # Her sign-off task in the second run makes her an actor, so she hears it.
+            other_head = act(jane_access, other, {"summary": "y"})
+            await _latest(carol_ws, other_head)
+
+            # Carol still takes part in the first run and keeps its notices.
+            signed_head = act(carol_access, first, {})
+            await _latest(carol_ws, signed_head)
+            await _lose_listeners(postgres, (starter, carol_ws))
 
     asyncio.run(exercise())

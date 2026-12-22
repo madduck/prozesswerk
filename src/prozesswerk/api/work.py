@@ -124,9 +124,9 @@ def register_work(
     Principal = Annotated[Access, Depends(authentication.current_user)]
     Database = Annotated[Session, Depends(transaction, scope="function")]
 
-    def participates(user_id: UUID, run_id: UUID) -> bool:
+    def notified(user_id: UUID, run_id: UUID) -> bool:
         with Session(engine) as db:
-            return queries.participates(db, user_id, run_id)
+            return queries.notified(db, user_id, run_id)
 
     @app.websocket("/api/v1/updates")
     async def updates(
@@ -139,7 +139,7 @@ def register_work(
             await ws.accept()
             async for notice in stream:
                 # Re-check on every notice: access may have changed since connect.
-                if await run_in_threadpool(participates, access.user_id, notice.run_id):
+                if await run_in_threadpool(notified, access.user_id, notice.run_id):
                     await ws.send_text(notice.model_dump_json())
         # The listener lost its connection: the client reconnects and refetches.
         await ws.close(code=1012)
