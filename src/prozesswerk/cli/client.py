@@ -16,6 +16,7 @@ from stat import S_IMODE
 from tempfile import TemporaryDirectory
 from tomllib import TOMLDecodeError
 from typing import Literal
+from urllib.parse import quote
 from uuid import UUID
 
 import typer
@@ -69,6 +70,9 @@ from ..api.schemas import (
     TaskPage,
     TaskView,
     TokenPair,
+    WebhookBindingList,
+    WebhookBindingRequest,
+    WebhookBindingResult,
 )
 
 logger = logging.getLogger(__name__)
@@ -182,6 +186,28 @@ class ListWork:
 
 
 @dataclass(frozen=True)
+class ListBindings:
+    """Show every declared webhook and whether it is bound."""
+
+
+@dataclass(frozen=True)
+class SetBinding:
+    """Bind a declared webhook to an HTTPS URL. A new binding prints its secret."""
+
+    process: str
+    name: str
+    url: str
+
+
+@dataclass(frozen=True)
+class RemoveBinding:
+    """Remove a binding, so later events for the webhook record `unbound`."""
+
+    process: str
+    name: str
+
+
+@dataclass(frozen=True)
 class Watch:
     """Print change notices for the caller's runs until stopped."""
 
@@ -225,6 +251,9 @@ Action = (
     | Reactivate
     | SetDisplayName
     | ListEvents
+    | ListBindings
+    | SetBinding
+    | RemoveBinding
     | Deploy
     | ListDefinitions
     | ShowDefinition
@@ -454,6 +483,31 @@ async def _request(
             response = await http.get(endpoint, headers=headers, params=params)
             response.raise_for_status()
             typer.echo(page.model_validate_json(response.content).model_dump_json())
+        elif isinstance(action, ListBindings):
+            response = await http.get("webhook-bindings", headers=headers)
+            response.raise_for_status()
+            typer.echo(
+                WebhookBindingList.model_validate_json(
+                    response.content
+                ).model_dump_json()
+            )
+        elif isinstance(action, SetBinding):
+            endpoint = f"webhook-bindings/{quote(action.process, safe='')}/{quote(action.name, safe='')}"
+            response = await http.put(
+                endpoint,
+                json=WebhookBindingRequest(url=action.url).model_dump(),
+                headers=headers,
+            )
+            response.raise_for_status()
+            typer.echo(
+                WebhookBindingResult.model_validate_json(
+                    response.content
+                ).model_dump_json()
+            )
+        elif isinstance(action, RemoveBinding):
+            endpoint = f"webhook-bindings/{quote(action.process, safe='')}/{quote(action.name, safe='')}"
+            response = await http.delete(endpoint, headers=headers)
+            response.raise_for_status()
         elif isinstance(action, Revoke):
             headers["Idempotency-Key"] = action.key
             request = RevokeRequest(reason=action.reason)

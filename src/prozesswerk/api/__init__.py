@@ -36,6 +36,7 @@ from ..config.session import SessionConfig
 from ..db.audit import system_events
 from ..db.engine import database_ready
 from ..db.identity import User
+from ..notifications.targets import Resolver, system_resolver
 from .administration import register_administration
 from .authentication import ACCESS_COOKIE, Authentication
 from .browser import BrowserCORS, register_browser
@@ -55,6 +56,7 @@ from .schemas import (
     SystemEvents,
     TokenPair,
 )
+from .webhooks import register_webhooks
 from .work import register_work
 
 
@@ -148,6 +150,7 @@ def create_app(
     federation: Federation | None = None,
     provider_transport: httpx2.BaseTransport | None = None,
     data_engine: Engine | None = None,
+    resolver: Resolver | None = None,
 ) -> FastAPI:
     """Construct the application with a caller-owned engine and clock."""
     login = None
@@ -225,6 +228,15 @@ def create_app(
     )
     register_definitions(app, engine, authentication, clock, retention)
     register_work(app, engine, authentication, clock, retention, data_engine)
+    if federation:
+        register_webhooks(
+            app,
+            engine,
+            authentication,
+            clock,
+            federation.keys,
+            resolver or system_resolver,
+        )
     current_user = authentication.current_user
 
     if login is not None:

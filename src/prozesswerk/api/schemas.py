@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from pydantic import (
@@ -298,6 +299,50 @@ class RevokeResult(BaseModel):
     """Number of sessions closed by the original request."""
 
     revoked: int
+
+
+class WebhookBindingRequest(BaseModel):
+    """The HTTPS endpoint a deployment binds to a declared webhook (ADR-0093)."""
+
+    url: str = Field(max_length=2048)
+
+    @field_validator("url")
+    @classmethod
+    def check_url(cls, url: str) -> str:
+        """Require HTTPS without credentials, a fragment or whitespace."""
+        parts = urlsplit(url)
+        if (
+            parts.scheme != "https"
+            or not parts.hostname
+            or parts.username is not None
+            or parts.password is not None
+            or "#" in url
+            or any(c.isspace() or not c.isprintable() for c in url)
+        ):
+            raise ValueError("invalid_webhook_url")
+        return url
+
+
+class WebhookBindingView(BaseModel):
+    """A declared webhook and its binding status. Never the secret (ADR-0049)."""
+
+    process: str
+    name: str
+    events: list[str]
+    status: Literal["bound", "unbound"]
+    url: str | None
+
+
+class WebhookBindingResult(WebhookBindingView):
+    """A binding after a change. The secret is present only when it was generated."""
+
+    secret: str | None = Field(default=None, repr=False)
+
+
+class WebhookBindingList(BaseModel):
+    """Every declared webhook of the latest version of each process."""
+
+    items: list[WebhookBindingView]
 
 
 class SignInMethods(BaseModel):

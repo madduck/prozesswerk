@@ -292,16 +292,27 @@ Body: `{ "resolution": "supplied_result", "result": {...} }` or
 | `POST /notifications/prune`         | Deletes notification rows older than an age that are no longer pending. Dry run unless `"confirm": true` (ADR-0050). | `Administrators`                    | `notifications prune`    |
 | `GET /notifications`                | Every notification and its status, for administrators. Filters: channel, status, run.                                | `Administrators`                    | `notifications list`     |
 
-## Webhook bindings (`notifications`, planned)
+## Webhook bindings (`notifications`)
 
 Declared webhooks come from the definition. Bindings connect them to endpoints
-in each deployment (ADR-0049).
+in each deployment (ADR-0049, ADR-0093). Only administrators use these routes.
+They exist only when the identity provider settings are configured, because
+those settings hold the key ring that seals each secret.
 
-| Method and path                             | Purpose                                                                                                       | Who              | CLI                       |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ---------------- | ------------------------- |
-| `GET /webhook-bindings`                     | Lists declared webhook names with their binding status. Secrets are never returned.                           | `Administrators` | `webhook-bindings list`   |
-| `PUT /webhook-bindings/{process}/{name}`    | Creates or changes a binding: URL, auth mode and secret or token. The secret is returned once when generated. | `Administrators` | `webhook-bindings set`    |
-| `DELETE /webhook-bindings/{process}/{name}` | Removes a binding. Matching events then record `unbound`.                                                     | `Administrators` | `webhook-bindings remove` |
+A `PUT` body holds one value, `url`. It must be HTTPS, without credentials or a
+fragment, and its host must resolve only to public addresses. A new binding
+returns its `secret` once, with status 201. Changing the URL keeps the secret
+and returns 200 with no `secret`. The list returns every declared name of the
+latest version of each process, with `status` (`bound` or `unbound`) and `url`.
+It never returns a secret, and it is not paginated.
+
+Not built: bearer auth mode, secret rotation, and the subscription routes.
+
+| Method and path                             | Purpose                                                                                           | Who              | CLI                       |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------- | ------------------------- |
+| `GET /webhook-bindings`                     | Lists declared webhook names with their status and URL. Secrets are never returned.               | `Administrators` | `webhook-bindings list`   |
+| `PUT /webhook-bindings/{process}/{name}`    | Creates or changes a binding: the HTTPS `url`. A new binding returns its `secret` once, with 201. | `Administrators` | `webhook-bindings set`    |
+| `DELETE /webhook-bindings/{process}/{name}` | Removes a binding. Matching events then record `unbound`.                                         | `Administrators` | `webhook-bindings remove` |
 
 ## Administration (`admin`)
 
@@ -467,6 +478,7 @@ has the type `https://prozesswerk.example/problems/<name>`. Other errors use
 | `user_has_waiting_tasks`     | 409    | Reassign the account’s waiting tasks, then deactivate it again.                   |
 | `current_password_incorrect` | 403    | The current password is wrong. Repeated failures are limited.                     |
 | `invalid_request`            | 422    | `fields` maps each invalid field to an error code.                                |
+| `webhook_target_refused`     | 422    | The host of the webhook URL does not resolve only to public addresses (ADR-0093). |
 | Definition errors            | 422    | For example `invalid_archive`. See [Definitions](#definitions-processes).         |
 
 ```json

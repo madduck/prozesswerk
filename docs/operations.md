@@ -59,14 +59,14 @@ reads flags, then environment, then `config.toml` (`ClientSettings`, in
 
 ## Secrets
 
-| Secret                          | Used for                                                                                                            | Rotation                                                   |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| Encryption key (master)         | Encrypts OIDC provider refresh tokens at rest (ADR-0058). Webhook secrets and bearer tokens are planned (ADR-0049). | See below                                                  |
-| Session signing secret          | HS256 for engine tokens (ADR-0007).                                                                                 | Overlap of one access token lifetime, 5 minutes (ADR-0006) |
-| Webhook secrets                 | Signing per binding (planned).                                                                                      | Per binding, with 24-hour overlap (API)                    |
-| Bearer tokens                   | Per binding, where chosen (planned).                                                                                | Per binding                                                |
-| SMTP credentials                | Email relay.                                                                                                        | Per the relay's policy                                     |
-| Identity provider client secret | If the confidential client is used.                                                                                 | Per the identity provider's policy                         |
+| Secret                          | Used for                                                                                                    | Rotation                                                   |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Encryption key (master)         | Encrypts OIDC provider refresh tokens (ADR-0058) and webhook secrets (ADR-0093). Bearer tokens are planned. | See below                                                  |
+| Session signing secret          | HS256 for engine tokens (ADR-0007).                                                                         | Overlap of one access token lifetime, 5 minutes (ADR-0006) |
+| Webhook secrets                 | Signing per binding (ADR-0093).                                                                             | Not built. Delete the binding and set it again.            |
+| Bearer tokens                   | Per binding, where chosen (planned).                                                                        | Per binding                                                |
+| SMTP credentials                | Email relay.                                                                                                | Per the relay's policy                                     |
+| Identity provider client secret | If the confidential client is used.                                                                         | Per the identity provider's policy                         |
 
 ### Encryption key
 
@@ -78,6 +78,18 @@ Rotation: add a new key with a new id, encrypt new writes with it, and run a
 worker job (planned) that re-encrypts existing ciphertext under the new key.
 Once no ciphertext uses the old id, retire the old key. Retirement is recorded
 in the system log.
+
+The key ring is the one configured under `federation`, with its `keys`. Webhook
+bindings need it, so a deployment that binds webhooks must configure an identity
+provider too (ADR-0093). Moving the ring to a setting of its own is open.
+
+### Outbound webhook targets
+
+A binding's host must resolve only to public addresses (T-21). The engine checks
+the answers when a binding is set, and again at delivery, and connects only to
+an address it has checked. Private, loopback, link-local and other non-public
+addresses are refused. No setting relaxes this rule. URLs must use HTTPS, with
+no credentials or fragment.
 
 ## PostgreSQL roles
 

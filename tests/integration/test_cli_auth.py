@@ -34,7 +34,7 @@ DRAFT = b"""<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
   <process id="draft" name="Draft">
     <extensionElements>
       <pw:participants><pw:participant name="author" person="jane"/></pw:participants>
-      <pw:startRule kind="person" ref="author"/>
+      <pw:startRule kind="person" ref="author"/><pw:webhook name="finance" events="RunStarted"/>
     </extensionElements>
     <startEvent id="start"/>
     <sequenceFlow id="a" sourceRef="start" targetRef="write"/>
@@ -68,6 +68,8 @@ def test_t14_cli_covers_api_and_rotates(
         path = request.url.path.replace(str(target_id), "{user_id}")
         for resource_id in resource_ids:
             path = path.replace(resource_id, "{id}")
+        if path.startswith("/api/v1/webhook-bindings/"):
+            path = "/api/v1/webhook-bindings/{process}/{name}"
         calls.add((request.method.lower(), path))
         assert request.url.host == "example.org"
         if request.method == "GET" and request.url.path in {
@@ -192,6 +194,24 @@ def test_t14_cli_covers_api_and_rotates(
         assert result.exit_code == 0, result.output
         return json.loads(result.stdout)
 
+    bound = command(
+        "webhook-bindings",
+        "set",
+        "Draft",
+        "finance",
+        "--url",
+        "https://example.org/hooks/finance",
+    )
+    assert bound["status"] == "bound" and str(bound["secret"]).startswith("whsec_")
+    bindings = command("webhook-bindings", "list")
+    assert [(item["name"], item["status"]) for item in bindings["items"]] == [
+        ("finance", "bound")
+    ]
+    assert "secret" not in bindings["items"][0]
+    unbound = runner.invoke(
+        app, ["webhook-bindings", "remove", "Draft", "finance"], catch_exceptions=False
+    )
+    assert unbound.exit_code == 0, unbound.output
     started = command("runs", "start", definition_id)
     run_id = str(started["id"])
     resource_ids.add(run_id)

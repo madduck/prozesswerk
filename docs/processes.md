@@ -125,10 +125,10 @@ The bundle names the webhook and its events, and nothing else:
   `invalid_webhook` or `duplicate_webhook`.
 
 Rule: what is versioned with the process is what the process does. Where it goes
-is deployment configuration. Binding a name to a URL is planned (ADR-0049,
-ADR-0093). Until it exists, every declared webhook has no binding, and each
-matching event records a notification with reason `unbound`. Delivery is under
-Notifications.
+is deployment configuration. An administrator binds each name to an HTTPS URL
+with `webhook-bindings set` (ADR-0093). Changing the URL needs no new version.
+Until a binding exists, a declared webhook has no endpoint. Recording the
+`unbound` notifications and delivery are planned. See Notifications.
 
 ## BPMN approach
 

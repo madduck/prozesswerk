@@ -46,6 +46,7 @@ class DeviceIssuer:
             clock=lambda: self.now,
             federation=Federation(provider=CONFIG, keys=KEYS),
             provider_transport=httpx2.MockTransport(self.respond),
+            resolver=lambda host: ["93.184.216.34"],
         )
         return httpx2.ASGITransport(app=app)
 

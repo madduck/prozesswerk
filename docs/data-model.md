@@ -497,17 +497,18 @@ Constraints:
 
 ### webhook_binding
 
-Planned (ADR-0049). A deployment's endpoint for a declared webhook. Keyed by
-process name, so it applies to every version.
+A deployment's endpoint for a declared webhook (ADR-0049, ADR-0093). Keyed by
+process name, so it applies to every version. Only the `hmac` auth mode exists.
+Bearer mode is planned.
 
-| Column              | Type                   | Notes                                                                          |
-| ------------------- | ---------------------- | ------------------------------------------------------------------------------ |
-| `process_name`      | text                   | Primary key with `webhook_name`.                                               |
-| `webhook_name`      | text                   | The declared name.                                                             |
-| `url`               | text                   | Checked against the private-address rule at binding and at delivery.           |
-| `auth_mode`         | enum: `hmac`, `bearer` | Default `hmac`.                                                                |
-| `secret_ciphertext` | bytea                  | Signing secret or bearer token, encrypted at rest. Returned once, never again. |
-| `updated_at`        | timestamptz            | Bindings change without a new version.                                         |
+| Column              | Type        | Notes                                                                                                  |
+| ------------------- | ----------- | ------------------------------------------------------------------------------------------------------ |
+| `process_name`      | text        | Primary key with `webhook_name`. The definition name.                                                  |
+| `webhook_name`      | text        | The declared name.                                                                                     |
+| `url`               | text        | HTTPS. The host must resolve only to public addresses, checked at binding and at delivery.             |
+| `secret_ciphertext` | bytea       | Nonce and AES-256-GCM ciphertext of the signing secret, bound to the process and name. Never returned. |
+| `key_id`            | text        | The key ring entry that sealed the secret (ADR-0054).                                                  |
+| `updated_at`        | timestamptz | Bindings change without a new version.                                                                 |
 
 ### webhook_subscription
 
@@ -536,6 +537,4 @@ System webhooks only (ADR-0043). Owner must be in `Administrators`.
 
 ## Open questions for this section
 
-- How the encryption key for webhook secrets is provided. Leaning towards a key
-  from the deployment's secret store, referenced by settings, never in the
-  database.
+- None for webhook secrets. The key comes from the existing key ring (ADR-0093).

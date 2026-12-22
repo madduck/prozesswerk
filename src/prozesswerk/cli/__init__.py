@@ -53,10 +53,14 @@ tasks = typer.Typer(no_args_is_help=True, help=_("List, show and submit your tas
 app.add_typer(tasks, name="tasks")
 sessions = typer.Typer(no_args_is_help=True, help=_("Manage user sessions."))
 app.add_typer(sessions, name="sessions")
+webhook_bindings = typer.Typer(
+    no_args_is_help=True, help=_("Bind declared webhooks to HTTPS endpoints.")
+)
 system_events = typer.Typer(
     no_args_is_help=True, help=_("Read the administrator audit log.")
 )
 app.add_typer(system_events, name="system-events")
+app.add_typer(webhook_bindings, name="webhook-bindings")
 completion = typer.Typer(
     no_args_is_help=True, help=_("Install or print the shell completion script.")
 )
@@ -395,6 +399,31 @@ def revoke(
 ) -> None:
     """Print the number revoked by the original request."""
     client.run(client.Revoke(user_id, reason, idempotency_key or str(uuid4())), server)
+
+
+@webhook_bindings.command("list", help=_("List declared webhooks and their bindings."))
+def list_bindings(server: Server = None) -> None:
+    """Print each declared webhook with its status. Secrets are never shown."""
+    client.run(client.ListBindings(), server)
+
+
+@webhook_bindings.command(
+    "set", help=_("Bind a declared webhook to an HTTPS URL. Prints a new secret once.")
+)
+def set_binding(
+    process: str,
+    name: str,
+    url: Annotated[str, typer.Option("--url")],
+    server: Server = None,
+) -> None:
+    """Create or re-point a binding. Only a new binding gets a secret."""
+    client.run(client.SetBinding(process, name, url), server)
+
+
+@webhook_bindings.command("remove", help=_("Remove the binding of a declared webhook."))
+def remove_binding(process: str, name: str, server: Server = None) -> None:
+    """Remove a binding. Matching events then record `unbound`."""
+    client.run(client.RemoveBinding(process, name), server)
 
 
 @admin.command(
