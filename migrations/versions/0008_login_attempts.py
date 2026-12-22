@@ -21,5 +21,12 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Discard unfinished authorisation requests, preserving existing sessions."""
+    """Refuse to discard unfinished login requests, which users can still complete."""
+    op.execute("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT FROM login_attempt) THEN
+                RAISE EXCEPTION 'Cannot drop unfinished login attempts';
+            END IF;
+        END $$
+    """)
     op.drop_table("login_attempt")

@@ -1,6 +1,7 @@
 from collections.abc import Callable
 from datetime import UTC, datetime
 from functools import partial
+from uuid import uuid4
 
 import pytest
 from alembic import command
@@ -11,11 +12,23 @@ from sqlalchemy import Connection, inspect
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlmodel import Session, SQLModel
 
-from prozesswerk.db.definitions import Definition
+from prozesswerk.db.definitions import Definition, DeploymentReceipt
 from prozesswerk.db.identity import Group, User
+from prozesswerk.db.login import DeviceGrant, LoginAttempt, LoginFailures
 from prozesswerk.db.notifications import Notification, WebhookBinding
-from prozesswerk.db.runs import Activation, DataRecord, Event, Run, Task
-from prozesswerk.db.sessions import LoginSession, ProviderCredential
+from prozesswerk.db.runs import (
+    Activation,
+    CommandReceipt,
+    DataRecord,
+    Event,
+    Run,
+    Task,
+)
+from prozesswerk.db.sessions import (
+    LoginSession,
+    ProviderCredential,
+    RevocationReceipt,
+)
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -331,6 +344,70 @@ def _notification(session: Session) -> None:
     session.flush()
 
 
+def _login_failures(session: Session) -> None:
+    session.add(LoginFailures(key=b"k", failures=1, expires_at=NOW))
+    session.flush()
+
+
+def _revocation_receipt(session: Session) -> None:
+    session.add(
+        RevocationReceipt(
+            actor_id=_user(session).id,
+            key="k",
+            request_hash=b"h",
+            revoked=1,
+            expires_at=NOW,
+        )
+    )
+    session.flush()
+
+
+def _login_attempt(session: Session) -> None:
+    session.add(LoginAttempt(digest=b"d", nonce="n", return_to="/", expires_at=NOW))
+    session.flush()
+
+
+def _device_grant(session: Session) -> None:
+    session.add(
+        DeviceGrant(
+            digest=b"d",
+            ciphertext=b"c",
+            key_id="k1",
+            interval=5,
+            next_poll=NOW,
+            expires_at=NOW,
+        )
+    )
+    session.flush()
+
+
+def _deployment_receipt(session: Session) -> None:
+    definition = _definition(session)
+    session.add(
+        DeploymentReceipt(
+            actor_id=definition.deployed_by,
+            key=uuid4(),
+            definition_id=definition.id,
+            expires_at=NOW,
+        )
+    )
+    session.flush()
+
+
+def _command_receipt(session: Session) -> None:
+    session.add(
+        CommandReceipt(
+            actor_id=_user(session).id,
+            operation="start",
+            key=uuid4(),
+            fingerprint=b"f",
+            result={},
+            expires_at=NOW,
+        )
+    )
+    session.flush()
+
+
 def _downgrade(session: Session, target: str) -> None:
     config = Config("alembic.ini")
     config.attributes["connection"] = session.connection()
@@ -446,6 +523,42 @@ _GUARDS = [
         partial(_activation, deadline_at=NOW),
         "Cannot drop activation deadlines",
         id="0031-deadlines",
+    ),
+    pytest.param(
+        "0004",
+        _login_failures,
+        "Cannot drop login failure counters",
+        id="0005-login-counters",
+    ),
+    pytest.param(
+        "0005",
+        _revocation_receipt,
+        "Cannot drop revocation receipts",
+        id="0006-revocation-receipts",
+    ),
+    pytest.param(
+        "0007",
+        _login_attempt,
+        "Cannot drop unfinished login attempts",
+        id="0008-login-attempts",
+    ),
+    pytest.param(
+        "0008",
+        _device_grant,
+        "Cannot drop unfinished device logins",
+        id="0009-device-grants",
+    ),
+    pytest.param(
+        "0012",
+        _deployment_receipt,
+        "Cannot drop deployment receipts",
+        id="0013-deployment-receipts",
+    ),
+    pytest.param(
+        "0014",
+        _command_receipt,
+        "Cannot drop command receipts",
+        id="0015-command-receipts",
     ),
 ]
 

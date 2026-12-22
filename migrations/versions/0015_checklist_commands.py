@@ -28,7 +28,14 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Refuse to drop the constraint extension if task creation was recorded."""
+    """Refuse while command receipts or task creation events exist."""
+    op.execute("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT FROM command_receipt) THEN
+                RAISE EXCEPTION 'Cannot drop command receipts';
+            END IF;
+        END $$
+    """)
     op.drop_constraint("event_type", "event", type_="check")
     op.create_check_constraint(
         "event_type",

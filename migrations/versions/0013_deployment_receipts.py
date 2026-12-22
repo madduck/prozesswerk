@@ -31,7 +31,14 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Refuse to erase deployment history to satisfy the old constraint."""
+    """Refuse while deployment receipts or deployment events exist."""
+    op.execute("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT FROM deployment_receipt) THEN
+                RAISE EXCEPTION 'Cannot drop deployment receipts';
+            END IF;
+        END $$
+    """)
     op.drop_constraint("system_event_type", "system_event", type_="check")
     op.create_check_constraint(
         "system_event_type",

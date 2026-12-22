@@ -21,5 +21,12 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Drop receipts without changing audit events."""
+    """Refuse to discard revocation receipts, which replay a stored answer."""
+    op.execute("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT FROM revocation_receipt) THEN
+                RAISE EXCEPTION 'Cannot drop revocation receipts';
+            END IF;
+        END $$
+    """)
     op.drop_table("revocation_receipt")

@@ -19,5 +19,12 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Remove the local login counters."""
+    """Refuse to discard login counters, which lock accounts until they expire."""
+    op.execute("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT FROM login_failures) THEN
+                RAISE EXCEPTION 'Cannot drop login failure counters';
+            END IF;
+        END $$
+    """)
     op.drop_table("login_failures")

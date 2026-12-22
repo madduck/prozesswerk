@@ -25,5 +25,12 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Discard unfinished device logins."""
+    """Refuse to discard unfinished device logins, which users can still complete."""
+    op.execute("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT FROM device_grant) THEN
+                RAISE EXCEPTION 'Cannot drop unfinished device logins';
+            END IF;
+        END $$
+    """)
     op.drop_table("device_grant")
