@@ -34,12 +34,9 @@ export DOCKER_HOST="unix:///run/user/$(id -u)/podman/podman.sock"
 podman --remote --url "$DOCKER_HOST" info --format '{{.Host.Security.Rootless}}'
 ```
 
-Expect `true`. If the socket is missing, or the command fails, stop. Tell the
-user and ask what to do:
-
-- retry the socket check,
-- wait for the socket to appear, or
-- skip the database tests and report them as not run.
+Expect `true`. If the socket is missing, or the command fails, use the
+[development database server](../../../docs/repository-setup.md#use-the-development-database-server)
+instead. If that fails too, tell the user and report the tests as not run.
 
 ## 2. Check the image
 
@@ -89,13 +86,13 @@ podman --remote --url "$DOCKER_HOST" rm -f CONTAINER_ID
 
 Do not remove a container created minutes ago without checking, because another
 live run may own it. Do not stop a container you did not start. Port 15433
-belongs to the development database (`scripts.db`). Keep it out of test runs.
+belongs to the development database (`scripts.db`).
 
 ## Failure reference
 
 | Message                                                 | Cause                                                       | Action                                     |
 | ------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------ |
-| Socket missing, or `podman --remote info` fails         | Podman service not running                                  | Step 1: ask the user                       |
+| Socket missing, or `podman --remote info` fails         | Podman service not running                                  | Step 1: use port 15433                     |
 | `Cannot start PostgreSQL` with a socket error           | Wrong `DOCKER_HOST`, or the socket is gone                  | Step 1                                     |
 | Pull or image error                                     | Image missing, and no network                               | Step 2                                     |
 | Bind mount error (`statfs … no such file or directory`) | Podman cannot see `$XDG_RUNTIME_DIR/pwk`                    | Tell the user and ask: retry, wait or skip |

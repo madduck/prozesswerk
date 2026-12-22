@@ -58,6 +58,9 @@ export TESTCONTAINERS_RYUK_DISABLED=true
 Without Ryuk, a test run that is killed can leave its container behind. Remove
 it with `podman rm -f`.
 
+Without containers, set `PROZESSWERK_TEST_DATABASE_URL` to use the
+[development database server](repository-setup.md#use-the-development-database-server).
+
 The integration tests check:
 
 - Every event type is written with its payload and sequence number, in one

@@ -23,8 +23,11 @@ def session(connection: Connection) -> Iterator[Session]:
 def app_database(postgres: Engine, monkeypatch: pytest.MonkeyPatch) -> Iterator[Engine]:
     """Use separate logins in a fresh database for tests that commit."""
     with postgres.connect().execution_options(isolation_level="AUTOCOMMIT") as admin:
-        admin.exec_driver_sql("CREATE DATABASE app_test OWNER prozesswerk_owner")
-        url = postgres.url.set(database="app_test")
+        name = f"{postgres.url.database}_app"
+        # A crashed test can leave this behind. It must not block the next one.
+        admin.exec_driver_sql(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)")
+        admin.exec_driver_sql(f"CREATE DATABASE {name} OWNER prozesswerk_owner")
+        url = postgres.url.set(database=name)
         engine = create_engine(url.set(username="runtime"), hide_parameters=True)
         try:
             monkeypatch.setenv(
@@ -39,4 +42,4 @@ def app_database(postgres: Engine, monkeypatch: pytest.MonkeyPatch) -> Iterator[
             yield engine
         finally:
             engine.dispose()
-            admin.exec_driver_sql("DROP DATABASE app_test")
+            admin.exec_driver_sql(f"DROP DATABASE {name} WITH (FORCE)")

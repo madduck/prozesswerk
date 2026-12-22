@@ -23,3 +23,6 @@ development containers need a reset to use the new name.
 ## History
 
 - 2026-12-19: Accepted.
+- 2026-12-22: `init` keeps the superuser password in `.dev/postgres` and gives
+  every database role the same password, so that the database tests can use this
+  server. They create their own databases and never use `prozesswerk_dev`.

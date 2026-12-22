@@ -121,12 +121,26 @@ leave its container behind. Find it with
 `podman --remote --url "$DOCKER_HOST" ps --filter label=org.testcontainers=true`
 and remove it with `podman --remote --url "$DOCKER_HOST" rm -f ID`.
 
+### Use the development database server
+
+If you cannot start containers, run the tests on the development server instead.
+Run this from the repository root:
+
+```sh
+PROZESSWERK_TEST_DATABASE_URL="postgresql+psycopg://postgres:$(cat .dev/postgres)@127.0.0.1:15433/postgres" \
+  uv run pytest --cov-fail-under=100
+```
+
+The URL must name a superuser. The `runtime`, `migrator` and `reader` roles must
+have the same password, as `scripts.db init` sets them up. Each run creates its
+own databases and does not touch `prozesswerk_dev`. It also removes databases
+left by runs that crashed. Do not set this variable in CI.
+
 ### Sandboxed agents
 
 An agent working in a sandbox most likely cannot control systemd or the Podman
 service, and must not try to. Do not run `systemctl`. If the user socket exists,
-use it. If it does not, tell the user and ask whether to retry the socket, wait
-for it, or skip the database tests.
+use it. If it does not, use the development database server as described above.
 
 Before committing, follow the [contributor instructions](../AGENTS.md) and
 [review the README](testing.md#readme-review). See [operations](operations.md)

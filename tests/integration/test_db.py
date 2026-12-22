@@ -70,7 +70,8 @@ def test_init_uses_named_development_database(
     assert migrate.call_args.kwargs["env"]["PROZESSWERK_DATABASE_URL"] == (
         "postgresql+psycopg://migrator:dev-password@127.0.0.1:15433/prozesswerk_dev"
     )
-    for role in ("runtime", "reader"):
+    # The database tests need one password for the superuser and every role.
+    for role in ("postgres", "runtime", "reader"):
         assert db._url(role) == (
             f"postgresql+psycopg://{role}:dev-password@127.0.0.1:15433/prozesswerk_dev"
         )

@@ -228,9 +228,13 @@ def _migrate() -> None:
 def _init() -> None:
     if CID.exists():
         raise SystemExit("The database exists. Run scripts.db start, or reset first.")
-    for name in ("runtime", "reader", "migrator", "password", "key"):
+    for name in ("postgres", "password", "key"):
         (STATE / name).write_text(token_hex(32) + "\n")
-    os.environ["POSTGRES_PASSWORD"] = token_hex(32)
+    # The database tests log in as each role with the superuser's password.
+    password = (STATE / "postgres").read_text()
+    for role in ("runtime", "reader", "migrator"):
+        (STATE / role).write_text(password)
+    os.environ["POSTGRES_PASSWORD"] = password.strip()
     cid = _podman(
         "run",
         "--pull=never",

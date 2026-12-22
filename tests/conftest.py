@@ -86,8 +86,9 @@ def postgres() -> Iterator[Engine]:
 def _external_database(url_text: str) -> Iterator[Engine]:
     """Create a throwaway database on an existing server and drop it afterwards.
 
-    The URL's role needs CREATEDB and membership of prozesswerk_owner. The
-    database name is unique per run, so no existing database is touched.
+    The URL names a superuser. The runtime, migrator and reader roles must exist
+    and share its password. The first connection stays open and carries the
+    database name, so a later run can tell a live run from a crashed one.
     """
     try:
         server = make_url(url_text)
@@ -95,17 +96,41 @@ def _external_database(url_text: str) -> Iterator[Engine]:
         # The raw parser error echoes the URL, which holds a password.
         pytest.fail("PROZESSWERK_TEST_DATABASE_URL is not a valid URL", pytrace=False)
     name = f"prozesswerk_test_{uuid4().hex}"
-    admin = create_engine(server, isolation_level="AUTOCOMMIT")
+    admin = create_engine(
+        server,
+        isolation_level="AUTOCOMMIT",
+        connect_args={"application_name": name},
+        hide_parameters=True,
+    )
+    engine = create_engine(server.set(database=name), hide_parameters=True)
     with admin.connect() as conn:
+        _drop_abandoned_databases(conn)
         conn.exec_driver_sql(f"CREATE DATABASE {name}")
-    engine = create_engine(server.set(database=name))
-    try:
-        yield engine
-    finally:
-        engine.dispose()
-        with admin.connect() as conn:
+        try:
+            with engine.begin() as setup:
+                setup.exec_driver_sql(
+                    "GRANT USAGE, CREATE ON SCHEMA public TO prozesswerk_owner"
+                )
+            yield engine
+        finally:
+            engine.dispose()
             conn.exec_driver_sql(f"DROP DATABASE {name} WITH (FORCE)")
-        admin.dispose()
+    admin.dispose()
+
+
+def _drop_abandoned_databases(conn: Connection) -> None:
+    """Remove databases of runs that no longer hold their naming connection."""
+    abandoned = conn.exec_driver_sql(
+        """
+        SELECT datname FROM pg_database
+        WHERE datname ~ '^prozesswerk_test_[0-9a-f]{32}(_app)?$'
+          AND left(datname, 49) NOT IN (
+              SELECT application_name FROM pg_stat_activity
+          )
+        """
+    ).scalars()
+    for name in abandoned.all():
+        conn.exec_driver_sql(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)")
 
 
 def _container_database() -> Iterator[Engine]:
