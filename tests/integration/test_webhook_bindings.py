@@ -90,6 +90,7 @@ def _setup(engine: Engine) -> tuple[UUID, UUID]:
         return admin, member.id
 
 
+@pytest.mark.story("US-NTF-05")
 @pytest.mark.story("US-DES-07")
 def test_bindings_are_administrator_only_and_secrets_show_once(
     app_database: Engine,

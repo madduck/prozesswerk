@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import ColumnElement, and_, exists, func, or_
+from sqlalchemy import ColumnElement, and_, exists, func, insert, or_
 from sqlmodel import Session, col, select
 
 from ..api.schemas import RunNotice
@@ -29,6 +29,7 @@ from .forms import (
     start_form,
     task_forms,
 )
+from .webhooks import record_outbox
 
 
 class InvalidSubmission(ValueError):
@@ -109,18 +110,23 @@ def _event(
     **payload: object,
 ) -> None:
     run.head_seq += 1
-    db.add(
-        Event(
-            run_id=run.id,
-            seq=run.head_seq,
-            definition_id=run.definition_id,
-            type=kind,
-            recorded_at=at,
-            actor_id=access.user_id if access else None,
-            session_id=access.session_id if access else None,
-            payload={"schema_version": 1, **payload},
+    # Insert now rather than at flush: an outbox row refers to this event, and the
+    # unit of work could write that row first (ADR-0093). No autoflush either, as
+    # callers record events while rows are half-updated.
+    with db.no_autoflush:
+        db.execute(
+            insert(Event).values(
+                run_id=run.id,
+                seq=run.head_seq,
+                definition_id=run.definition_id,
+                type=kind,
+                recorded_at=at,
+                actor_id=access.user_id if access else None,
+                session_id=access.session_id if access else None,
+                payload={"schema_version": 1, **payload},
+            )
         )
-    )
+    record_outbox(db, run, kind, at)
     notices.notify(db, RunNotice(run_id=run.id, head_seq=run.head_seq))
 
 

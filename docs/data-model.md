@@ -427,8 +427,8 @@ role, so an auditor reads events and hashes, not values (US-AUD-03).
 
 ## 5. Queue, scheduled work and notifications
 
-Planned. Nothing in this section is built yet. The `prozesswerk.queue` module
-exists, but nothing imports it.
+Partly built: the webhook outbox and the job that delivers it (ADR-0093). The
+escalation table, email and pruning are planned.
 
 ### The job queue is not ours
 
@@ -464,36 +464,34 @@ visible to the CLI and to audit.
 
 ### notification
 
-Planned. The outbox (ADR-0023). Rows are kept until pruned by an administrator
-(ADR-0050). Written in the event transaction, delivered by a job. Holds no
-notification body: email and webhook content is rebuilt from the event or task
-when it is sent.
+Built for webhooks (ADR-0023, ADR-0093). The outbox. A row is written in the
+event's transaction, and its delivery is queued in the same transaction. Rows
+are kept until an administrator prunes them (ADR-0050). Pruning is planned. No
+body is stored: the envelope is rebuilt from the event when it is sent. Email
+columns are planned, and are not in the schema yet.
 
-| Column             | Type                                              | Notes                                                                             |
-| ------------------ | ------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `id`               | uuid, primary key                                 | Also the delivery id.                                                             |
-| `channel`          | enum: `email`, `webhook`                          | Adding a channel adds a value here and an adapter (ADR-0023).                     |
-| `run_id`           | uuid, nullable, references `run`                  | Null for system-level notifications.                                              |
-| `event_seq`        | integer, nullable                                 | The event that caused it.                                                         |
-| `binding_id`       | text, nullable                                    | `process_name` and `webhook_name` of the binding that receives a process webhook. |
-| `subscription_id`  | uuid, nullable, references `webhook_subscription` | Set for system webhooks.                                                          |
-| `reason`           | enum, nullable: `unbound`                         | Set when a declared webhook has no binding.                                       |
-| `recipient_id`     | uuid, nullable, references `user`                 | Set for email. The address is looked up at send time.                             |
-| `task_id`          | uuid, nullable, references `task`                 | Set for email that refers to a task. No link is stored.                           |
-| `template`         | text, nullable                                    | Email template key, for example `task_assigned` or `escalation_reminder`.         |
-| `status`           | enum: `pending`, `sent`, `failed`                 |                                                                                   |
-| `attempts`         | integer, default 0                                |                                                                                   |
-| `next_attempt_at`  | timestamptz, nullable                             |                                                                                   |
-| `last_error_class` | text, nullable                                    |                                                                                   |
-| `created_at`       | timestamptz                                       |                                                                                   |
-| `sent_at`          | timestamptz, nullable                             |                                                                                   |
+| Column             | Type                  | Notes                                                                           |
+| ------------------ | --------------------- | ------------------------------------------------------------------------------- |
+| `id`               | uuid, primary key     | Also the delivery id (`webhook-id`).                                            |
+| `channel`          | text                  | Only `webhook` for now. Email is planned.                                       |
+| `run_id`           | uuid                  | The run whose event caused the row. With `event_seq`, a foreign key to `event`. |
+| `event_seq`        | integer               | The event that caused it.                                                       |
+| `process_name`     | text                  | With `webhook_name`, the binding that receives the row.                         |
+| `webhook_name`     | text                  | The declared name.                                                              |
+| `reason`           | text, nullable        | `unbound` when the declared webhook has no binding. Such rows are `failed`.     |
+| `status`           | text                  | `pending`, `sent` or `failed`. `sent` is set only with `sent_at`.               |
+| `attempts`         | integer               | Starts at 0.                                                                    |
+| `last_error_class` | text, nullable        | Why the last delivery failed.                                                   |
+| `created_at`       | timestamptz           |                                                                                 |
+| `sent_at`          | timestamptz, nullable | Set when `status` is `sent`.                                                    |
 
 Constraints:
 
-- **Webhooks:** unique `(binding_id or subscription_id, run_id, event_seq)`. One
+- **Webhooks:** unique `(process_name, webhook_name, run_id, event_seq)`. One
   delivery per receiver per event, so a re-run never duplicates one.
-- **Email:** unique `(recipient_id, task_id, template)`. A reminder for the same
-  task uses a new template key, so it is not blocked.
+- **Unbound rows are never pending.** They record the gap and are not sent.
+- **Email (planned):** unique `(recipient_id, task_id, template)`. A reminder
+  for the same task uses a new template key, so it is not blocked.
 
 ### webhook_binding
 

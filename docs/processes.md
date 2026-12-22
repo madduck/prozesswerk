@@ -597,7 +597,10 @@ call and the commit, or a database outage at that moment.
 
 ## Notifications
 
-Planned. Two channels: email and webhook. Nothing else in this version.
+Two channels are planned: email and webhook. Nothing else in this version. Built
+so far: a webhook outbox row for each declared webhook that receives a run
+event, written in the event's transaction. Rows without a binding record
+`unbound`. Delivery, email and retries are planned.
 
 - A notification is written to an outbox table in the same transaction as the
   event that causes it, then delivered by a background job. This is the same
