@@ -21,6 +21,7 @@ from prozesswerk.db.identity import Group, GroupMembership, Identity, Source, Us
 from prozesswerk.processes import deployment, execution, queries
 
 from .test_api import AUTH, NOW, SESSIONS
+from .test_participant_selection import _bundle
 from .test_server import _serve
 
 
@@ -219,5 +220,95 @@ def test_lost_oversight_ends_notices_for_other_runs(
             signed_head = act(carol_access, first, {})
             await _latest(carol_ws, signed_head)
             await _lose_listeners(postgres, (starter, carol_ws))
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.story("US-DIS-01")
+def test_named_people_hear_about_the_run(
+    postgres: Engine, app_database: Engine
+) -> None:
+    """A person named in a form hears about the run; a stranger does not."""
+    names = ("jane", "ben", "emily", "joe", "admin")
+    users = {name: User(display_name=name) for name in names}
+    with Session(app_database, expire_on_commit=False) as db, db.begin():
+        db.add_all(users.values())
+        designers, finance = Group(name="Designers"), Group(name="Finance")
+        db.add_all([designers, finance])
+        db.flush()
+        admins = db.exec(select(Group).where(Group.name == "Administrators")).one()
+        for name, user in users.items():
+            db.add(Identity(user_id=user.id, provider="local", subject=name))
+        db.add(
+            GroupMembership(
+                group_id=designers.id, user_id=users["jane"].id, source=Source.local
+            )
+        )
+        for name in ("jane", "ben", "emily"):
+            db.add(
+                GroupMembership(
+                    group_id=finance.id, user_id=users[name].id, source=Source.local
+                )
+            )
+        db.add(
+            GroupMembership(
+                group_id=admins.id, user_id=users["admin"].id, source=Source.local
+            )
+        )
+        definition = deployment.deploy(
+            db, users["jane"].id, _bundle(), uuid4(), NOW, timedelta(hours=1)
+        )
+    ben = Access(users["ben"].id, uuid4(), NOW + timedelta(minutes=5))
+    app = create_app(app_database, AUTH, SESSIONS, clock=lambda: NOW)
+    chosen = {
+        "people": [str(users[n].id) for n in ("ben", "jane", "emily")],
+        "lead": str(users["jane"].id),
+    }
+
+    def name_people() -> None:
+        with Session(app_database) as db, db.begin():
+            (task,) = queries.tasks(db, ben.user_id, 10, None).items
+            execution.submit(db, task.id, ben, task.head_seq, chosen, NOW)
+
+    async def nothing(ws: ClientConnection) -> None:
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(ws.recv(), timeout=0.5)
+
+    async def exercise() -> None:
+        async with _serve(app) as host:
+
+            def open_as(name: str):  # type: ignore[no-untyped-def]
+                token = issue_access(SESSIONS, users[name].id, uuid4(), at=NOW)
+                return connect(
+                    f"ws://{host}/api/v1/updates",
+                    additional_headers={"Authorization": f"Bearer {token}"},
+                    proxy=None,
+                )
+
+            async with (
+                open_as("ben") as ben_ws,
+                open_as("emily") as emily,
+                open_as("joe") as joe,
+            ):
+                with Session(app_database) as db, db.begin():
+                    started = execution.start(db, definition.id, ben, NOW).head_seq
+                await nothing(emily)
+                await nothing(joe)
+                name_people()
+                assert json.loads(await emily.recv())["head_seq"] > started
+                await nothing(joe)
+                with postgres.connect() as db, db.begin():
+                    db.execute(
+                        text(
+                            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity"
+                            " WHERE query = 'LISTEN pw_run'"
+                        )
+                    )
+                for ws in (ben_ws, emily, joe):
+                    with pytest.raises(ConnectionClosedError) as closed:
+                        while True:
+                            await asyncio.wait_for(ws.recv(), timeout=3)
+                    assert closed.value.rcvd is not None
+                    assert closed.value.rcvd.code == 1012
 
     asyncio.run(exercise())

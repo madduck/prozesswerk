@@ -13,7 +13,8 @@ from ..db.definitions import Definition, DefinitionAsset, DefinitionParticipant
 from ..db.identity import Group, User
 from ..db.runs import Activation, Event, Run, RunParticipant, Task
 from .bpmn import BPMN, PW, parse_bpmn
-from .forms import task_forms
+from .execution import active_members
+from .forms import PERSON, POOL, task_forms
 from .verification import compare
 
 
@@ -49,7 +50,12 @@ def _oversight(db: Session, user_id: UUID) -> bool:
 
 def _participant(user_id: UUID) -> ColumnElement[bool]:
     assigned = select(Activation.run_id).join(Task).where(Task.actor_id == user_id)
-    return (col(Run.starter_id) == user_id) | col(Run.id).in_(assigned)
+    named = select(RunParticipant.run_id).where(RunParticipant.user_id == user_id)
+    return (
+        (col(Run.starter_id) == user_id)
+        | col(Run.id).in_(assigned)
+        | col(Run.id).in_(named)
+    )
 
 
 def participates(db: Session, user_id: UUID, run_id: UUID) -> bool:
@@ -307,11 +313,49 @@ def tasks(
     )
 
 
+def _pool_people(
+    db: Session, definition_id: UUID, participant: str
+) -> list[schemas.Person]:
+    """Name the active members of one declared pool, in ID order."""
+    ids = active_members(db, definition_id, participant)
+    named = {
+        user.id: user for user in db.exec(select(User).where(col(User.id).in_(ids)))
+    }
+    return [
+        schemas.Person(id=user_id, display_name=named[user_id].display_name)
+        for user_id in ids
+    ]
+
+
+def _candidates(
+    db: Session, definition_id: UUID, form: dict[str, object] | None
+) -> dict[str, list[schemas.Person]]:
+    """Offer each people field the members of its pool (ADR-0092).
+
+    A lead field offers the same people as its sibling pool field. Deploy checks
+    guarantee that the sibling exists.
+    """
+    properties = form.get("properties") if form else None
+    if not isinstance(properties, dict):
+        return {}
+    offered: dict[str, list[schemas.Person]] = {}
+    for field, prop in properties.items():
+        pool = prop.get(POOL) if isinstance(prop, dict) else None
+        if isinstance(pool, str):
+            offered[field] = _pool_people(db, definition_id, pool)
+    for field, prop in properties.items():
+        if isinstance(prop, dict) and isinstance(prop.get(PERSON), str):
+            offered[field] = offered[prop[PERSON]]
+    return offered
+
+
 def task_detail(db: Session, user_id: UUID, task_id: UUID) -> schemas.TaskView:
-    """Show an assignment and its pinned form to the assigned actor."""
+    """Show an assignment, its pinned form and the people it may name, to the actor."""
     row = db.exec(_TASKS.where(Task.id == task_id)).one_or_none()
     if row is None:
         raise LookupError
     if row[0].actor_id != user_id:
         raise LookupError
-    return _task_views(db, [row])[0]
+    view = _task_views(db, [row])[0]
+    candidates = _candidates(db, row[2].definition_id, view.form)
+    return view.model_copy(update={"candidates": candidates})

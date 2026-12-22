@@ -46,6 +46,7 @@ TASK = {
     "head_seq": 3,
     "form": None,
     "inputs": [{"step": "draft", "field": "summary"}],
+    "candidates": {},
 }
 
 

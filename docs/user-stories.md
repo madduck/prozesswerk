@@ -598,8 +598,8 @@ records without knowing an id.
 - Filters cover definition, status (running, parked, completed), starter and
   current actor.
 - Results are sorted by last activity and paged.
-- Actors see runs they started or are or were an actor on. Auditors and
-  administrators see all runs.
+- Actors see runs they started or are or were an actor on. A person named in a
+  run's form sees it too (ADR-0092). Auditors and administrators see all runs.
 - A run id returns that run only if the caller can see it. Otherwise the
   response is 404, the same as for an unknown id (ADR-0074).
 
@@ -638,8 +638,8 @@ do next and in what order.
 moments when it changes, so my screen stays current without reloading.
 
 - One connection carries changes to every run I started or am or was an actor
-  on. As an auditor or administrator, it carries changes to every run
-  (ADR-0091).
+  on, or was named on (ADR-0092). As an auditor or administrator, it carries
+  changes to every run (ADR-0091).
 - A change notice holds only the run and its new revision. I read the run again
   to see what changed.
 - A change that is rolled back sends nothing.

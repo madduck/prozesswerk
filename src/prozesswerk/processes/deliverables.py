@@ -11,7 +11,7 @@ from ..api import schemas
 from ..db.definitions import DefinitionAsset
 from ..db.runs import Activation, DataRecord, Run, Task
 from .bpmn import BPMN, PW, parse_bpmn
-from .execution import _members
+from .execution import active_members
 
 
 class ReaderUnavailable(Exception):
@@ -52,7 +52,7 @@ def deliverables(
                 allowed = (
                     user_id == run.starter_id
                     if recipient == "starter"
-                    else user_id in _members(db, run.definition_id, recipient)
+                    else user_id in active_members(db, run.definition_id, recipient)
                 )
                 if allowed:
                     grants[step].add(output.attrib["field"])

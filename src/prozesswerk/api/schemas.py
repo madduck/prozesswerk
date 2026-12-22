@@ -177,6 +177,7 @@ class TaskView(BaseModel):
     head_seq: int
     form: dict[str, object] | None
     inputs: list[InputRef]
+    candidates: dict[str, list[Person]] = Field(default_factory=dict)
 
 
 class TaskPage(BaseModel):

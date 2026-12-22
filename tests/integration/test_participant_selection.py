@@ -9,6 +9,7 @@ from sqlmodel import Session, select
 
 from prozesswerk.db.identity import Group, GroupMembership, Source, User
 from prozesswerk.db.runs import Activation, Event, RunParticipant
+from prozesswerk.processes import queries
 
 from .test_kickoff import _Api, api  # noqa: F401
 
@@ -61,7 +62,7 @@ def _bundle() -> bytes:
 
 @pytest.fixture
 def run(api: _Api) -> tuple[_Api, str, dict[str, str]]:  # noqa: F811
-    """Deploy the process, add Jane to Finance, and start a run as Ben."""
+    """Deploy the process, add Jane and Emily to Finance, and start a run as Ben."""
     with Session(api.engine) as db, db.begin():
         finance = db.exec(select(Group).where(Group.name == "Finance")).one()
         auditors = Group(name="Auditors")
@@ -71,6 +72,11 @@ def run(api: _Api) -> tuple[_Api, str, dict[str, str]]:  # noqa: F811
             [
                 GroupMembership(
                     user_id=api.users["jane"].id,
+                    group_id=finance.id,
+                    source=Source.local,
+                ),
+                GroupMembership(
+                    user_id=api.users["emily"].id,
                     group_id=finance.id,
                     source=Source.local,
                 ),
@@ -149,7 +155,7 @@ def test_named_people_and_the_chosen_lead_act_later(
         (activated,) = [e for e in activations if e.payload["step"] == "review"]
         lead = db.exec(select(Activation).where(Activation.step_id == "review")).one()
     assert set(named) == {UUID(ids["ben"]), UUID(ids["jane"])}
-    named_ids = {u for ids in submitted.payload["named"].values() for u in ids}
+    named_ids = {u for names in submitted.payload["named"].values() for u in names}
     assert named_ids == {ids["ben"], ids["jane"]}
     assert activated.payload["actor_source"] == "field"
     assert activated.payload["actors"] == [ids["jane"]]
@@ -181,3 +187,33 @@ def test_an_inactive_person_cannot_be_named(
     )
     assert refused["fields"] == {"people": "not_member"}
     assert client("ben", "GET", f"tasks?run={run_id}")["items"]
+
+
+@pytest.mark.story("US-DIS-01")
+@pytest.mark.story("US-DIS-05")
+def test_named_people_see_the_run_and_the_actor_sees_the_pool(
+    run: tuple[_Api, str, dict[str, str]],
+) -> None:
+    """A named person who holds no task sees the run; a stranger does not."""
+    client, run_id, ids = run
+    client("emily", "GET", f"runs/{run_id}", 404)
+    (task,) = client("ben", "GET", f"tasks?run={run_id}")["items"]
+    shown = client("ben", "GET", f"tasks/{task['id']}")
+    assert set(shown["candidates"]) == {"people", "lead"}
+    pool = {ids["ben"], ids["jane"], ids["emily"]}
+    assert {person["id"] for person in shown["candidates"]["people"]} == pool
+    client("joe", "GET", f"tasks/{task['id']}", 404)
+
+    _name_people(
+        client,
+        run_id,
+        {"people": [ids["ben"], ids["jane"], ids["emily"]], "lead": ids["jane"]},
+    )
+    assert client("emily", "GET", f"runs/{run_id}")["id"] == run_id
+    assert [run["id"] for run in client("emily", "GET", "runs")["items"]] == [run_id]
+    client("joe", "GET", f"runs/{run_id}", 404)
+    with Session(client.engine) as db:
+        assert queries.participates(db, UUID(ids["emily"]), UUID(run_id))
+        assert not queries.participates(db, UUID(ids["joe"]), UUID(run_id))
+    (review,) = client("jane", "GET", f"tasks?run={run_id}")["items"]
+    assert client("jane", "GET", f"tasks/{review['id']}")["candidates"] == {}

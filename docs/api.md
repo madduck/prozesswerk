@@ -229,11 +229,11 @@ response is the new activation. A refusal past an irreversible service task is a
 
 ## Tasks and submissions (`processes`)
 
-| Method and path                | Purpose                                                        | Who            | CLI            |
-| ------------------------------ | -------------------------------------------------------------- | -------------- | -------------- |
-| `GET /tasks?run=`              | Lists waiting tasks by task ID, optionally in one run.         | Assigned actor | `tasks list`   |
-| `GET /tasks/{id}`              | Returns the assignment, form, labels and run revision.         | Assigned actor | `tasks show`   |
-| `POST /tasks/{id}/submissions` | Takes `head_seq` and optional `data`. Returns the updated run. | Assigned actor | `tasks submit` |
+| Method and path                | Purpose                                                                                                                                         | Who            | CLI            |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | -------------- |
+| `GET /tasks?run=`              | Lists waiting tasks by task ID, optionally in one run.                                                                                          | Assigned actor | `tasks list`   |
+| `GET /tasks/{id}`              | Returns the assignment, form, labels, run revision and `candidates`: the active members of each pool that a people field draws from (ADR-0092). | Assigned actor | `tasks show`   |
+| `POST /tasks/{id}/submissions` | Takes `head_seq` and optional `data`. Returns the updated run.                                                                                  | Assigned actor | `tasks submit` |
 
 For example, use
 `pwk tasks submit TASK_ID --head-seq 3 --data '{"summary":"Draft ready"}'`. Use

@@ -38,7 +38,7 @@ class InvalidSubmission(ValueError):
         self.fields = fields
 
 
-def _members(db: Session, definition_id: UUID, participant: str) -> list[UUID]:
+def active_members(db: Session, definition_id: UUID, participant: str) -> list[UUID]:
     binding = db.get_one(DefinitionParticipant, (definition_id, participant))
     users = select(User.id).where(col(User.is_active).is_(True))
     if binding.kind == "person":
@@ -72,11 +72,11 @@ def _chosen(run: Run, submitted: list[Event], step: str, field: str) -> list[UUI
     event = next(event for event in submitted if event.payload["step"] == step)
     named = event.payload["named"]
     assert isinstance(named, dict)
-    return sorted(UUID(str(user)) for user in named[field])
+    return sorted(UUID(str(person)) for person in named[field])
 
 
 def startable(user_id: UUID) -> ColumnElement[bool]:
-    """Match definitions whose start rule admits the user, as `_members` does.
+    """Match definitions whose start rule admits the user, as `active_members` does.
 
     `start` and the catalogue filter both use this clause, so they cannot drift.
     """
@@ -204,7 +204,7 @@ def _advance(
             )
         else:
             step_participant = participant or actor.attrib["ref"]
-            members = _members(db, run.definition_id, step_participant)
+            members = active_members(db, run.definition_id, step_participant)
         if not members:
             raise ValueError("actor_resolution_failed")
         activation = Activation(
@@ -435,7 +435,9 @@ def submit(
     errors = form_errors(schema, data)
     if not errors:
         pools = {
-            name: {str(member) for member in _members(db, run.definition_id, name)}
+            name: {
+                str(member) for member in active_members(db, run.definition_id, name)
+            }
             for name in pool_names(schema)
         }
         errors = people_errors(schema or {}, data, pools)
@@ -486,7 +488,7 @@ def submit(
     known = set(
         db.exec(select(RunParticipant.user_id).where(RunParticipant.run_id == run.id))
     )
-    for user in sorted({UUID(u) for ids in named.values() for u in ids} - known):
+    for user in sorted({UUID(u) for names in named.values() for u in names} - known):
         db.add(RunParticipant(run_id=run.id, user_id=user, first_seq=run.head_seq))
     activation.status = "closed"
     activation.closed_at = at
