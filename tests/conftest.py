@@ -6,11 +6,13 @@ from collections.abc import Iterator
 from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from uuid import uuid4
 
 import pytest
 from docker.errors import DockerException
 from sqlalchemy import Connection, Engine, create_engine
-from sqlalchemy.engine import URL
+from sqlalchemy.engine import URL, make_url
+from sqlalchemy.exc import ArgumentError
 from testcontainers.core.container import DockerContainer
 from testcontainers.core.wait_strategies import LogMessageWaitStrategy
 
@@ -19,6 +21,8 @@ from scripts.check_stories import ROOT, story_errors
 # The Podman host runs the container, so the socket directory must be bind-mounted
 # into this sandbox at the same path. Each run gets its own directory inside it.
 SOCKET_DIR = Path(os.environ["XDG_RUNTIME_DIR"]) / "pwk"
+# Read here: the autouse fixture below removes PROZESSWERK_* variables per test.
+EXTERNAL_DATABASE_URL = os.environ.get("PROZESSWERK_TEST_DATABASE_URL")
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -72,6 +76,39 @@ def isolate_prozesswerk_settings(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(scope="session")
 def postgres() -> Iterator[Engine]:
+    """Use the server named by PROZESSWERK_TEST_DATABASE_URL, else a container."""
+    if EXTERNAL_DATABASE_URL is None:
+        yield from _container_database()
+    else:
+        yield from _external_database(EXTERNAL_DATABASE_URL)
+
+
+def _external_database(url_text: str) -> Iterator[Engine]:
+    """Create a throwaway database on an existing server and drop it afterwards.
+
+    The URL's role needs CREATEDB and membership of prozesswerk_owner. The
+    database name is unique per run, so no existing database is touched.
+    """
+    try:
+        server = make_url(url_text)
+    except ArgumentError:
+        # The raw parser error echoes the URL, which holds a password.
+        pytest.fail("PROZESSWERK_TEST_DATABASE_URL is not a valid URL", pytrace=False)
+    name = f"prozesswerk_test_{uuid4().hex}"
+    admin = create_engine(server, isolation_level="AUTOCOMMIT")
+    with admin.connect() as conn:
+        conn.exec_driver_sql(f"CREATE DATABASE {name}")
+    engine = create_engine(server.set(database=name))
+    try:
+        yield engine
+    finally:
+        engine.dispose()
+        with admin.connect() as conn:
+            conn.exec_driver_sql(f"DROP DATABASE {name} WITH (FORCE)")
+        admin.dispose()
+
+
+def _container_database() -> Iterator[Engine]:
     """Start a disposable PostgreSQL server that listens on a Unix socket.
 
     No port is published, so parallel runs cannot collide on a host port.
