@@ -51,3 +51,5 @@ host stay refused.
 ## History
 
 - 2026-12-22: Accepted.
+- 2026-12-22: The flag now gates localhost origins. They are accepted only when
+  `PROZESSWERK_DEV_ALLOW_HTTP_LOCALHOST` is on (ADR-0095).

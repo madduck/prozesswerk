@@ -94,8 +94,10 @@ bootstrapped Jane herself, skip creating her account.
 For a browser client, serve the UI and API under one HTTPS origin by default. A
 development proxy can forward `/api/v1/` to the engine. For a sibling host,
 configure [trusted browser origins](docs/operations.md). A UI on
-`http://localhost` can be trusted the same way, with its exact origin and port.
-Session cookies stay on the engine host.
+`http://localhost` can be trusted the same way, with its exact origin and port,
+when the development flag `PROZESSWERK_DEV_ALLOW_HTTP_LOCALHOST` is on (see
+[operations](docs/operations.md#development-flag)). Session cookies stay on the
+engine host.
 
 ## Design and plans
 

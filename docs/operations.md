@@ -381,11 +381,11 @@ non-default port but omit the trailing slash. Choose only trusted hosts on the
 same registrable domain. Remove each entry before you give up control of the
 host.
 
-For a UI on your own machine, list its exact `http://localhost` origin, with its
-port if it has one, for example `["http://localhost:5173"]`. Only `localhost` is
-accepted over HTTP. `127.0.0.1` and other hosts are refused, even when listed.
-Use this only for development with the engine bound to loopback, and never list
-a localhost origin on a deployed server (ADR-0089).
+For a UI on your own machine, set the [development flag](#development-flag) and
+list its exact `http://localhost` origin, with its port if it has one, for
+example `["http://localhost:5173"]`. Only `localhost` is accepted over HTTP.
+`127.0.0.1` and other hosts are refused, even when listed. Never list a
+localhost origin on a deployed server (ADR-0089, ADR-0095).
 
 Each listed origin can read API responses with the user’s credentials, open
 cookie-authenticated WebSockets and receive login redirects. Set
@@ -480,6 +480,25 @@ Register that exact callback with your development identity provider. Keep the
 issuer and provider endpoints on HTTPS. Start the API, then open the UI at
 `http://localhost:5174`. Use `localhost`, not `127.0.0.1`, in both places. If
 you start the API directly, bind it to `127.0.0.1` and use its port in the URLs.
+
+## Development flag
+
+`PROZESSWERK_DEV_ALLOW_HTTP_LOCALHOST` is a development-only switch (ADR-0095).
+It is on only when the variable holds `1`, `true`, `yes` or `on`, in any case.
+Every other value, including an empty one, leaves it off. Do not set it on a
+deployed server, and use it only with the engine bound to loopback.
+
+When the flag is on, the engine accepts HTTP origins on host `localhost`, with
+or without a port, if the exact origin is listed in
+`PROZESSWERK_AUTH__BROWSER_ORIGINS` or `PROZESSWERK_AUTH__WEBSOCKET_ORIGINS`.
+With the flag off, a `localhost` HTTP origin in `browser_origins` is rejected at
+startup. In `websocket_origins`, which has no startup check, it is refused at
+run time. `127.0.0.1` stays refused either way.
+
+Any local process that serves a listed `localhost` port receives the user’s
+credentials for that origin. It can read API responses and open
+cookie-authenticated sockets. Remove the origin, or turn the flag off, and
+restart the engine to remove that access.
 
 ## Decisions
 

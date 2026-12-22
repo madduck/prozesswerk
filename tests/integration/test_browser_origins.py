@@ -9,6 +9,7 @@ from sqlalchemy import Engine
 
 from prozesswerk.api import create_app
 from prozesswerk.config.auth import AuthConfig
+from prozesswerk.config.dev import ALLOW_HTTP_LOCALHOST
 
 from .test_api import AUTH, NOW, SESSIONS
 
@@ -49,11 +50,49 @@ def test_t36_invalid_origin(origin: str) -> None:
         AuthConfig(browser_origins=frozenset({origin}))
 
 
-def test_local_http_origins_accepted() -> None:
-    AuthConfig(browser_origins=frozenset({"http://localhost", "http://localhost:5173"}))
+def test_local_http_origins_need_the_dev_flag(monkeypatch: pytest.MonkeyPatch) -> None:
+    origins = frozenset({"http://localhost", "http://localhost:5173"})
+    with pytest.raises(ValidationError, match="invalid_browser_origin"):
+        AuthConfig(browser_origins=origins)
+    monkeypatch.setenv(ALLOW_HTTP_LOCALHOST, "1")
+    AuthConfig(browser_origins=origins)
 
 
-def test_local_http_origin_cors_and_return_to() -> None:
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "http://127.0.0.1",
+        "http://127.0.0.1:5173",
+        "http://localhost.example.org",
+        "http://localhost.",
+        "http://localhost/",
+        "http://localhost:65536",
+        "http://user@localhost",
+    ],
+)
+def test_dev_flag_keeps_other_http_origins_refused(
+    monkeypatch: pytest.MonkeyPatch, origin: str
+) -> None:
+    monkeypatch.setenv(ALLOW_HTTP_LOCALHOST, "yes")
+    with pytest.raises(ValidationError):
+        AuthConfig(browser_origins=frozenset({origin}))
+
+
+def test_local_http_origin_refused_at_runtime_without_flag() -> None:
+    local = "http://localhost:5173"
+    auth = AUTH.model_copy(update={"browser_origins": frozenset({local})})
+    client = TestClient(
+        create_app(Mock(spec=Engine), auth, SESSIONS, clock=lambda: NOW)
+    )
+    preflight = client.options(
+        "/api/v1/auth/local/login", headers={**PREFLIGHT, "Origin": local}
+    )
+    assert "access-control-allow-origin" not in preflight.headers
+    assert client.get(LOGIN, params={"return_to": local + "/tasks"}).status_code == 400
+
+
+def test_local_http_origin_cors_and_return_to(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(ALLOW_HTTP_LOCALHOST, "on")
     local = "http://localhost:5173"
     auth = AuthConfig(
         local_enabled=True, limits=AUTH.limits, browser_origins=frozenset({local})
@@ -73,7 +112,10 @@ def test_local_http_origin_cors_and_return_to() -> None:
         assert client.get(LOGIN, params={"return_to": target}).status_code == 400
 
 
-def test_loopback_ip_origin_rejected_even_when_listed() -> None:
+def test_loopback_ip_origin_rejected_even_when_listed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(ALLOW_HTTP_LOCALHOST, "on")
     ip = "http://127.0.0.1:5173"
     auth = AUTH.model_copy(
         update={"browser_origins": frozenset({ip}), "websocket_origins": frozenset()}

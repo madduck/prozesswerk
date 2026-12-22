@@ -76,10 +76,10 @@ relative to `/api/v1`, so `GET /auth/login` means `GET /api/v1/auth/login`.
   change authentication behaviour.
 - `return_to` defaults to `/`. Use a path starting with one slash, or an
   absolute URL whose exact origin is in `AuthConfig.browser_origins`. The origin
-  must use HTTPS, or HTTP on host `localhost` (ADR-0089). The check rejects
-  paths that start with `//`, contain a backslash, or contain ASCII control
-  characters (U+0000 to U+001F), including after percent decoding. It runs when
-  login starts at `GET /auth/login`.
+  must use HTTPS, or HTTP on host `localhost` when the development flag is on
+  (ADR-0089, ADR-0095). The check rejects paths that start with `//`, contain a
+  backslash, or contain ASCII control characters (U+0000 to U+001F), including
+  after percent decoding. It runs when login starts at `GET /auth/login`.
 - The OIDC redirect uses PKCE, plus `state` and `nonce`, all verified on the
   callback. The `__Host-pw-login` cookie holds the verifier. Migration `0008`
   stores a digest of the request and its browser binding, the nonce, return
@@ -298,8 +298,9 @@ both login and refresh.
   cross-origin WebSocket requests, so without this check a malicious site can
   open an authenticated socket.
 - An origin must use HTTPS, or HTTP with host `localhost` and an optional port
-  (ADR-0089). Other HTTP origins, including `127.0.0.1`, are refused even when
-  listed. The same rule applies to CORS, `return_to` and WebSocket upgrades.
+  when `PROZESSWERK_DEV_ALLOW_HTTP_LOCALHOST` is on (ADR-0089, ADR-0095). Other
+  HTTP origins, including `127.0.0.1`, are refused even when listed. The same
+  rule applies to CORS, `return_to` and WebSocket upgrades.
 - Tokens never go in query strings. They leak into logs and proxies.
 - Reject before accepting the socket if validation fails.
 - WebSocket upgrades do not accept query strings. The shared dependency closes

@@ -15,6 +15,7 @@ from websockets.exceptions import ConnectionClosedError, InvalidStatus
 from prozesswerk.api import create_app
 from prozesswerk.api.authentication import Authentication
 from prozesswerk.auth.tokens import Access, issue_access
+from prozesswerk.config.dev import ALLOW_HTTP_LOCALHOST
 
 from .test_api import AUTH, NOW, SESSIONS
 from .test_server import _serve
@@ -76,8 +77,9 @@ def _probe_app(origins: frozenset[str]) -> FastAPI:
     ],
 )
 def test_local_http_origin_socket(
-    listed: set[str], origin: str, accepted: bool
+    monkeypatch: pytest.MonkeyPatch, listed: set[str], origin: str, accepted: bool
 ) -> None:
+    monkeypatch.setenv(ALLOW_HTTP_LOCALHOST, "1")
     app = _probe_app(frozenset(listed))
     uid = UUID(int=11)
     token = issue_access(SESSIONS, uid, UUID(int=7), at=NOW)
@@ -101,7 +103,29 @@ def test_local_http_origin_socket(
     asyncio.run(exercise())
 
 
-def test_local_http_origin_keeps_query_and_origin_rules() -> None:
+def test_local_http_origin_refused_without_dev_flag() -> None:
+    app = _probe_app(frozenset({"http://localhost"}))
+    token = issue_access(SESSIONS, UUID(int=11), UUID(int=7), at=NOW)
+    cookie = {"Cookie": f"__Host-pw-access={token}"}
+
+    async def exercise() -> None:
+        async with _serve(app) as host:
+            with pytest.raises(InvalidStatus) as refused:
+                await connect(
+                    f"ws://{host}/probe",
+                    origin="http://localhost",
+                    additional_headers=cookie,
+                    proxy=None,
+                )
+            assert refused.value.response.status_code == 403
+
+    asyncio.run(exercise())
+
+
+def test_local_http_origin_keeps_query_and_origin_rules(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(ALLOW_HTTP_LOCALHOST, "1")
     app = _probe_app(frozenset({"http://localhost"}))
     token = issue_access(SESSIONS, UUID(int=11), UUID(int=7), at=NOW)
     cookie = {"Cookie": f"__Host-pw-access={token}"}
