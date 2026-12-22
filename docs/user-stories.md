@@ -92,7 +92,9 @@ recover access without an identity provider.
 
 - I give my current password to change my own, and the login limits apply to
   wrong attempts.
-- The new password has at least 12 characters.
+- The new password has at least the configured minimum length, 12 characters by
+  default. Account creation and administrator-set passwords use the same
+  minimum.
 - The change ends the account’s other sessions. My current session stays signed
   in.
 - An administrator can set another account’s password without the current one.
@@ -538,6 +540,7 @@ that nothing uses, so the list of groups stays current.
 the first administrator directly on the server, so someone can log in.
 
 - `pwk admin bootstrap` refuses to run when an administrator exists.
+- It refuses a password shorter than the configured minimum.
 - It is the only command that does not go through the API.
 
 ## Discovery and authoring

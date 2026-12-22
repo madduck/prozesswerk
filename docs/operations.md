@@ -255,10 +255,12 @@ server, replace `jane` with the intended local username and run:
 uv run pwk admin bootstrap jane
 ```
 
-Enter the password twice at the hidden prompts. On success, the command prints
-the new user ID. It refuses to overwrite a local account or create another
-administrator. If it reports a database error, check the selected login, the
-migration version and the grants on `system_event` before retrying.
+Enter the password twice at the hidden prompts. The command refuses a password
+shorter than the configured minimum before it connects to the database. On
+success, the command prints the new user ID. It refuses to overwrite a local
+account or create another administrator. If it reports a database error, check
+the selected login, the migration version and the grants on `system_event`
+before retrying.
 
 Bootstrap does not enable local login.
 
@@ -279,6 +281,14 @@ export PROZESSWERK_AUTH__LIMITS__PER_USERNAME=5
 export PROZESSWERK_AUTH__LIMITS__PER_IP=30
 export PROZESSWERK_AUTH__LIMITS__WINDOW=PT5M
 ```
+
+Set `PROZESSWERK_AUTH__PASSWORD_MIN_LENGTH` to the shortest allowed new local
+password. The default is 12, and the value may be from 1 to 4096. The server
+refuses to start with any other value. The minimum applies to account creation,
+password changes and administrator-set passwords. Set the same value where
+`pwk admin bootstrap` runs, because it reads the variable on that host. Changing
+the value does not invalidate existing passwords. Accounts keep their passwords
+until their holders change them (ADR-0090).
 
 To enable OIDC, set `PROZESSWERK_FEDERATION__PROVIDER__ISSUER`,
 `PROZESSWERK_FEDERATION__PROVIDER__CLIENT_ID` and
@@ -380,9 +390,11 @@ which must have 1 to 255 characters and no control or format characters
 
 To set a local password as an administrator, run
 `uv run pwk users set-password USER_ID`. The command prompts for the new
-password twice. To change your own password, add `--current` and answer the
-current password prompt first. The account’s other sessions end, and your
-current session stays signed in (ADR-0078).
+password twice. The server refuses a password shorter than the configured
+minimum, and the command reports the HTTP 422 response. To change your own
+password, add `--current` and answer the current password prompt first. The
+account’s other sessions end, and your current session stays signed in
+(ADR-0078).
 
 For device login, run `uv run pwk auth login`. Open the displayed verification
 URL and enter the code. Your provider must advertise a device authorisation

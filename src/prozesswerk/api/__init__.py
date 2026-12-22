@@ -221,6 +221,7 @@ def create_app(
         frozenset(enabled_providers),
         retention,
         login,
+        auth.password_min_length,
     )
     register_definitions(app, engine, authentication, clock, retention)
     register_work(app, engine, authentication, clock, retention, data_engine)

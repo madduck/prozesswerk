@@ -17,10 +17,10 @@ no password material. The change follows the same rules.
 
 ## Decision
 
-- `POST /api/v1/users/{user_id}/password` takes `password` (12 to 4096
-  characters) and, when the caller changes their own password,
-  `current_password`. It needs `X-Prozesswerk-Request` and `Idempotency-Key`,
-  and returns 204.
+- `POST /api/v1/users/{user_id}/password` takes `password` (at least the
+  configured minimum, 12 by default, to 4096 characters; ADR-0090) and, when the
+  caller changes their own password, `current_password`. It needs
+  `X-Prozesswerk-Request` and `Idempotency-Key`, and returns 204.
 - A holder changes their own password with the current one. The check uses the
   same `LocalLogin` limits as login, so wrong attempts count against the same
   username and IP. A wrong password returns 403 `current_password_incorrect`; a
@@ -37,9 +37,8 @@ no password material. The change follows the same rules.
   different password under the key returns 409 `idempotency_conflict`. No
   password or digest is stored in the receipt.
 - The route exists only when local login is enabled, as the login route does.
-- The minimum of 12 characters applies to password changes only. Bootstrap and
-  account creation still accept any length from 1 character, as ADR-0004
-  records. Aligning them is a separate decision.
+- The minimum for a password change is the configured `password_min_length`
+  (ADR-0090). Bootstrap and account creation use the same setting.
 
 ## Consequences
 
@@ -53,3 +52,5 @@ passwords shorter than 12 characters until their holder changes them.
 ## History
 
 - 2026-12-20: Accepted.
+- 2026-12-22: The fixed minimum of 12 and the one-character creation minimum are
+  superseded by the configurable `password_min_length` (ADR-0090).

@@ -14,6 +14,7 @@ from pydantic import (
 )
 
 from ..auth.fields import StoredText
+from ..config.auth import PASSWORD_MAX_LENGTH
 from ..config.oidc import Endpoint
 
 StartKind = Literal["any_authenticated", "group", "person"]
@@ -263,7 +264,7 @@ class LocalCredentials(BaseModel):
 
     model_config = ConfigDict(hide_input_in_errors=True, extra="forbid")
     username: StoredText = Field(min_length=1, max_length=255)
-    password: str = Field(min_length=1, max_length=4096, repr=False)
+    password: str = Field(min_length=1, max_length=PASSWORD_MAX_LENGTH, repr=False)
 
 
 class RefreshRequest(BaseModel):

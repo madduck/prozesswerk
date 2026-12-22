@@ -13,11 +13,6 @@ the outcome in the relevant ADR or spec.
   untested. Trigger: a SpiffWorkflow workaround exceeds its stated cost. Action:
   evaluate both before adding more workarounds.
 
-- **Password length at account creation.** Bootstrap and account creation accept
-  one character or more. Only a password change needs 12 (ADR-0078). Trigger:
-  the first production account, or a policy decision on the minimum. Action:
-  decide the minimum, then align the creation schema, the CLI and ADR-0078.
-
 ## Deferred on purpose
 
 - **Form data retention and erasure.** Deferred by decision. The data table is

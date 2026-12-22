@@ -40,9 +40,11 @@ Local auth is off by default and enabled with `AuthConfig.local_enabled`.
 - Usernames, provider profile fields, group names and audit reasons must be
   valid UTF-8 text without NUL characters. Reject invalid claims before changing
   the profile or memberships.
-- Passwords are hashed with argon2id. Local login, bootstrap and account
-  creation accept usernames of 1–255 characters and passwords of 1–4096
-  characters. Only a password change requires 12 characters (ADR-0078).
+- Passwords are hashed with argon2id. Local login accepts usernames of 1–255
+  characters and passwords of 1–4096 characters. Account creation, bootstrap,
+  password changes and administrator sets require at least `password_min_length`
+  characters. The default is 12, and the setting may be 1 to 4096 (ADR-0090).
+  Changing the setting does not invalidate stored passwords.
 - Login checks a dummy hash when the username is unknown, so timing does not
   reveal which usernames exist. Unknown user and wrong password return the same
   response.
@@ -168,8 +170,9 @@ move to asymmetric signing first and record that decision below.
 
 ## Password changes
 
-`POST /users/{id}/password` sets a local password. The new password has 12 to
-4096 characters, and the request needs an `Idempotency-Key`.
+`POST /users/{id}/password` sets a local password. The new password has at least
+`password_min_length` characters (12 by default) and at most 4096. The request
+needs an `Idempotency-Key`.
 
 - An account holder changes their own password with `current_password`. The
   check uses the login limits and counts failures for the same username and IP
@@ -382,10 +385,11 @@ configuration.
 ### Bootstrap
 
 On the server, `pwk admin bootstrap USERNAME` uses the database directly
-(ADR-0009). The CLI prompts for the password twice and stores only an Argon2id
-hash. It refuses an existing local username or any existing administrator
-membership, including one from OIDC. Concurrent attempts can create at most one
-administrator.
+(ADR-0009). The CLI prompts for the password twice, refuses one shorter than
+`password_min_length` (read from the same environment as the server), and stores
+only an Argon2id hash. It refuses an existing local username or any existing
+administrator membership, including one from OIDC. Concurrent attempts can
+create at most one administrator.
 
 The account, local membership and `AdminBootstrapped` event commit together. The
 event records the database login as actor and the new user ID as subject. The

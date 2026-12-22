@@ -48,10 +48,56 @@ def test_connection_settings_are_not_printed(monkeypatch: pytest.MonkeyPatch) ->
     result = CliRunner().invoke(
         app,
         ["admin", "bootstrap", "jane"],
-        input="example\nexample\n",
+        input="pass-phrase-123\npass-phrase-123\n",
         catch_exceptions=False,
     )
     assert result.exit_code == 1
     assert "database" in result.stderr
     assert "secret" not in result.output
     assert "example" not in result.output
+
+
+@pytest.mark.story("US-OPS-02")
+@pytest.mark.parametrize(("minimum", "length"), [("12", 11), ("16", 15)])
+def test_bootstrap_refuses_password_below_configured_minimum(
+    minimum: str, length: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PROZESSWERK_AUTH__PASSWORD_MIN_LENGTH", minimum)
+    secret = "x" * length
+    result = CliRunner().invoke(
+        app,
+        ["admin", "bootstrap", "jane"],
+        input=(secret + "\n") * 2,
+        catch_exceptions=False,
+    )
+    assert result.exit_code == 2
+    assert secret not in result.output
+    assert "database" not in result.output
+
+
+@pytest.mark.story("US-OPS-02")
+def test_bootstrap_passes_password_at_default_minimum(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("PROZESSWERK_AUTH__PASSWORD_MIN_LENGTH", raising=False)
+    monkeypatch.delenv("PROZESSWERK_DATABASE_URL", raising=False)
+    result = CliRunner().invoke(
+        app,
+        ["admin", "bootstrap", "jane"],
+        input=("x" * 12 + "\n") * 2,
+        catch_exceptions=False,
+    )
+    assert result.exit_code == 1
+    assert "database" in result.stderr
+
+
+@pytest.mark.story("US-OPS-02")
+def test_bootstrap_refuses_invalid_minimum_before_prompt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PROZESSWERK_AUTH__PASSWORD_MIN_LENGTH", "0")
+    result = CliRunner().invoke(
+        app, ["admin", "bootstrap", "jane"], catch_exceptions=False
+    )
+    assert result.exit_code == 1
+    assert "PROZESSWERK_AUTH__PASSWORD_MIN_LENGTH" in result.stderr

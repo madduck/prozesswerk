@@ -26,6 +26,7 @@ from ..api.schemas import (
     TaskView,
 )
 from ..auth.bootstrap import AdministratorExists, UsernameTaken, bootstrap
+from ..config.auth import AuthSettings
 from ..config.bundle import BundleConfig
 from ..db.engine import database_engine
 from . import administration, client
@@ -367,6 +368,14 @@ def bootstrap_admin(
         raise typer.BadParameter(
             _("Enter a username without leading or trailing spaces.")
         )
+    try:
+        minimum = AuthSettings().auth.password_min_length
+    except ValidationError:
+        typer.echo(
+            _("Invalid password minimum. Check PROZESSWERK_AUTH__PASSWORD_MIN_LENGTH."),
+            err=True,
+        )
+        raise typer.Exit(1) from None
     password = typer.prompt(
         _("Password"),
         hide_input=True,
@@ -379,6 +388,12 @@ def bootstrap_admin(
         raise typer.BadParameter(
             _("Username or password exceeds the login limits.")
         ) from None
+    if len(password) < minimum:
+        raise typer.BadParameter(
+            _("The password must have at least {minimum} characters.").format(
+                minimum=minimum
+            )
+        )
     try:
         engine = database_engine()
         try:

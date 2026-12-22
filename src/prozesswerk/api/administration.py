@@ -12,6 +12,7 @@ from uuid import UUID
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
 from sqlalchemy import Engine, func
 from sqlalchemy.exc import NoResultFound
 from sqlmodel import Session, select
@@ -46,6 +47,14 @@ View = TypeVar("View", UserView, GroupView)
 Row = TypeVar("Row", User, Group)
 
 
+def _check_password(password: str, minimum: int) -> None:
+    """Refuse a new password below the configured minimum without echoing it."""
+    if len(password) < minimum:
+        raise RequestValidationError(
+            [{"loc": ("body", "password"), "type": "string_too_short"}]
+        )
+
+
 def _page(
     rows: list[Row], limit: int, cursor: UUID | None
 ) -> tuple[list[Row], UUID | None]:
@@ -67,6 +76,7 @@ def register_administration(
     enabled_providers: frozenset[str],
     retention: timedelta,
     login: LocalLogin | None,
+    password_min_length: int,
 ) -> None:
     """Register account, group and local membership operations."""
     current = authentication.current_user
@@ -134,6 +144,7 @@ def register_administration(
         response: Response,
         access: Annotated[Access, Depends(current)],
     ) -> UserView:
+        _check_password(body.password, password_min_length)
         with transaction(response) as db:
             return create(
                 db,
@@ -319,6 +330,7 @@ def register_administration(
             response: Response,
             access: Annotated[Access, Depends(current)],
         ) -> None:
+            _check_password(body.password, password_min_length)
             if request.client is None:
                 raise HTTPException(400)
             with transaction(response) as db:

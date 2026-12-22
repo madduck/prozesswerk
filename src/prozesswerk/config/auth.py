@@ -5,6 +5,9 @@ from collections.abc import Collection
 from datetime import timedelta
 
 from pydantic import BaseModel, Field, HttpUrl, PositiveInt, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+PASSWORD_MAX_LENGTH = 4096
 
 _LOCAL_HTTP = r"http://localhost(?::[1-9][0-9]*)?"
 
@@ -31,6 +34,7 @@ class AuthConfig(BaseModel):
     websocket_origins: frozenset[str] = frozenset()
     local_enabled: bool = False
     limits: LoginLimits | None = None
+    password_min_length: int = Field(default=12, ge=1, le=PASSWORD_MAX_LENGTH)
 
     @field_validator("browser_origins")
     @classmethod
@@ -47,3 +51,12 @@ class AuthConfig(BaseModel):
             ):
                 raise ValueError("invalid_browser_origin")
         return origins
+
+
+class AuthSettings(BaseSettings):
+    """Read the local-account policy for commands that run without the server."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="PROZESSWERK_", env_nested_delimiter="__", hide_input_in_errors=True
+    )
+    auth: AuthConfig = AuthConfig()

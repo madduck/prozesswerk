@@ -56,8 +56,8 @@ def people(app_database: Engine) -> dict[str, UUID]:
         return {"sam": sam, "joe": joe, "ann": ann, "oidc": oidc.id}
 
 
-def _client(app_database: Engine) -> httpx2.AsyncClient:
-    app = create_app(app_database, AUTH, SESSIONS, clock=lambda: NOW)
+def _client(app_database: Engine, auth: AuthConfig = AUTH) -> httpx2.AsyncClient:
+    app = create_app(app_database, auth, SESSIONS, clock=lambda: NOW)
     return httpx2.AsyncClient(
         transport=httpx2.ASGITransport(app=app), base_url=URL, headers=HEADERS
     )

@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
 from ..auth.fields import StoredText
+from ..config.auth import PASSWORD_MAX_LENGTH
 from ..db.identity import Source
 
 GroupName = Annotated[
@@ -107,9 +108,9 @@ class PasswordChange(BaseModel):
     """A new local password, and the current one when changing your own."""
 
     model_config = ConfigDict(hide_input_in_errors=True, extra="forbid")
-    password: str = Field(min_length=12, max_length=4096, repr=False)
+    password: str = Field(max_length=PASSWORD_MAX_LENGTH, repr=False)
     current_password: str | None = Field(
-        default=None, min_length=1, max_length=4096, repr=False
+        default=None, min_length=1, max_length=PASSWORD_MAX_LENGTH, repr=False
     )
 
 

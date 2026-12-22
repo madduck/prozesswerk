@@ -121,7 +121,9 @@ def test_administration_commands(
                 "changed": changed
             }
     assert json.loads(command("groups", "delete", name)) == {"changed": True}
-    command("users", "set-password", user_id, stdin="short\nshort\n", code=2)
+    command("users", "set-password", user_id, stdin="short\nshort\n", code=1)
+    long = "x" * 4097 + "\n"
+    command("users", "set-password", user_id, stdin=long + long, code=2)
     command("users", "set-password", user_id, stdin=(password + "\n") * 2)
     command("auth", "login", "--local", "joe", stdin=password + "\n")
     assert name not in json.loads(command("auth", "whoami"))["groups"]
@@ -220,7 +222,7 @@ def test_administration_replay(app_database: Engine) -> None:
             assert user.status_code == 201
             assert (await http.post("groups", json=group)).status_code == 201
             for route, changed in (
-                ("users", {**local, "password": "different"}),
+                ("users", {**local, "password": "different-passphrase"}),
                 ("users", {**local, "username": "mary"}),
                 ("groups", {"name": "Other"}),
             ):

@@ -291,9 +291,10 @@ in each deployment (ADR-0049).
 Active administrators can create and list users and groups and change local
 memberships. Use `X-Prozesswerk-Request: 1` for POST, PUT and DELETE. On
 creation, send a UUID `Idempotency-Key` and either `username` and `password` for
-a user or `name` for a group. Creation returns 201. Reuse the key only with
-identical input. A conflict returns 409. Both lists accept `limit` and `cursor`
-and return `items` and `next_cursor`.
+a user or `name` for a group. A new password must have at least the configured
+`password_min_length` characters (12 by default, ADR-0090). Creation
+returns 201. Reuse the key only with identical input. A conflict returns 409.
+Both lists accept `limit` and `cursor` and return `items` and `next_cursor`.
 
 Use the user UUID and group name to change a local membership. Repeating the
 change returns `{"changed":false}`. A missing target returns 404. Removing the
@@ -307,12 +308,13 @@ A retry with the same key returns the first response. The same key for another
 account returns 409 `idempotency_conflict`. A missing account returns 404.
 
 `POST /users/{user_id}/password` requires `X-Prozesswerk-Request: 1` and an
-`Idempotency-Key`. The body is `password` (12–4096 characters) and, when you
-change your own password, `current_password`. It returns 204 and ends the
-account’s other sessions (ADR-0078). A wrong current password returns 403
-`current_password_incorrect`. A missing one returns 403. Limited attempts
-return 429. Retries follow the rules in
-[Password changes](#authentication-auth).
+`Idempotency-Key`. The body is `password`, which must have at least the
+configured `password_min_length` characters (12 by default, ADR-0090) and at
+most 4096, and, when you change your own password, `current_password`. It
+returns 204 and ends the account’s other sessions (ADR-0078). A short password
+returns 422. A wrong current password returns 403 `current_password_incorrect`.
+A missing one returns 403. Limited attempts return 429. Retries follow the rules
+in [Password changes](#authentication-auth).
 
 `POST /users/{user_id}/display-name` takes `display_name` and needs
 `X-Prozesswerk-Request: 1` and an `Idempotency-Key`. It returns 204. The holder
