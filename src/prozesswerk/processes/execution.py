@@ -150,8 +150,19 @@ def _advance(
             continue
         actor = node.find(f"{{{BPMN}}}extensionElements/{{{PW}}}actor")
         assert actor is not None
-        step_participant = participant or actor.attrib["ref"]
-        members = _members(db, run.definition_id, step_participant)
+        source = actor.attrib["source"]
+        if source == "starter":
+            step_participant = None
+            members = list(
+                db.exec(
+                    select(User.id).where(
+                        User.id == run.starter_id, col(User.is_active).is_(True)
+                    )
+                )
+            )
+        else:
+            step_participant = participant or actor.attrib["ref"]
+            members = _members(db, run.definition_id, step_participant)
         if not members:
             raise ValueError("actor_resolution_failed")
         activation = Activation(
@@ -159,6 +170,7 @@ def _advance(
             run_id=run.id,
             step_id=step,
             status="open",
+            actor_source=source,
             participant=step_participant,
             completion_expr="one",
             completion_result=1,
@@ -178,6 +190,8 @@ def _advance(
             completion_expr="one",
             completion_result=1,
             parent_activation_id=str(parent) if parent else None,
+            actor_source=source,
+            schema_version=2,
         )
         assignments.extend((activation, member) for member in members)
     db.flush()

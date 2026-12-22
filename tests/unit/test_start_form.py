@@ -109,6 +109,16 @@ def test_first_participant_must_lead_directly_to_a_user_task() -> None:
     assert error.value.code == "invalid_start_form"
 
 
+def test_first_participant_cannot_lead_to_a_starter_step() -> None:
+    """The first actor replaces a participant, so the first step must have one."""
+    xml = _with_form(json.dumps(_FORM)).replace(
+        'source="participant" ref="jane"', 'source="starter"'
+    )
+    with pytest.raises(DefinitionError) as error:
+        check_bundle(_archive(xml))
+    assert error.value.code == "invalid_start_form"
+
+
 def test_start_form_is_refused_outside_the_start_event() -> None:
     """Only the start event may carry a start form."""
     xml = _EXAMPLE.replace(

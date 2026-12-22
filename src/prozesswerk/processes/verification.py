@@ -18,7 +18,7 @@ def compare(
 ) -> list[str]:
     """Report divergent projections without reading live actors or form values."""
     participants = {
-        step.attrib["id"]: actor.attrib["ref"]
+        step.attrib["id"]: actor.attrib.get("ref")
         for step in parse_bpmn(xml).process.findall(f"{{{BPMN}}}userTask")
         for actor in step.findall(f"{{{BPMN}}}extensionElements/{{{PW}}}actor")
     }
@@ -29,7 +29,7 @@ def compare(
     stream = iter(events)
     seq = 0
 
-    def take(kind: str) -> Event:
+    def take(kind: str, versions: tuple[int, ...] = (1,)) -> Event:
         nonlocal seq
         event = next(stream)
         seq += 1
@@ -37,8 +37,8 @@ def compare(
             event.seq,
             event.type,
             event.definition_id,
-            event.payload["schema_version"],
-        ) != (seq, kind, run.definition_id, 1):
+            event.payload["schema_version"] in versions,
+        ) != (seq, kind, run.definition_id, True):
             raise ValueError
         return event
 
@@ -63,8 +63,13 @@ def compare(
             new: dict[str, UUID] = {}
             waiting: set[tuple[UUID, UUID]] = set()
             for _ in range(len(pending)):
-                event = take("StepActivated")
+                event = take("StepActivated", (1, 2))
                 p = event.payload
+                source = (
+                    p["actor_source"]
+                    if event.payload["schema_version"] == 2
+                    else "participant"
+                )
                 step = str(p["step"])
                 pending.remove(step)
                 aid = UUID(str(p["activation_id"]))
@@ -85,7 +90,8 @@ def compare(
                     id=aid,
                     run_id=run.id,
                     step_id=step,
-                    participant=participants[step],
+                    actor_source=str(source),
+                    participant=participants[step] if source == "participant" else None,
                     status="open",
                     completion_expr=str(p["completion_expr"]),
                     completion_result=int(str(p["completion_result"])),

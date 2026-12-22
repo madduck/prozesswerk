@@ -74,7 +74,11 @@ def _check_start_form(doc: Document, participants: Mapping[str, Participant]) ->
         if flow.get("sourceRef") == start.get("id")
     )
     targets = doc.process.findall(_B + "userTask")
-    first_step = any(task.get("id") == flow.get("targetRef") for task in targets)
+    entry = next(
+        (task for task in targets if task.get("id") == flow.get("targetRef")), None
+    )
+    actor = entry.find(f"{_EXT}/{_P}actor") if entry is not None else None
+    first_step = actor is not None and actor.get("source") == "participant"
     choices = first.get("enum") if isinstance(first, dict) else None
     if (
         not isinstance(first, dict)
@@ -200,7 +204,10 @@ def check_bundle(raw: bytes) -> Checklist:
             allowed.remove(name)
             if name == "completion" and child.get("expr") != "one":
                 raise doc.error("unsupported_completion", child)
-            if name == "actor" and child.get("source") != "participant":
+            if name == "actor" and child.get("source") not in (
+                "participant",
+                "starter",
+            ):
                 raise doc.error("unsupported_actor", child)
 
     _check_start_form(doc, participants)

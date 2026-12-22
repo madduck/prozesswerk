@@ -36,6 +36,17 @@ def test_team_signoff(completion: str) -> None:
     assert result.forms["draft"]["required"] == ["summary"]
 
 
+def test_starter_actor_is_accepted() -> None:
+    """A step may go to the run's starter, without a participant (ADR-0092)."""
+    xml = _EXAMPLE.replace('source="participant" ref="jane"', 'source="starter"')
+    assert set(check_bundle(_archive(xml)).forms) == {
+        "draft",
+        "joe_task",
+        "alice_task",
+        "finalise",
+    }
+
+
 @pytest.mark.parametrize(
     ("old", "new"),
     [
@@ -48,11 +59,11 @@ def test_team_signoff(completion: str) -> None:
         (_ONE, _ONE * 2),
         (_ONE, _ONE + "unexpected"),
         (_ONE, "</extensionElements><extensionElements>"),
-        ('source="participant" ref="jane"', 'source="starter"'),
         (_ONE, '<pw:completion expr="all"/>'),
         (_ONE, '<pw:quorum expr="one"/>'),
         (_ONE, '<pw:completion expr="one"><pw:veto/></pw:completion>'),
         (_ONE, "<pw:unknown/>"),
+        ('source="participant" ref="jane"', 'source="previous"'),
         ('source="participant" ref="jane"', 'source="participant" ref="unknown"'),
         ('"type": "object"', '"type": "array"'),
         ('targetRef="draft"', 'targetRef="unknown"'),

@@ -212,7 +212,8 @@ receive its id, so I can follow it.
 - The first step's actor is always present. It defaults to the starter. A
   definition may expose it as a start-form field so kickoff data can set it, or
   hardcode it. An unresolvable first actor fails the start request, and no run
-  is created (ADR-0036).
+  is created (ADR-0036). A step may also name the starter as its actor
+  (`source="starter"`, ADR-0092).
 - `RunStarted` records the starter, the pinned definition version and any
   accepted kickoff data.
 - The first step activates, and its tasks are sent to its actors by

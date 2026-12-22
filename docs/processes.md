@@ -266,8 +266,8 @@ group ID. Unknown references fail deployment. Group participants cannot name a
 provider. Only activation resolves the members.
 
 A user task has one `pw:actor`. Set `source="participant"` and `ref` to the
-participant name, not the group name or username. Planned: for
-`source="starter"` or `source="previous"`, omit `ref`.
+participant name, not the group name or username. For `source="starter"`, omit
+`ref` (ADR-0092).
 
 A step's actor is one of:
 
@@ -275,12 +275,12 @@ A step's actor is one of:
 | ------------------ | ----------------------------------------------------------------------------- |
 | A participant name | The person, or the current members of the group.                              |
 | `previous`         | Planned. The actors who completed the previous step, within the declared set. |
-| `starter`          | Planned. The person who started the run.                                      |
+| `starter`          | The person who started the run, if still active.                              |
 
 Rules:
 
-- A step may name only a declared participant. Anything else is rejected at
-  deploy.
+- A step may name only a declared participant, or the starter. Anything else is
+  rejected at deploy.
 - Resolution fails the step, rather than defaulting, when a named person is
   inactive or a group is empty. Today this raises `ValueError`, and
   `POST /api/v1/runs` returns HTTP 422. Nothing parks the run. Parking is
