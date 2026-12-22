@@ -16,6 +16,7 @@ from ..db.audit import SystemEvent, SystemEventType
 from ..db.definitions import (
     Definition,
     DefinitionAsset,
+    DefinitionDeclaredWebhook,
     DefinitionParticipant,
     DefinitionStartRule,
     DeploymentReceipt,
@@ -83,6 +84,12 @@ def deploy(
                     name=participant,
                     kind=checked.participants[participant].kind,
                     ref=ref,
+                )
+            )
+        for webhook, events in checked.webhooks.items():
+            db.add(
+                DefinitionDeclaredWebhook(
+                    definition_id=row.id, name=webhook, event_types=list(events)
                 )
             )
         for path, content in bundle.files.items():

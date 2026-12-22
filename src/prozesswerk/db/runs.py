@@ -7,6 +7,18 @@ import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, SQLModel
 
+RUN_EVENT_TYPES = (
+    "RunStarted",
+    "StepActivated",
+    "TaskCreated",
+    "TaskSubmitted",
+    "ActivationClosed",
+    "StepCompleted",
+    "RunCompleted",
+    "RunCancelled",
+    "RunArchived",
+)
+
 
 class Run(SQLModel, table=True):
     """A checklist pinned to one deployed definition."""
@@ -59,7 +71,7 @@ class Event(SQLModel, table=True):
     __table_args__ = (
         sa.CheckConstraint("seq > 0", name="event_seq"),
         sa.CheckConstraint(
-            "type IN ('RunStarted', 'StepActivated', 'TaskCreated', 'TaskSubmitted', 'ActivationClosed', 'StepCompleted', 'RunCompleted', 'RunCancelled', 'RunArchived')",
+            "type IN (" + ", ".join(f"'{name}'" for name in RUN_EVENT_TYPES) + ")",
             name="event_type",
         ),
         sa.CheckConstraint(

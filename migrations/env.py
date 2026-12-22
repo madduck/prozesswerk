@@ -5,7 +5,15 @@ from contextlib import ExitStack
 from alembic import context
 from sqlmodel import SQLModel
 
-from prozesswerk.db import audit, definitions, identity, login, runs, sessions  # noqa: F401 — register model metadata
+from prozesswerk.db import (  # noqa: F401 — register model metadata
+    audit,
+    definitions,
+    identity,
+    login,
+    notifications,
+    runs,
+    sessions,
+)
 from prozesswerk.db.engine import database_engine
 
 with ExitStack() as stack:

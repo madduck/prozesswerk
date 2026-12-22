@@ -111,3 +111,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0090](0090-password-minimum-length.md)                         | Configurable password minimum length              | Accepted                                                                      |
 | [0091](0091-oversight-run-notices.md)                           | Oversight users receive run change notices        | Accepted                                                                      |
 | [0092](0092-participant-selection.md)                           | Participant selection and later actors            | Accepted                                                                      |
+| [0093](0093-webhook-declarations-bindings-and-delivery.md)      | Webhook declarations, bindings and delivery       | Accepted                                                                      |

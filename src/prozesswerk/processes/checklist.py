@@ -12,6 +12,7 @@ from .bundle import Bundle, read_bundle
 from .forms import PERSON, POOL, people_problem, start_form, task_forms
 from .graph import validate_graph
 from .participants import Participant, declared_participants
+from .webhooks import declared_webhooks
 
 _B = f"{{{BPMN}}}"
 _P = f"{{{PW}}}"
@@ -38,6 +39,7 @@ _ATTRIBUTES = {
     _P + "proxy": set[str](),
     _P + "input": {"step", "field"},
     _P + "deliverable": {"field", "recipient"},
+    _P + "webhook": {"name", "events"},
 }
 
 
@@ -50,6 +52,7 @@ class Checklist:
     forms: dict[str, dict[str, object]]
     bundle: Bundle
     key: str
+    webhooks: Mapping[str, tuple[str, ...]]
 
 
 def _check_start_form(doc: Document, participants: Mapping[str, Participant]) -> None:
@@ -150,6 +153,7 @@ def check_bundle(raw: bytes) -> Checklist:
         raise doc.error("not_executable", process)
     validate_graph(doc)
     participants = declared_participants(doc)
+    webhooks = declared_webhooks(doc)
     forms = task_forms(doc)
 
     for node in doc.lines:
@@ -187,7 +191,7 @@ def check_bundle(raw: bytes) -> Checklist:
         ):
             raise doc.error("unsupported_extensions", node)
         allowed = (
-            {"participants", "startRule"}
+            {"participants", "startRule", "webhook"}
             if node is process
             else {"startForm"}
             if node.tag == _B + "startEvent"
@@ -239,6 +243,8 @@ def check_bundle(raw: bytes) -> Checklist:
                     raise doc.error(f"duplicate_{name}", child)
                 seen.add(grant)
                 continue
+            if name == "webhook":
+                continue
             allowed.remove(name)
             if name == "completion" and child.get("expr") not in ("all", "one"):
                 raise doc.error("unsupported_completion", child)
@@ -267,4 +273,4 @@ def check_bundle(raw: bytes) -> Checklist:
     for path, content in bundle.files.items():
         if path.startswith("templates/"):
             compile_template(path, content, set())
-    return Checklist(doc, participants, forms, bundle, key)
+    return Checklist(doc, participants, forms, bundle, key, webhooks)

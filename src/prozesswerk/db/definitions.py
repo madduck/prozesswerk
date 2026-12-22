@@ -4,7 +4,10 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlmodel import Field, SQLModel
+
+from .runs import RUN_EVENT_TYPES
 
 
 class Definition(SQLModel, table=True):
@@ -86,3 +89,23 @@ class DeploymentReceipt(SQLModel, table=True):
     key: UUID = Field(primary_key=True)
     definition_id: UUID = Field(foreign_key="definition.id")
     expires_at: datetime = Field(sa_type=sa.DateTime(timezone=True))
+
+
+class DefinitionDeclaredWebhook(SQLModel, table=True):
+    """A named webhook a version declares, and the run events it receives (ADR-0093)."""
+
+    __tablename__ = "definition_declared_webhook"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "name ~ '^[a-z][a-z0-9-]{0,62}$'", name="definition_declared_webhook_name"
+        ),
+        sa.CheckConstraint(
+            "cardinality(event_types) > 0 AND event_types <@ ARRAY["
+            + ", ".join(f"'{name}'" for name in RUN_EVENT_TYPES)
+            + "]::text[]",
+            name="definition_declared_webhook_events",
+        ),
+    )
+    definition_id: UUID = Field(foreign_key="definition.id", primary_key=True)
+    name: str = Field(sa_type=sa.Text, primary_key=True)
+    event_types: list[str] = Field(sa_type=ARRAY(sa.Text))

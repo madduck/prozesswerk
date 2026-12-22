@@ -151,11 +151,14 @@ def test_federation_round_trip_preserves_local_state(connection: Connection) -> 
     )
 
 
+def _ours(object_: object, name: str | None, type_: str, *_: object) -> bool:
+    """Leave PgQueuer’s tables to the library, which owns their design (ADR-0020)."""
+    return type_ != "table" or not (name or "").startswith("pgqueuer")
+
+
 def test_head_matches_models(connection: Connection) -> None:
     config = Config("alembic.ini")
     config.attributes["connection"] = connection
     command.upgrade(config, "head")
-    assert (
-        compare_metadata(MigrationContext.configure(connection), SQLModel.metadata)
-        == []
-    )
+    context = MigrationContext.configure(connection, opts={"include_object": _ours})
+    assert compare_metadata(context, SQLModel.metadata) == []

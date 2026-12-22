@@ -109,15 +109,26 @@ declares a webhook and renders the message in the receiver (ADR-0049).
 
 ## Declared webhooks
 
-Planned. A definition declares named webhooks, each with the event types it
-receives. A deployment binds each name to an endpoint: URL, secret and auth
-mode. The binding is keyed by process name and webhook name, applies to every
-version, and can change without a new version (ADR-0049). A declared webhook
-with no binding records a notification with reason `unbound` for each matching
-event.
+A definition declares named webhooks, each with the run event types it receives.
+The bundle names the webhook and its events, and nothing else:
+
+```xml
+<extensionElements>
+  <pw:webhook name="finance" events="RunStarted TaskSubmitted"/>
+</extensionElements>
+```
+
+- `name` matches `[a-z][a-z0-9-]{0,62}` and is unique within the process.
+- `events` is a non-empty, space-separated list of run event types from the
+  event table below. Each appears once.
+- Deployment refuses an invalid declaration with a definition error:
+  `invalid_webhook` or `duplicate_webhook`.
 
 Rule: what is versioned with the process is what the process does. Where it goes
-is deployment configuration.
+is deployment configuration. Binding a name to a URL is planned (ADR-0049,
+ADR-0093). Until it exists, every declared webhook has no binding, and each
+matching event records a notification with reason `unbound`. Delivery is under
+Notifications.
 
 ## BPMN approach
 

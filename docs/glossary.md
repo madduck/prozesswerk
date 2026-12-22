@@ -43,8 +43,8 @@ round (planned), it contributes to quorum.
 **Deliverable.** Work a step produces for a later step or as the result of the
 run.
 
-**Declared webhook (planned).** A named webhook a definition declares, with the
-events it receives. It is bound to an endpoint per deployment (ADR-0049).
+**Declared webhook.** A named webhook a definition declares, with the events it
+receives. It is bound to an endpoint per deployment (ADR-0049, ADR-0093).
 
 **Definition.** An immutable, versioned process: a bundle, hashed as a whole. A
 run pins the definition it started with (ADR-0014).
@@ -189,6 +189,6 @@ engine behaviour of such a choice, `veto`.
 **Vote (planned).** A choice cast in a voting round. Doing work or signing off
 on behalf of a group does not by itself constitute a vote (ADR-0062).
 
-**Webhook binding (planned).** A deployment's endpoint for a declared webhook:
-URL, secret and auth mode. Keyed by process name, so it applies to every version
-(ADR-0049).
+**Webhook binding.** A deployment's endpoint for a declared webhook: URL and
+secret. Keyed by process name, so it applies to every version (ADR-0049,
+ADR-0093). Bearer auth mode is not built yet.

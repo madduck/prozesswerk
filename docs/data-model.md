@@ -55,9 +55,10 @@ The files of a bundle, stored by hash (ADR-0048).
 
 ### definition_declared_webhook
 
-Planned (ADR-0049). Declared webhook names and their event types. Primary key
-`(definition_id, name)`. `event_types` is an array of the same enum as
-`event.type`.
+Declared webhook names and their event types (ADR-0049, ADR-0093). Written at
+deployment. Primary key `(definition_id, name)`. `name` matches
+`[a-z][a-z0-9-]{0,62}`. `event_types` is a non-empty array of run event types,
+the same values as `event.type`, and the database refuses any other value.
 
 ### definition_participant
 
