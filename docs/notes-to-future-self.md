@@ -122,13 +122,6 @@ retention rule that requires it.
   later events of its run. Trigger: the first receiver that cannot order by
   `seq`. The fix is one job at a time for each run, which holds back later
   events.
-- **Cursors that fail after a close, for runs, groups and users (ADR-0097).**
-  These lists still check that the cursor row is in the list, so a closed run or
-  a deleted group gives 422 on its next page. Their sort keys are not the ID:
-  runs sort by last activity, and groups and users by name. A keyset on the ID
-  would reorder them. The fix is a cursor that carries the sort key, or an ID
-  sort order. Trigger: a Werkbank page that fails after a run closes or a group
-  is deleted. The choice is the maintainer's.
 - **`NotificationSent` and `NotificationFailed` events (ADR-0050, US-NTF-04).**
   Recording deliveries in the run's log. These events would change the run's
   head sequence from the worker, so they need their own design. Trigger: an

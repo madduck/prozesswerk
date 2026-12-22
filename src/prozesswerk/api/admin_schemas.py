@@ -81,14 +81,14 @@ class UserPage(BaseModel):
     """One page of accounts."""
 
     items: list[UserEntry]
-    next_cursor: UUID | None
+    next_cursor: str | None
 
 
 class GroupPage(BaseModel):
     """One page of groups."""
 
     items: list[GroupView]
-    next_cursor: UUID | None
+    next_cursor: str | None
 
 
 class DeactivateRequest(BaseModel):

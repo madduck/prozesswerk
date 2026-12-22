@@ -154,7 +154,7 @@ class RunPage(BaseModel):
     """A page of visible runs."""
 
     items: list[RunView]
-    next_cursor: UUID | None
+    next_cursor: str | None
 
 
 class InputRef(BaseModel):

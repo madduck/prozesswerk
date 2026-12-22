@@ -56,8 +56,14 @@ def test_create_list_and_audit(app_database: Engine, admin: UUID) -> None:
             create_local_user(db, admin, "alex", PASSWORD, at=WHEN)
         with pytest.raises(ValueError, match="group_taken"):
             create_group(db, admin, "Accounts", at=WHEN)
-        assert [u.display_name for u in list_users(db, admin)] == ["alex", "sam"]
-        assert [g.name for g in list_groups(db, admin)] == ["Accounts", ADMINS]
+        assert [u.display_name for u in list_users(db, admin, 50, None)] == [
+            "alex",
+            "sam",
+        ]
+        assert [g.name for g in list_groups(db, admin, 50, None)] == [
+            "Accounts",
+            ADMINS,
+        ]
         assert add_local_membership(db, admin, user.id, group.name, at=WHEN)
         assert not add_local_membership(db, admin, user.id, group.name, at=WHEN)
         assert remove_local_membership(db, admin, user.id, group.name, at=WHEN)
@@ -82,8 +88,8 @@ def test_permissions_and_missing_targets(app_database: Engine, admin: UUID) -> N
         db.add(other)
         db.flush()
         for action in (
-            lambda: list_users(db, other.id),
-            lambda: list_groups(db, other.id),
+            lambda: list_users(db, other.id, 50, None),
+            lambda: list_groups(db, other.id, 50, None),
             lambda: create_group(db, other.id, "team", at=WHEN),
             lambda: create_local_user(db, other.id, "new", PASSWORD, at=WHEN),
             lambda: add_local_membership(db, other.id, other.id, ADMINS, at=WHEN),

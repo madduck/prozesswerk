@@ -179,7 +179,7 @@ class ListWork:
 
     endpoint: Literal["runs", "tasks"]
     limit: int
-    cursor: UUID | str | None
+    cursor: str | None
     run: UUID | None = None
     team: str | None = None
     archived: bool = False

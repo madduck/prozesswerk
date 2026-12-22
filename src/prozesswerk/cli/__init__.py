@@ -242,7 +242,7 @@ def start_run(
 @runs.command("list", help=_("List visible runs."))
 def list_runs(
     limit: Limit = 50,
-    cursor: UUID | None = None,
+    cursor: str | None = None,
     team: Annotated[
         str | None, typer.Option(help=_("Only runs waiting on this group."))
     ] = None,

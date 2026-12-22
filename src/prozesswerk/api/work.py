@@ -172,11 +172,14 @@ def register_work(
         access: Principal,
         db: Database,
         limit: Limit = 50,
-        cursor: UUID | None = None,
+        cursor: str | None = None,
         team: str | None = None,
         archived: bool = False,
     ) -> RunPage:
-        return queries.runs(db, access.user_id, limit, cursor, team, archived)
+        try:
+            return queries.runs(db, access.user_id, limit, cursor, team, archived)
+        except ValueError:
+            raise HTTPException(422) from None
 
     @app.get("/api/v1/runs/{id}", responses=problems(401, 403, 404, 422))
     def show_run(id: UUID, access: Principal, db: Database) -> RunView:

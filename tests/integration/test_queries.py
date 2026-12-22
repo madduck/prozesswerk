@@ -97,6 +97,19 @@ def work(session: Session) -> tuple[Run, Task, Task]:
     return run, assignments[0], assignments[1]
 
 
+def test_run_cursor_survives_archiving(
+    session: Session, work: tuple[Run, Task, Task]
+) -> None:
+    run, _, _ = work
+    page = queries.runs(session, run.starter_id, 1, None)
+    assert page.items[0].id == run.id
+    run.status = "archived"
+    session.flush()
+    rest = queries.runs(session, run.starter_id, 1, page.next_cursor)
+    assert [view.id for view in rest.items] != [run.id]
+    assert len(rest.items) == 1
+
+
 @pytest.mark.story("US-RUN-14")
 def test_run_visibility_and_paging(
     session: Session, work: tuple[Run, Task, Task]
@@ -104,7 +117,7 @@ def test_run_visibility_and_paging(
     run, first, second = work
     actor = [schemas.Person(id=first.actor_id, display_name="Actor")]
     page = queries.runs(session, run.starter_id, 1, None)
-    assert page.next_cursor == run.id
+    assert page.next_cursor is not None
     assert page.items[0].active_steps == [
         schemas.ActiveStep(id="draft", name="Draft", waiting_on=actor),
         schemas.ActiveStep(id="signoff", name="Sign-off", waiting_on=actor),
@@ -119,7 +132,7 @@ def test_run_visibility_and_paging(
     assert [step.waiting_on for step in shown.active_steps] == [[], []]
     assert queries.run_detail(session, first.actor_id, run.id) == shown
     with pytest.raises(ValueError):
-        queries.runs(session, first.actor_id, 1, other.items[0].id)
+        queries.runs(session, first.actor_id, 1, str(other.items[0].id))
     with pytest.raises(LookupError):
         queries.run_detail(session, first.actor_id, other.items[0].id)
     with pytest.raises(LookupError):

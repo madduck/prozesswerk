@@ -62,16 +62,16 @@ def create_group(
     client.run(client.Create(_group(name), idempotency_key or uuid4()), server)
 
 
-def _params(limit: int, cursor: UUID | None) -> dict[str, str]:
+def _params(limit: int, cursor: str | None) -> dict[str, str]:
     params = {"limit": str(limit)}
     if cursor is not None:
-        params["cursor"] = str(cursor)
+        params["cursor"] = cursor
     return params
 
 
 @users.command("list", help=_("List users."))
 def list_users(
-    limit: Limit = 50, cursor: UUID | None = None, server: Server = None
+    limit: Limit = 50, cursor: str | None = None, server: Server = None
 ) -> None:
     """Show one page of accounts."""
     client.run(client.Get("users", UserPage, _params(limit, cursor)), server)
@@ -151,7 +151,7 @@ def set_password(
 
 @groups.command("list", help=_("List groups."))
 def list_groups(
-    limit: Limit = 50, cursor: UUID | None = None, server: Server = None
+    limit: Limit = 50, cursor: str | None = None, server: Server = None
 ) -> None:
     """Show one page of groups."""
     client.run(client.Get("groups", GroupPage, _params(limit, cursor)), server)

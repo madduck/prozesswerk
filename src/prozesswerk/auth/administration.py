@@ -7,7 +7,7 @@ from uuid import UUID
 
 from argon2 import PasswordHasher, Type
 from argon2.exceptions import VerificationError
-from sqlalchemy import delete, func, or_, text
+from sqlalchemy import delete, func, or_, text, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import Session, col, select
 
@@ -57,10 +57,20 @@ def _audit(
     db.flush()
 
 
-def list_users(db: Session, actor_id: UUID) -> list[User]:
-    """List account profiles in display order, including inactive accounts."""
+def list_users(
+    db: Session, actor_id: UUID, limit: int, after: tuple[str, UUID] | None
+) -> list[User]:
+    """List up to `limit` account profiles after `after`, in display order.
+
+    Inactive accounts are included. The position is a keyset (ADR-0100).
+    """
     require_admin(db, actor_id)
-    return list(db.exec(select(User).order_by(col(User.display_name), col(User.id))))
+    query = select(User)
+    if after is not None:
+        query = query.where(tuple_(col(User.display_name), col(User.id)) > after)
+    return list(
+        db.exec(query.order_by(col(User.display_name), col(User.id)).limit(limit))
+    )
 
 
 def local_login_ids(db: Session, actor_id: UUID, user_ids: list[UUID]) -> set[UUID]:
@@ -75,10 +85,15 @@ def local_login_ids(db: Session, actor_id: UUID, user_ids: list[UUID]) -> set[UU
     )
 
 
-def list_groups(db: Session, actor_id: UUID) -> list[Group]:
-    """List all groups by name."""
+def list_groups(
+    db: Session, actor_id: UUID, limit: int, after: tuple[str, UUID] | None
+) -> list[Group]:
+    """List up to `limit` groups after `after`, by name (ADR-0100)."""
     require_admin(db, actor_id)
-    return list(db.exec(select(Group).order_by(col(Group.name))))
+    query = select(Group)
+    if after is not None:
+        query = query.where(tuple_(col(Group.name), col(Group.id)) > after)
+    return list(db.exec(query.order_by(col(Group.name), col(Group.id)).limit(limit)))
 
 
 def list_memberships(

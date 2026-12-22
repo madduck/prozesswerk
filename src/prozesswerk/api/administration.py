@@ -13,15 +13,18 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
+from pydantic import TypeAdapter
 from sqlalchemy import Engine, func
 from sqlalchemy.exc import NoResultFound
 from sqlmodel import Session, select
 
 from ..auth import administration
+from ..auth.fields import StoredText
 from ..auth.local import LocalLogin, Refusal
 from ..auth.tokens import Access
 from ..db.identity import Group, LocalCredential, User
 from ..db.runs import CommandReceipt
+from ..processes import cursors
 from .admin_schemas import (
     CreateGroup,
     DeactivateRequest,
@@ -55,17 +58,27 @@ def _check_password(password: str, minimum: int) -> None:
         )
 
 
+_NAME_KEY = TypeAdapter(tuple[StoredText, UUID])
+
+
+def _after(cursor: str | None) -> tuple[str, UUID] | None:
+    """Read the position a list cursor names. A malformed cursor is 422 (ADR-0100)."""
+    if cursor is None:
+        return None
+    try:
+        return cursors.decode_key(cursor, _NAME_KEY)
+    except ValueError:
+        raise HTTPException(422) from None
+
+
 def _page(
-    rows: list[Row], limit: int, cursor: UUID | None
-) -> tuple[list[Row], UUID | None]:
-    start = 0
-    if cursor is not None:
-        try:
-            start = next(i for i, row in enumerate(rows, 1) if row.id == cursor)
-        except StopIteration:
-            raise HTTPException(422) from None
-    items = rows[start : start + limit]
-    return items, items[-1].id if start + limit < len(rows) else None
+    rows: list[Row], limit: int, name: Callable[[Row], str]
+) -> tuple[list[Row], str | None]:
+    """Keep one page of rows fetched with one extra, and name the last one kept."""
+    if len(rows) <= limit:
+        return rows, None
+    last = rows[limit - 1]
+    return rows[:limit], cursors.encode_key((name(last), last.id))
 
 
 def register_administration(
@@ -184,11 +197,14 @@ def register_administration(
         response: Response,
         access: Annotated[Access, Depends(current)],
         limit: Limit = 50,
-        cursor: UUID | None = None,
+        cursor: str | None = None,
     ) -> UserPage:
+        after = _after(cursor)
         with transaction(response) as db:
             rows, following = _page(
-                administration.list_users(db, access.user_id), limit, cursor
+                administration.list_users(db, access.user_id, limit + 1, after),
+                limit,
+                lambda row: row.display_name,
             )
             local = administration.local_login_ids(
                 db, access.user_id, [row.id for row in rows]
@@ -221,11 +237,14 @@ def register_administration(
         response: Response,
         access: Annotated[Access, Depends(current)],
         limit: Limit = 50,
-        cursor: UUID | None = None,
+        cursor: str | None = None,
     ) -> GroupPage:
+        after = _after(cursor)
         with transaction(response) as db:
             rows, following = _page(
-                administration.list_groups(db, access.user_id), limit, cursor
+                administration.list_groups(db, access.user_id, limit + 1, after),
+                limit,
+                lambda row: row.name,
             )
             members: dict[UUID, list[MemberRef]] = defaultdict(list)
             for membership, group, user in administration.list_memberships(

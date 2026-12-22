@@ -42,3 +42,5 @@ a design choice, so `docs/notes-to-future-self.md` records them as open.
 
 - 2026-12-22: Accepted.
 - 2026-12-22: Amended by ADR-0098: the order and the cursor shape.
+- 2026-12-22: Users, groups and runs page by keyset too, with the same kind of
+  cursor. This is an intentional break (ADR-0100).

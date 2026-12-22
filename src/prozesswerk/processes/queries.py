@@ -4,6 +4,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from uuid import UUID
 
+from pydantic import AwareDatetime, TypeAdapter
 from sqlalchemy import ColumnElement, and_, func, or_, tuple_
 from sqlmodel import Session, col, select
 
@@ -17,6 +18,8 @@ from .bpmn import BPMN, PW, parse_bpmn
 from .execution import active_members
 from .forms import PERSON, POOL, task_forms
 from .verification import compare
+
+_RUN_KEY = TypeAdapter(tuple[AwareDatetime, UUID])
 
 
 def verify_run(db: Session, user_id: UUID, run_id: UUID) -> schemas.ReplayReport:
@@ -107,7 +110,7 @@ def runs(
     db: Session,
     user_id: UUID,
     limit: int,
-    cursor: UUID | None,
+    cursor: str | None,
     team: str | None = None,
     archived: bool = False,
 ) -> schemas.RunPage:
@@ -116,6 +119,9 @@ def runs(
     With ``team``, keep only runs with an open step bound to that group. The
     caller's visibility still applies, so the team queue adds no access. Archived
     runs are left out unless ``archived`` asks for only them (ADR-0087).
+
+    Raises:
+        ValueError: The cursor is not one that a previous page returned.
     """
     activity = func.coalesce(
         select(Event.recorded_at)
@@ -151,16 +157,18 @@ def runs(
         )
         query = query.where(col(Run.id).in_(waiting_for_team))
     if cursor is not None:
-        previous = db.exec(query.where(Run.id == cursor)).one_or_none()
-        if previous is None:
-            raise ValueError("invalid_cursor")
-        query = query.where(tuple_(activity, col(Run.id)) < (previous[1], cursor))
+        last_activity, last_id = cursors.decode_key(cursor, _RUN_KEY)
+        query = query.where(tuple_(activity, col(Run.id)) < (last_activity, last_id))
     rows = db.exec(
         query.order_by(activity.desc(), col(Run.id).desc()).limit(limit + 1)
     ).all()
+    next_cursor = None
+    if len(rows) > limit:
+        run, activity_at = rows[limit - 1]
+        next_cursor = cursors.encode_key((activity_at, run.id))
     return schemas.RunPage(
         items=_run_views(db, [row for row, _ in rows[:limit]]),
-        next_cursor=rows[limit - 1][0].id if len(rows) > limit else None,
+        next_cursor=next_cursor,
     )
 
 

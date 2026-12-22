@@ -16,6 +16,7 @@ from prozesswerk.auth.bootstrap import bootstrap
 from prozesswerk.cli import app, client
 from prozesswerk.db.identity import GroupMembership, Source
 from prozesswerk.db.runs import CommandReceipt
+from prozesswerk.processes import cursors
 
 from .test_api import CREDS, HEADERS, NOW, _transport
 
@@ -174,7 +175,15 @@ def test_administration_errors(app_database: Engine) -> None:
                 if status == 409:
                     assert response.json()["type"] == problem_type("username_taken")
                 assert CREDS["password"] not in response.text
-            assert (await http.get(f"groups?cursor={uuid4()}")).status_code == 422
+            # A well-formed cursor past the end is an empty page, not 422 (ADR-0100).
+            past = cursors.encode_key(("Zulu", uuid4()))
+            page = await http.get("groups", params={"cursor": past})
+            assert page.json() == {"items": [], "next_cursor": None}
+            # A cursor from before ADR-0100 is a UUID, which is malformed now.
+            # PostgreSQL cannot compare text with a NUL, so that is malformed too.
+            for bad in (str(uuid4()), cursors.encode_key(("a\x00", uuid4()))):
+                bad_page = await http.get("groups", params={"cursor": bad})
+                assert bad_page.status_code == 422
             path = f"users/{uid}/local-groups/"
             assert (await http.put(path + "missing")).status_code == 404
             last = await http.delete(path + "Administrators")
@@ -199,6 +208,65 @@ def test_administration_errors(app_database: Engine) -> None:
                     method, url, json=body if method == "post" else None
                 )
                 assert response.status_code == 403
+
+    asyncio.run(exercise())
+
+
+def test_list_cursors_outlive_their_rows(app_database: Engine) -> None:
+    with Session(app_database) as db, db.begin():
+        bootstrap(db, "jane", CREDS["password"], at=NOW)
+
+    async def exercise() -> None:
+        async with httpx2.AsyncClient(
+            base_url="https://example.org/api/v1/",
+            transport=_transport(app_database),
+            headers=HEADERS,
+        ) as http:
+            login = await http.post("auth/local/login", json=CREDS)
+            http.headers["Authorization"] = "Bearer " + login.json()["access_token"]
+
+            async def post(route: str, body: dict[str, str]) -> httpx2.Response:
+                key = {"Idempotency-Key": str(uuid4())}
+                return await http.post(route, json=body, headers=key)
+
+            for name in ("Alpha", "Bravo", "Charlie"):
+                assert (await post("groups", {"name": name})).status_code == 201
+            first = (await http.get("groups?limit=2")).json()
+            assert [g["name"] for g in first["items"]] == ["Administrators", "Alpha"]
+            # The row the cursor names leaves the list between two pages (ADR-0022).
+            assert (await http.delete("groups/Alpha")).status_code == 200
+            second = await http.get(
+                "groups", params={"limit": 2, "cursor": first["next_cursor"]}
+            )
+            assert second.status_code == 200
+            assert [g["name"] for g in second.json()["items"]] == ["Bravo", "Charlie"]
+            assert second.json()["next_cursor"] is None
+
+            ids = {}
+            for name in ("ann", "bob", "cy"):
+                created = await post(
+                    "users", {"username": name, "password": CREDS["password"]}
+                )
+                assert created.status_code == 201
+                ids[name] = created.json()["id"]
+            first = (await http.get("users?limit=2")).json()
+            assert [u["display_name"] for u in first["items"]] == ["ann", "bob"]
+            # Renaming the cursor row moves it. The next page starts after its old name.
+            renamed = await post(
+                f"users/{ids['bob']}/display-name", {"display_name": "zed"}
+            )
+            assert renamed.status_code == 204
+            names: list[str] = []
+            cursor = first["next_cursor"]
+            while cursor is not None:
+                page = await http.get("users", params={"limit": 2, "cursor": cursor})
+                assert page.status_code == 200
+                names += [u["display_name"] for u in page.json()["items"]]
+                cursor = page.json()["next_cursor"]
+            assert names[0] == "cy" and names[-1] == "zed" and "bob" not in names
+
+            assert (await http.get("users?cursor=not-a-cursor")).status_code == 422
+            assert (await http.get(f"users?cursor={uuid4()}")).status_code == 422
 
     asyncio.run(exercise())
 
