@@ -13,11 +13,11 @@ benefits from testing browser login without setting up a TLS proxy.
 ## Decision
 
 Require HTTPS by default. Allow an HTTP callback with host `localhost` only when
-`PROZESSWERK_FEDERATION__PROVIDER__DEV_ALLOW_HTTP_LOCALHOST` is true. Keep all
-other URL checks. The issuer and discovered endpoints still require HTTPS. Keep
-the login and session cookie attributes unchanged. The development launcher
-passes federation settings only to Uvicorn, not to migrations or seeding. It
-keeps its own database, session and local login settings.
+the development flag `PROZESSWERK_DEV_ALLOW_HTTP_LOCALHOST` is on (ADR-0095).
+Keep all other URL checks. The issuer and discovered endpoints still require
+HTTPS. Keep the login and session cookie attributes unchanged. The development
+launcher passes federation settings only to Uvicorn, not to migrations or
+seeding. It keeps its own database, session and local login settings.
 
 ## Consequences
 
@@ -28,5 +28,7 @@ HTTP `localhost`. If either rejects HTTP, use HTTPS.
 
 ## History
 
+- 2026-12-22: The callback-only switch is replaced by the development flag, with
+  no alias (ADR-0095).
 - 2026-12-19: Pass federation settings through the development launcher.
 - 2026-12-18: Accepted.

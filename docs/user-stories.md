@@ -33,8 +33,8 @@ straight away.
   identity provider without an intermediate page.
 - Given I am already logged in, I can open a task without a login prompt. The
   interface that shows it is specified separately.
-- An HTTP callback is valid only for `localhost` with the development setting
-  enabled (ADR-0068).
+- An HTTP callback is valid only for `localhost`, and only while the development
+  flag `PROZESSWERK_DEV_ALLOW_HTTP_LOCALHOST` is on (ADR-0068, ADR-0095).
 
 **US-AUTH-02. Choosing a login method.** As a local account holder, I choose my
 login method, so I can sign in when the identity provider is unavailable.

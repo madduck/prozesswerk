@@ -14,7 +14,6 @@ from sqlalchemy.engine import URL
 from testcontainers.core.container import DockerContainer
 from testcontainers.core.wait_strategies import LogMessageWaitStrategy
 
-from prozesswerk.config.dev import ALLOW_HTTP_LOCALHOST
 from scripts.check_stories import ROOT, story_errors
 
 # The Podman host runs the container, so the socket directory must be bind-mounted
@@ -65,9 +64,10 @@ def pytest_sessionfinish(session: pytest.Session) -> None:
 
 
 @pytest.fixture(autouse=True)
-def dev_flag_unset(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Start each test with the development flag unset, whatever the shell has."""
-    monkeypatch.delenv(ALLOW_HTTP_LOCALHOST, raising=False)
+def isolate_prozesswerk_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Start each test without PROZESSWERK_ settings from the developer's shell."""
+    for name in [name for name in os.environ if name.startswith("PROZESSWERK_")]:
+        monkeypatch.delenv(name)
 
 
 @pytest.fixture(scope="session")

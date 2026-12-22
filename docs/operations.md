@@ -472,7 +472,7 @@ team, the callback runs through the UI's development proxy on port 5174, so the
 login cookie is set on the UI origin:
 
 ```sh
-export PROZESSWERK_FEDERATION__PROVIDER__DEV_ALLOW_HTTP_LOCALHOST=true
+export PROZESSWERK_DEV_ALLOW_HTTP_LOCALHOST=1
 export PROZESSWERK_FEDERATION__PROVIDER__CALLBACK=http://localhost:5174/api/v1/auth/callback
 ```
 
@@ -480,6 +480,7 @@ Register that exact callback with your development identity provider. Keep the
 issuer and provider endpoints on HTTPS. Start the API, then open the UI at
 `http://localhost:5174`. Use `localhost`, not `127.0.0.1`, in both places. If
 you start the API directly, bind it to `127.0.0.1` and use its port in the URLs.
+The [development flag](#development-flag) must be on for the HTTP callback.
 
 ## Development flag
 
@@ -494,6 +495,12 @@ or without a port, if the exact origin is listed in
 With the flag off, a `localhost` HTTP origin in `browser_origins` is rejected at
 startup. In `websocket_origins`, which has no startup check, it is refused at
 run time. `127.0.0.1` stays refused either way.
+
+When the flag is on, the engine also accepts an HTTP OIDC callback on host
+`localhost` in `PROZESSWERK_FEDERATION__PROVIDER__CALLBACK`. The issuer and the
+provider endpoints stay on HTTPS. Any other HTTP callback is refused either way.
+A variable from earlier versions for the callback alone has no effect; use the
+flag instead (ADR-0095).
 
 Any local process that serves a listed `localhost` port receives the user’s
 credentials for that origin. It can read API responses and open

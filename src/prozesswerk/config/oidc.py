@@ -12,6 +12,8 @@ from pydantic import (
     model_validator,
 )
 
+from .dev import allow_http_localhost
+
 
 def _validate_url(value: str, *, allow_http_localhost: bool = False) -> str:
     parts = urlsplit(value)
@@ -48,12 +50,11 @@ class ProviderConfig(BaseModel):
     client_secret: SecretStr = Field(min_length=1)
     callback: str
     scope: str = "openid profile email offline_access"
-    dev_allow_http_localhost: bool = False
 
     @model_validator(mode="after")
     def validate_callback(self) -> Self:
-        """Require HTTPS for the callback unless localhost HTTP is enabled for development."""
-        _validate_url(self.callback, allow_http_localhost=self.dev_allow_http_localhost)
+        """Require HTTPS for the callback unless the development flag allows localhost."""
+        _validate_url(self.callback, allow_http_localhost=allow_http_localhost())
         return self
 
 
