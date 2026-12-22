@@ -2,11 +2,12 @@
 
 from copy import deepcopy
 from typing import Any
+from uuid import uuid4
 
 from sqlmodel import Session, col, select
 
 from prozesswerk.db.definitions import DefinitionAsset
-from prozesswerk.db.runs import Activation, Event, Run, Task
+from prozesswerk.db.runs import Activation, Event, Run, RunParticipant, Task
 from prozesswerk.processes.verification import compare
 
 
@@ -26,11 +27,18 @@ def test_replay_diagnostics(process: Any) -> None:
         events = list(db.exec(select(Event).order_by(col(Event.seq))))
         activations = db.exec(select(Activation)).all()
         tasks = db.exec(select(Task)).all()
+        named = db.exec(select(RunParticipant)).all()
 
     def check(history: list[Event]) -> list[str]:
-        return compare(xml, 1, history, run, activations, tasks)
+        return compare(xml, 1, history, run, activations, tasks, named)
 
     assert check(events) == []
+    tampered = deepcopy(events)
+    submitted = next(event for event in tampered if event.type == "TaskSubmitted")
+    submitted.payload = {**submitted.payload, "schema_version": 2, "named": []}
+    assert check(tampered) == ["events"]
+    stray = RunParticipant(run_id=run.id, user_id=uuid4(), first_seq=1)
+    assert compare(xml, 1, events, run, activations, tasks, [stray]) == ["participants"]
     assert check(events[:-1]) == ["events"]
     assert check(events + [events[-1]]) == ["events"]
     assert check(events[1:]) == ["events"]

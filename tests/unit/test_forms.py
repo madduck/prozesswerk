@@ -5,7 +5,12 @@ from pathlib import Path
 import pytest
 
 from prozesswerk.processes.bpmn import BPMN, PW, DefinitionError, parse_bpmn
-from prozesswerk.processes.forms import form_errors, task_forms
+from prozesswerk.processes.forms import (
+    form_errors,
+    people_errors,
+    people_problem,
+    task_forms,
+)
 
 
 def test_checklist_forms() -> None:
@@ -68,3 +73,89 @@ def test_local_reference_and_zero() -> None:
     assert not form_errors(schema, {"items": [0]})
     assert form_errors(schema, {"items": [1, 2, 3]}) == {"items": "maxItems"}
     assert form_errors(schema, {"items": ["x"]}) == {"items": "type"}
+
+
+_PEOPLE: dict[str, object] = {
+    "type": "object",
+    "required": ["people", "lead"],
+    "properties": {
+        "people": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "uniqueItems": True,
+            "items": {"type": "string", "maxLength": 36},
+            "x-pw-people": "finance",
+        },
+        "lead": {"type": "string", "maxLength": 36, "x-pw-person": "people"},
+    },
+}
+
+
+@pytest.mark.parametrize(
+    ("data", "errors"),
+    [
+        ({"people": ["a"], "lead": "a"}, {}),
+        ({"people": ["a", "b"], "lead": "b"}, {}),
+        ({"people": ["a", "c"], "lead": "a"}, {"people": "not_member"}),
+        ({"people": ["a"], "lead": "b"}, {"lead": "not_member"}),
+        ({"people": ["c"], "lead": "c"}, {"people": "not_member"}),
+    ],
+)
+def test_chosen_people_must_belong_to_their_pool(
+    data: dict[str, object], errors: dict[str, str]
+) -> None:
+    """Chosen people come from the pool, and the lead from the chosen people."""
+    assert form_errors(_PEOPLE, data) == {}
+    assert people_errors(_PEOPLE, data, {"finance": {"a", "b"}}) == errors
+
+
+def test_duplicates_and_blanks_are_form_errors() -> None:
+    """Uniqueness and required fields are checked before pool membership."""
+    assert form_errors(_PEOPLE, {"people": ["a", "a"], "lead": "a"}) == {
+        "people": "uniqueItems"
+    }
+    assert form_errors(_PEOPLE, {"people": [], "lead": ""}) == {
+        "people": "required",
+        "lead": "required",
+    }
+
+
+@pytest.mark.parametrize(
+    ("prop", "code"),
+    [
+        (
+            {"type": "array", "items": {"type": "string"}, "x-pw-people": "x"},
+            "invalid_pool",
+        ),
+        ({"type": "string", "x-pw-people": "finance"}, "invalid_pool"),
+        (
+            {"type": "array", "items": {"type": "integer"}, "x-pw-people": "finance"},
+            "invalid_pool",
+        ),
+        ({"type": "string", "x-pw-person": "other"}, "invalid_person"),
+    ],
+)
+def test_people_keywords_must_name_declared_pools_and_siblings(
+    prop: dict[str, object], code: str
+) -> None:
+    """A pool must be a declared participant; a lead must name a pool sibling."""
+    people = {"type": "array", "items": {"type": "string"}, "x-pw-people": "finance"}
+    schema = {"type": "object", "properties": {"people": people, "lead": prop}}
+    assert people_problem(schema, ["finance"]) == code
+    assert people_problem(_PEOPLE, ["finance"]) is None
+
+
+def test_people_keywords_are_refused_outside_task_fields() -> None:
+    """A start form and nested schemas cannot draw people from a pool."""
+    with pytest.raises(DefinitionError) as error:
+        task_forms(
+            parse_bpmn(
+                f'''<definitions xmlns="{BPMN}" xmlns:pw="{PW}"><process>
+    <userTask id="a"><extensionElements><pw:form>{{"type": "object",
+      "properties": {{"list": {{"type": "array", "maxItems": 2,
+      "items": {{"type": "string", "x-pw-people": "finance"}}}}}}}}</pw:form>
+    </extensionElements></userTask></process></definitions>'''.encode()
+            )
+        )
+    assert error.value.code == "invalid_form"

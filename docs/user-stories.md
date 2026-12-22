@@ -199,6 +199,8 @@ before any run starts.
   actor fails at deploy.
 - A kickoff can only choose from the declared participants.
 - Reassignment during a run cannot add anyone outside the declared participants.
+- A form may draw people from a declared participant pool, and a later step may
+  take its actor from a required field of an earlier step (ADR-0092).
 
 ## Running processes
 
@@ -367,6 +369,20 @@ cancelled run, so it leaves the default list while its history stays.
   them, and the usual visibility rules still apply.
 - Archived runs are not deleted. Events are append-only (ADR-0013). The question
   of deleting them is open in `docs/notes-to-future-self.md`.
+
+**US-RUN-19. Naming people for a run.** As a starter, I name people from a
+declared pool in a form, so the run has the people I chose.
+
+- Only active members of the pool can be named. Anyone else is refused with a
+  field code, and the run does not change.
+- Each named person becomes a run participant (ADR-0092).
+
+**US-RUN-20. Choosing a later actor.** As the starter, I choose one of the
+people I named as the actor of a later step, so the right person does the work.
+
+- The chosen person must be in the named list, or the submission is refused.
+- The later step's task goes to the chosen person, and the activation records
+  the field it came from.
 
 **US-RUN-08. Reverting or reopening.** As a current actor, an actor of the
 previous step or the starter, I can send the process back to that step. As the

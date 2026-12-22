@@ -112,19 +112,19 @@ def test_cancel_refuses_an_invalid_reason(reason: str) -> None:
 @pytest.mark.story("US-RUN-17")
 def test_replay_reproduces_a_cancelled_run() -> None:
     run, activations, tasks = _stored()
-    assert compare(XML, 1, _history(), run, activations, tasks) == []
+    assert compare(XML, 1, _history(), run, activations, tasks, []) == []
 
 
 @pytest.mark.story("US-RUN-17")
 def test_replay_reports_a_task_still_waiting_after_cancel() -> None:
     run, activations, tasks = _stored(task_status="waiting")
-    assert compare(XML, 1, _history(), run, activations, tasks) == ["tasks"]
+    assert compare(XML, 1, _history(), run, activations, tasks, []) == ["tasks"]
 
 
 @pytest.mark.story("US-RUN-17")
 def test_replay_reports_a_run_not_marked_cancelled() -> None:
     run, activations, tasks = _stored(status="running")
-    assert compare(XML, 1, _history(), run, activations, tasks) == ["run"]
+    assert compare(XML, 1, _history(), run, activations, tasks, []) == ["run"]
 
 
 @pytest.mark.story("US-RUN-17")
@@ -142,25 +142,25 @@ def test_replay_refuses_a_submission_after_cancel() -> None:
         source="self",
     )
     run, activations, tasks = _stored()
-    assert compare(XML, 1, _history(late), run, activations, tasks) == ["events"]
+    assert compare(XML, 1, _history(late), run, activations, tasks, []) == ["events"]
 
 
 @pytest.mark.story("US-RUN-18")
 def test_replay_reproduces_an_archived_run() -> None:
     archived = _event(5, "RunArchived", ADMIN)
     run, activations, tasks = _stored(status="archived", head_seq=5)
-    assert compare(XML, 1, _history(archived), run, activations, tasks) == []
+    assert compare(XML, 1, _history(archived), run, activations, tasks, []) == []
 
 
 @pytest.mark.story("US-RUN-18")
 def test_replay_refuses_archiving_a_run_that_was_not_cancelled() -> None:
     history = _history()[:3] + [_event(4, "RunArchived", ADMIN)]
     run, activations, tasks = _stored(status="running", task_status="waiting")
-    assert compare(XML, 1, history, run, activations, tasks) == ["events"]
+    assert compare(XML, 1, history, run, activations, tasks, []) == ["events"]
 
 
 @pytest.mark.story("US-RUN-18")
 def test_replay_refuses_an_event_after_archiving() -> None:
     history = _history(_event(5, "RunArchived", ADMIN), _event(6, "RunArchived", ADMIN))
     run, activations, tasks = _stored(status="archived", head_seq=6)
-    assert compare(XML, 1, history, run, activations, tasks) == ["events"]
+    assert compare(XML, 1, history, run, activations, tasks, []) == ["events"]

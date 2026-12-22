@@ -179,6 +179,17 @@ Each activation tracks the work required for one step. Planned: if the step
 calls for a vote, the activation also holds its single voting round (ADR-0044,
 ADR-0062).
 
+### run_participant
+
+A person named by a run's form (ADR-0092). It is a projection of the `named`
+payload of `TaskSubmitted`, so it can be rebuilt from events.
+
+| Column      | Type                    | Notes                                                   |
+| ----------- | ----------------------- | ------------------------------------------------------- |
+| `run_id`    | uuid, references `run`  | Part of the primary key.                                |
+| `user_id`   | uuid, references `user` | Part of the primary key.                                |
+| `first_seq` | integer                 | Sequence number of the `TaskSubmitted` that named them. |
+
 ### activation
 
 One occurrence of a step within a run. User tasks have, and planned service
@@ -196,8 +207,8 @@ tasks will have activations.
 | `close_reason`         | enum, nullable: `completion` today. Planned: `quorum`, `manual_close`, `deadline`, `forced`, `reverted`, `service_completed`, `service_exhausted` | How it closed. Set when `status` is `closed`. Matches the `ActivationClosed` reason, or the service outcome.                                                |
 | `outcome`              | enum, nullable: `ok` today. Planned: `veto`, `expired`, `forced`, `exhausted`                                                                     | The routing outcome. Null only when `close_reason` is `reverted` (planned).                                                                                 |
 | `next_attempt_at`      | timestamptz, nullable                                                                                                                             | Planned. Service tasks only. The next scheduled attempt, set by `RetryScheduled`.                                                                           |
-| `actor_source`         | enum: `participant`, `starter` today. Planned: `previous`                                                                                         |                                                                                                                                                             |
-| `participant`          | text                                                                                                                                              | The declared participant name, for `participant` (ADR-0052). Null for `starter`.                                                                            |
+| `actor_source`         | enum: `participant`, `starter`, `field` today. Planned: `previous`                                                                                |                                                                                                                                                             |
+| `participant`          | text                                                                                                                                              | The declared participant name, for `participant` (ADR-0052). Null for `starter` and `field`.                                                                |
 | `completion_expr`      | text                                                                                                                                              | Required. Today always `one`. Planned: a CEL expression as written.                                                                                         |
 | `completion_result`    | integer                                                                                                                                           | Today always 1 (CHECK `>= 1`). Planned: evaluated at activation, between 1 and the number of actors.                                                        |
 | `deadline_at`          | timestamptz, nullable                                                                                                                             | Planned. Calendar instant, UTC (ADR-0028).                                                                                                                  |

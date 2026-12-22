@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from uuid import UUID
 
-from ..db.runs import Activation, Event, Run, Task
+from ..db.runs import Activation, Event, Run, RunParticipant, Task
 from .bpmn import BPMN, PW, parse_bpmn
 from .director import replay
 
@@ -15,6 +15,7 @@ def compare(
     run: Run,
     activations: Sequence[Activation],
     tasks: Sequence[Task],
+    named_people: Sequence[RunParticipant],
 ) -> list[str]:
     """Report divergent projections without reading live actors or form values."""
     participants = {
@@ -26,6 +27,7 @@ def compare(
     opened: dict[UUID, Activation] = {}
     assigned: dict[UUID, Task] = {}
     completed: list[str] = []
+    named: dict[UUID, int] = {}
     stream = iter(events)
     seq = 0
 
@@ -140,8 +142,14 @@ def compare(
                 if seq != len(events):
                     raise ValueError
                 break
-            event = take("TaskSubmitted")
+            event = take("TaskSubmitted", (1, 2))
             p = event.payload
+            chosen = p.get("named", {})
+            if not isinstance(chosen, dict):
+                raise TypeError
+            for ids in chosen.values():
+                for user in ids:
+                    named.setdefault(UUID(str(user)), seq)
             task = assigned[UUID(str(p["task_id"]))]
             parent = task.activation_id
             activation = opened[parent]
@@ -193,4 +201,6 @@ def compare(
         t.id: t.model_dump() for t in assigned.values()
     }:
         problems.add("tasks")
+    if {(p.user_id, p.first_seq) for p in named_people} != set(named.items()):
+        problems.add("participants")
     return sorted(problems)

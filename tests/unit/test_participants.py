@@ -49,6 +49,13 @@ def test_non_participant_sources(source: str) -> None:
     )
 
 
+def test_field_source_is_not_a_declared_participant() -> None:
+    """A field actor names an earlier step's field, so it declares no participant."""
+    assert not declared_participants(
+        parse_bpmn(_example("", '<pw:actor source="field" step="a" field="b"/>'))
+    )
+
+
 @pytest.mark.parametrize(
     "declaration",
     [
@@ -81,6 +88,7 @@ def test_reject_ambiguous_declarations(declaration: str) -> None:
         ('<pw:actor source="group" ref="Finance"/>', "invalid_actor_source"),
         ('<pw:actor source="person" ref="jane"/>', "invalid_actor_source"),
         ('<pw:actor source="starter" ref="jane"/>', "invalid_actor_source"),
+        ('<pw:actor source="field" step="a"/>', "invalid_actor_source"),
         (
             '<pw:actor source="previous"/><pw:actor source="starter"/>',
             "actor_count",

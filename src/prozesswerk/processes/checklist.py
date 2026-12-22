@@ -3,12 +3,13 @@
 from collections import Counter, defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
+from xml.etree.ElementTree import Element
 
 from ..config.bundle import BundleConfig
 from ..notifications.templates import compile_template
 from .bpmn import BPMN, PW, Document, parse_bpmn
 from .bundle import Bundle, read_bundle
-from .forms import start_form, task_forms
+from .forms import PERSON, POOL, people_problem, start_form, task_forms
 from .graph import validate_graph
 from .participants import Participant, declared_participants
 
@@ -27,7 +28,7 @@ _ATTRIBUTES = {
     _EXT: set[str](),
     _P + "participants": set[str](),
     _P + "participant": {"name", "person", "provider", "group"},
-    _P + "actor": {"source", "ref"},
+    _P + "actor": {"source", "ref", "step", "field"},
     _P + "startRule": {"kind", "ref"},
     _P + "label": {"action", "done"},
     _P + "completion": {"expr"},
@@ -91,6 +92,43 @@ def _check_start_form(doc: Document, participants: Mapping[str, Participant]) ->
         or not first_step
     ):
         raise doc.error("invalid_start_form", node)
+
+
+def _upstream(predecessors: Mapping[str, set[str]], task: str) -> set[str]:
+    """Return every step that can run before `task`."""
+    found: set[str] = set()
+    pending = set(predecessors[task])
+    while pending:
+        parent = pending.pop()
+        found.add(parent)
+        pending.update(predecessors[parent] - found)
+    return found
+
+
+def _check_field_actor(
+    doc: Document,
+    child: Element,
+    forms: Mapping[str, Mapping[str, object]],
+    upstream: set[str],
+) -> None:
+    """Allow a field actor only for a required people field of an earlier step.
+
+    Raises:
+        DefinitionError: The field is not a required pool or lead of an earlier step.
+    """
+    step, field = child.get("step", ""), child.get("field", "")
+    schema = forms.get(step, {})
+    properties = schema.get("properties")
+    prop = properties.get(field) if isinstance(properties, dict) else None
+    required = schema.get("required")
+    if (
+        step not in upstream
+        or not isinstance(prop, dict)
+        or not (POOL in prop or PERSON in prop)
+        or not isinstance(required, list)
+        or field not in required
+    ):
+        raise doc.error("invalid_actor", child)
 
 
 def check_bundle(raw: bytes) -> Checklist:
@@ -163,7 +201,6 @@ def check_bundle(raw: bytes) -> Checklist:
             }
         )
         seen: set[tuple[str, str, str]] = set()
-        upstream: set[str] = set()
         for child in extensions[0]:
             name = child.tag.removeprefix(_P)
             if name not in allowed:
@@ -172,14 +209,8 @@ def check_bundle(raw: bytes) -> Checklist:
                 task = node.attrib["id"]
                 field = child.get("field")
                 if name == "input":
-                    if not upstream:
-                        pending = predecessors[task].copy()
-                        while pending:
-                            parent = pending.pop()
-                            upstream.add(parent)
-                            pending.update(predecessors[parent] - upstream)
                     source = child.get("step", "")
-                    if source not in upstream:
+                    if source not in _upstream(predecessors, task):
                         raise doc.error("invalid_input", child)
                     target = source
                 else:
@@ -204,12 +235,19 @@ def check_bundle(raw: bytes) -> Checklist:
             allowed.remove(name)
             if name == "completion" and child.get("expr") != "one":
                 raise doc.error("unsupported_completion", child)
-            if name == "actor" and child.get("source") not in (
-                "participant",
-                "starter",
-            ):
-                raise doc.error("unsupported_actor", child)
+            if name == "actor":
+                source = child.get("source")
+                if source == "field":
+                    _check_field_actor(
+                        doc, child, forms, _upstream(predecessors, node.attrib["id"])
+                    )
+                elif source not in ("participant", "starter"):
+                    raise doc.error("unsupported_actor", child)
 
+    for task in process.findall(_B + "userTask"):
+        problem = people_problem(forms.get(task.attrib["id"], {}), participants)
+        if problem:
+            raise doc.error(problem, task)
     _check_start_form(doc, participants)
     rule = process.find(f"{_EXT}/{_P}startRule")
     if rule is None:

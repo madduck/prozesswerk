@@ -271,11 +271,12 @@ participant name, not the group name or username. For `source="starter"`, omit
 
 A step's actor is one of:
 
-| Source             | Resolves to                                                                   |
-| ------------------ | ----------------------------------------------------------------------------- |
-| A participant name | The person, or the current members of the group.                              |
-| `previous`         | Planned. The actors who completed the previous step, within the declared set. |
-| `starter`          | The person who started the run, if still active.                              |
+| Source             | Resolves to                                                                                                        |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| A participant name | The person, or the current members of the group.                                                                   |
+| `previous`         | Planned. The actors who completed the previous step, within the declared set.                                      |
+| `starter`          | The person who started the run, if still active.                                                                   |
+| `field`            | The person or people that a required field of an earlier step named (ADR-0092). Set `step` and `field`, not `ref`. |
 
 Rules:
 
@@ -407,6 +408,22 @@ cycles, external references, `$id`, `$dynamicRef` and other dialects.
 The server treats null, empty strings and empty lists in top-level fields as
 unanswered. Zero and false are answers. Validation errors identify fields
 without returning their values (ADR-0032).
+
+### Naming people (ADR-0092)
+
+A top-level array of strings may draw its values from a declared participant
+pool with `"x-pw-people": "<participant>"`. The pool is one declared
+participant, a person or a group. Each value is the user ID of an active member
+at submission. A string field may name one of those people with
+`"x-pw-person": "<sibling array>"`. Its value must be in that array. Both
+keywords are allowed only on top-level fields of a task form, not in a start
+form.
+
+A later step may take its actor from such a required field:
+`<pw:actor source="field" step="name_people" field="lead"/>`. An array field
+gives all its people as actors, and a string field gives one. Anyone not in the
+pool is refused with the field code `not_member`, and so is a lead outside the
+people list. Naming a person makes them a run participant (ADR-0072).
 
 ## Sharing checklist results
 

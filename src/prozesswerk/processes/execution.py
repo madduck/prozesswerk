@@ -17,11 +17,18 @@ from ..db.definitions import (
     DefinitionStartRule,
 )
 from ..db.identity import GroupMembership, User
-from ..db.runs import Activation, DataRecord, Event, Run, Task
+from ..db.runs import Activation, DataRecord, Event, Run, RunParticipant, Task
 from . import notices
 from .bpmn import BPMN, PW, Document, parse_bpmn
 from .director import replay
-from .forms import form_errors, start_form, task_forms
+from .forms import (
+    chosen_people,
+    form_errors,
+    people_errors,
+    pool_names,
+    start_form,
+    task_forms,
+)
 
 
 class InvalidSubmission(ValueError):
@@ -43,6 +50,29 @@ def _members(db: Session, definition_id: UUID, participant: str) -> list[UUID]:
             .distinct()
         )
     return list(db.exec(users.order_by(col(User.id))))
+
+
+def _submissions(db: Session, run: Run) -> list[Event]:
+    """Return the run's submission events, in sequence order."""
+    return list(
+        db.exec(
+            select(Event)
+            .where(Event.run_id == run.id, Event.type == "TaskSubmitted")
+            .order_by(col(Event.seq))
+        )
+    )
+
+
+def _chosen(run: Run, submitted: list[Event], step: str, field: str) -> list[UUID]:
+    """Return the people an earlier step's field named, from its submission event.
+
+    Identities come from the event, because the engine cannot read form values
+    (ADR-0024). `people_errors` has already checked that each one is active.
+    """
+    event = next(event for event in submitted if event.payload["step"] == step)
+    named = event.payload["named"]
+    assert isinstance(named, dict)
+    return sorted(UUID(str(user)) for user in named[field])
 
 
 def startable(user_id: UUID) -> ColumnElement[bool]:
@@ -151,6 +181,7 @@ def _advance(
         actor = node.find(f"{{{BPMN}}}extensionElements/{{{PW}}}actor")
         assert actor is not None
         source = actor.attrib["source"]
+        origin: dict[str, object] = {}
         if source == "starter":
             step_participant = None
             members = list(
@@ -159,6 +190,17 @@ def _advance(
                         User.id == run.starter_id, col(User.is_active).is_(True)
                     )
                 )
+            )
+        elif source == "field":
+            step_participant = None
+            origin = {
+                "source": {"step": actor.attrib["step"], "field": actor.attrib["field"]}
+            }
+            members = _chosen(
+                run,
+                _submissions(db, run),
+                actor.attrib["step"],
+                actor.attrib["field"],
             )
         else:
             step_participant = participant or actor.attrib["ref"]
@@ -192,6 +234,7 @@ def _advance(
             parent_activation_id=str(parent) if parent else None,
             actor_source=source,
             schema_version=2,
+            **origin,
         )
         assignments.extend((activation, member) for member in members)
     db.flush()
@@ -388,7 +431,14 @@ def submit(
     document = parse_bpmn(xml)
     if proxy_reason is not None and activation.step_id not in proxy_steps(document):
         raise PermissionError("proxy_not_allowed")
-    errors = form_errors(task_forms(document).get(activation.step_id), data)
+    schema = task_forms(document).get(activation.step_id)
+    errors = form_errors(schema, data)
+    if not errors:
+        pools = {
+            name: {str(member) for member in _members(db, run.definition_id, name)}
+            for name in pool_names(schema)
+        }
+        errors = people_errors(schema or {}, data, pools)
     if errors:
         raise InvalidSubmission(errors)
     if data:
@@ -410,6 +460,8 @@ def submit(
         if proxy_reason is None
         else {"on_behalf_of": str(task.actor_id), "reason": proxy_reason}
     )
+    named = chosen_people(schema, data)
+    people = {"named": named, "schema_version": 2} if pool_names(schema) else {}
     _event(
         db,
         run,
@@ -423,6 +475,7 @@ def submit(
         submitted_by=str(access.user_id),
         source=source,
         **proxy,
+        **people,
     )
     task.status = "submitted"
     task.submitted_by_id = access.user_id
@@ -430,6 +483,11 @@ def submit(
     task.choice = "count"
     task.source = source
     task.reason = proxy_reason
+    known = set(
+        db.exec(select(RunParticipant.user_id).where(RunParticipant.run_id == run.id))
+    )
+    for user in sorted({UUID(u) for ids in named.values() for u in ids} - known):
+        db.add(RunParticipant(run_id=run.id, user_id=user, first_seq=run.head_seq))
     activation.status = "closed"
     activation.closed_at = at
     activation.close_reason = "completion"

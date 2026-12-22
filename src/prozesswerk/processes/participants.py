@@ -95,6 +95,9 @@ def declared_participants(doc: Document) -> Mapping[str, Participant]:
                 or assignment.get("ref") not in participants
             ):
                 raise doc.error("undeclared_participant", assignment)
+        elif source == "field":
+            if set(assignment.attrib) != {"source", "step", "field"}:
+                raise doc.error("invalid_actor_source", assignment)
         elif source not in ("starter", "previous") or set(assignment.attrib) != {
             "source"
         }:

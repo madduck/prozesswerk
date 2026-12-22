@@ -95,3 +95,92 @@ def test_archive_and_templates() -> None:
         check_bundle(b"not a zip")
     with pytest.raises(TemplateError, match="undeclared_placeholder"):
         check_bundle(_archive(_EXAMPLE, "{run_id}"))
+
+
+_PEOPLE = (
+    '<pw:form>{"type": "object", "required": ["people", "lead"], "properties": {'
+    '"people": {"type": "array", "maxItems": 3, "items": {"type": "string",'
+    ' "maxLength": 36}, "x-pw-people": "finance"},'
+    '"note": {"type": "string", "maxLength": 9},'
+    '"lead": {"type": "string", "maxLength": 36, "x-pw-person": "people"}}}</pw:form>'
+)
+
+
+def _chain(actor: str, form: str = _PEOPLE) -> bytes:
+    """Build start, a people step, then a step with the given actor."""
+    xml = f"""<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+      xmlns:pw="https://prozesswerk.example/ns">
+  <process id="chain" isExecutable="true">
+    <extensionElements>
+      <pw:participants><pw:participant name="finance" group="Finance"/></pw:participants>
+      <pw:startRule kind="group" ref="finance"/>
+    </extensionElements>
+    <startEvent id="start"/>
+    <sequenceFlow id="f0" sourceRef="start" targetRef="name"/>
+    <userTask id="name"><extensionElements>
+      <pw:actor source="starter"/><pw:completion expr="one"/>{form}
+    </extensionElements></userTask>
+    <sequenceFlow id="f1" sourceRef="name" targetRef="review"/>
+    <userTask id="review"><extensionElements>
+      {actor}<pw:completion expr="one"/>
+    </extensionElements></userTask>
+    <sequenceFlow id="f2" sourceRef="review" targetRef="end"/>
+    <endEvent id="end"/>
+  </process>
+</definitions>"""
+    return _archive(xml)
+
+
+def test_field_actor_names_a_required_people_field() -> None:
+    """A step may take its actor from a required people field of an earlier step."""
+    actor = '<pw:actor source="field" step="name" field="lead"/>'
+    result = check_bundle(_chain(actor))
+    assert result.forms["name"]["required"] == ["people", "lead"]
+
+
+@pytest.mark.parametrize(
+    ("actor", "form", "code"),
+    [
+        (
+            '<pw:actor source="field" step="name" field="note"/>',
+            _PEOPLE,
+            "invalid_actor",
+        ),
+        (
+            '<pw:actor source="field" step="name" field="nope"/>',
+            _PEOPLE,
+            "invalid_actor",
+        ),
+        (
+            '<pw:actor source="field" step="review" field="lead"/>',
+            _PEOPLE,
+            "invalid_actor",
+        ),
+        (
+            '<pw:actor source="field" step="other" field="lead"/>',
+            _PEOPLE,
+            "invalid_actor",
+        ),
+        ('<pw:actor source="field" step="name"/>', _PEOPLE, "invalid_actor_source"),
+        (
+            '<pw:actor source="field" step="name" field="lead" ref="x"/>',
+            _PEOPLE,
+            "invalid_actor_source",
+        ),
+        (
+            '<pw:actor source="field" step="name" field="lead"/>',
+            _PEOPLE.replace('"required": ["people", "lead"]', '"required": ["people"]'),
+            "invalid_actor",
+        ),
+        (
+            '<pw:actor source="field" step="name" field="lead"/>',
+            _PEOPLE.replace('"x-pw-people": "finance"', '"x-pw-people": "other"'),
+            "invalid_pool",
+        ),
+    ],
+)
+def test_field_actor_is_checked(actor: str, form: str, code: str) -> None:
+    """A field actor must name a required people field of an upstream step."""
+    with pytest.raises(DefinitionError) as error:
+        check_bundle(_chain(actor, form))
+    assert error.value.code == code

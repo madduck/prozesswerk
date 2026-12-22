@@ -98,12 +98,22 @@ class DataRecord(SQLModel, table=True):
     created_at: datetime = Field(sa_type=sa.DateTime(timezone=True))
 
 
+class RunParticipant(SQLModel, table=True):
+    """A person named by a run's form, who may see the run (ADR-0092)."""
+
+    __tablename__ = "run_participant"
+    __table_args__ = (sa.CheckConstraint("first_seq > 0", name="run_participant_seq"),)
+    run_id: UUID = Field(foreign_key="run.id", primary_key=True)
+    user_id: UUID = Field(foreign_key="user.id", primary_key=True)
+    first_seq: int
+
+
 class Activation(SQLModel, table=True):
     """One opening of a checklist step."""
 
     __table_args__ = (
         sa.CheckConstraint(
-            "kind = 'user_task' AND actor_source IN ('participant', 'starter') "
+            "kind = 'user_task' AND actor_source IN ('participant', 'starter', 'field') "
             "AND (actor_source = 'participant') = (participant IS NOT NULL)",
             name="activation_kind_source",
         ),
