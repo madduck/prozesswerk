@@ -2,6 +2,7 @@
 
 import hmac
 import json
+import random
 from base64 import b64decode, b64encode
 from collections.abc import Callable
 from datetime import datetime
@@ -17,7 +18,9 @@ from sqlmodel import Session
 from ..auth.credentials import CredentialKeys
 from ..db.notifications import Notification, WebhookBinding
 from ..db.runs import Event
+from ..queue.jobs import enqueue_delivery
 from .bindings import SECRET_PREFIX, open_secret
+from .retries import is_retryable, retry_wait
 from .targets import Resolver, UnsafeTarget, public_addresses
 
 TIMEOUT_SECONDS = 10.0
@@ -101,11 +104,15 @@ def deliver(
     resolve: Resolver,
     clock: Callable[[], datetime],
     notification_id: UUID,
+    unit: Callable[[], float] = random.random,
 ) -> None:
     """Make one attempt for a pending outbox row, and record its outcome.
 
-    The database connection is closed before the HTTP call. A row that is not
-    pending is left alone, so a repeated job sends nothing twice.
+    A transient failure queues the next attempt in the same transaction that
+    records it, after the wait of ADR-0021 (ADR-0094). The row stays pending
+    until the schedule runs out. The database connection is closed before the
+    HTTP call. A row that is not pending is left alone, so a repeated job sends
+    nothing twice.
 
     Raises:
         DeliveryFailed: The attempt failed. The row records the error class.
@@ -154,7 +161,11 @@ def deliver(
             row.status = "sent"
             row.sent_at = clock()
         else:
-            row.status = "failed"
             row.last_error_class = error
+            wait = retry_wait(row.attempts, unit()) if is_retryable(error) else None
+            if wait is None:
+                row.status = "failed"
+            else:
+                enqueue_delivery(db, notification_id, wait)
     if error is not None:
         raise DeliveryFailed(error)

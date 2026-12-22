@@ -479,9 +479,9 @@ columns are planned, and are not in the schema yet.
 | `process_name`     | text                  | With `webhook_name`, the binding that receives the row.                         |
 | `webhook_name`     | text                  | The declared name.                                                              |
 | `reason`           | text, nullable        | `unbound` when the declared webhook has no binding. Such rows are `failed`.     |
-| `status`           | text                  | `pending`, `sent` or `failed`. `sent` is set only with `sent_at`.               |
-| `attempts`         | integer               | Starts at 0.                                                                    |
-| `last_error_class` | text, nullable        | Why the last delivery failed.                                                   |
+| `status`           | text                  | `pending` while a retry waits. `sent` is set only with `sent_at`.               |
+| `attempts`         | integer               | Attempts made. Starts at 0.                                                     |
+| `last_error_class` | text, nullable        | Why the latest failed attempt failed. Kept after a later success.               |
 | `created_at`       | timestamptz           |                                                                                 |
 | `sent_at`          | timestamptz, nullable | Set when `status` is `sent`.                                                    |
 

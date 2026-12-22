@@ -47,3 +47,5 @@ Other channels are out of scope until recorded here.
   deployment (ADR-0049). System webhooks remain administrator subscriptions.
 - 2026-12-22: The first delivery slice is recorded in ADR-0093. Bearer, system
   webhooks, email and retries remain open.
+- 2026-12-22: Webhook retries built (ADR-0094). Delivery is still at least once,
+  but a retried event may arrive after later events of its run.

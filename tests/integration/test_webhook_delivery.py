@@ -11,7 +11,7 @@ from uuid import UUID
 
 import httpx2
 import pytest
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 from sqlmodel import Session, select
 
 from prozesswerk.api.server import create_server
@@ -58,6 +58,22 @@ def _row(engine: Engine, row_id: UUID) -> Notification:
         row = db.get_one(Notification, row_id)
         db.expunge(row)
         return row
+
+
+def _middle() -> float:
+    """Draw the middle of the jitter range, so each wait is the schedule exactly."""
+    return 0.5
+
+
+def _job_waits(engine: Engine, row_id: UUID) -> list[float]:
+    """Return the seconds until each queued job of a row is due, oldest first."""
+    query = text(
+        "SELECT EXTRACT(EPOCH FROM execute_after - NOW()) FROM pgqueuer "
+        "WHERE entrypoint = 'webhook_delivery' AND payload = :payload ORDER BY id"
+    )
+    with Session(engine) as db:
+        waits = db.execute(query, {"payload": str(row_id).encode()}).scalars().all()
+    return [float(wait) for wait in waits]
 
 
 def _transport(
@@ -136,7 +152,7 @@ def test_address_that_turns_private_is_refused_at_delivery(
         (lambda seen: _transport(seen, error=True), "transport"),
     ],
 )
-def test_failed_attempt_is_recorded_once_and_raised(
+def test_transient_failure_is_recorded_and_retried_after_a_minute(
     app_database: Engine,
     transport: Callable[[list[httpx2.Request]], httpx2.MockTransport],
     error_class: str,
@@ -145,15 +161,95 @@ def test_failed_attempt_is_recorded_once_and_raised(
     seen: list[httpx2.Request] = []
     resolve = _resolver({"example.org": [_PUBLIC]})
     with pytest.raises(DeliveryFailed) as failure:
-        deliver(app_database, KEYS, transport(seen), resolve, _clock, row_id)
+        deliver(app_database, KEYS, transport(seen), resolve, _clock, row_id, _middle)
     assert failure.value.error_class == error_class
     assert len(seen) == 1
     row = _row(app_database, row_id)
     assert (row.status, row.attempts, row.last_error_class) == (
-        "failed",
+        "pending",
         1,
         error_class,
     )
+    # The first job is the one the event queued. The second is the retry.
+    (_, retry) = _job_waits(app_database, row_id)
+    assert retry == pytest.approx(60, abs=1)
+
+
+def test_retried_delivery_is_sent_on_a_later_attempt(app_database: Engine) -> None:
+    row_id = _queue_row(app_database)
+    resolve = _resolver({"example.org": [_PUBLIC]})
+    with pytest.raises(DeliveryFailed):
+        deliver(
+            app_database,
+            KEYS,
+            _transport([], status=503),
+            resolve,
+            _clock,
+            row_id,
+            _middle,
+        )
+    seen: list[httpx2.Request] = []
+    deliver(app_database, KEYS, _transport(seen), resolve, _clock, row_id, _middle)
+    assert len(seen) == 1
+    row = _row(app_database, row_id)
+    assert (row.status, row.attempts, row.sent_at) == ("sent", 2, NOW)
+
+
+def test_delivery_fails_for_good_when_the_attempts_are_spent(
+    app_database: Engine,
+) -> None:
+    row_id = _queue_row(app_database)
+    resolve = _resolver({"example.org": [_PUBLIC]})
+    for _ in range(4):
+        with pytest.raises(DeliveryFailed):
+            deliver(
+                app_database,
+                KEYS,
+                _transport([], status=503),
+                resolve,
+                _clock,
+                row_id,
+                _middle,
+            )
+    row = _row(app_database, row_id)
+    assert (row.status, row.attempts, row.last_error_class) == (
+        "failed",
+        4,
+        "http_503",
+    )
+    # The event's job, then the retries after one, five and thirty minutes.
+    (_, *retries) = _job_waits(app_database, row_id)
+    assert retries == [
+        pytest.approx(60, abs=1),
+        pytest.approx(300, abs=1),
+        pytest.approx(1800, abs=1),
+    ]
+
+
+@pytest.mark.parametrize("status", [302, 404])
+def test_terminal_status_fails_at_once_without_a_retry(
+    app_database: Engine, status: int
+) -> None:
+    row_id = _queue_row(app_database)
+    resolve = _resolver({"example.org": [_PUBLIC]})
+    with pytest.raises(DeliveryFailed) as failure:
+        deliver(
+            app_database,
+            KEYS,
+            _transport([], status=status),
+            resolve,
+            _clock,
+            row_id,
+            _middle,
+        )
+    assert failure.value.error_class == f"http_{status}"
+    row = _row(app_database, row_id)
+    assert (row.status, row.attempts, row.last_error_class) == (
+        "failed",
+        1,
+        f"http_{status}",
+    )
+    assert len(_job_waits(app_database, row_id)) == 1
 
 
 def test_unreadable_secret_is_recorded_as_a_failure(app_database: Engine) -> None:

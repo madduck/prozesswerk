@@ -21,6 +21,10 @@ webhook delivery consumer. It delivers webhooks and nothing else. A separate
 worker process, and the other job types, are planned. The consumer connects to
 the same database. Each server process runs its own consumer.
 
+Webhook retries run in that consumer too. A crashed API process therefore stops
+retries until it restarts. The retries wait in the queue, so none is lost, but
+none is sent until a server process runs the consumer again (ADR-0094).
+
 ## Availability
 
 The target is 99.9% per calendar month (ADR-0025). That allows about 43 minutes
@@ -173,16 +177,16 @@ expand rule above, and it is why migrations run before either process changes.
 Rows that mention the worker, email or webhooks describe planned behaviour. No
 worker exists yet.
 
-| Failure                                      | Behaviour                                                                                                                     |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| API process crashes                          | Stateless; clients retry, and idempotency keys make the retry safe (ADR-0045).                                                |
-| Worker crashes mid-job                       | PgQueuer's heartbeat requeues the job. Jobs re-read state before acting (data model, queue section).                          |
-| Worker crashes during a service call         | An attempt with a start record and no outcome is an unknown outcome. The run parks for reconciliation (ADR-0042).             |
-| Database unavailable                         | Writes fail loudly and nothing is partially recorded, because every change is one transaction (ADR-0031).                     |
-| Email relay unavailable                      | Notifications stay pending and retry under their policy.                                                                      |
-| Webhook receiver unavailable                 | One attempt. The outbox row records `failed` with its error class. Later events still go out. Retries are planned (ADR-0093). |
-| Database connection of an update socket lost | The server closes the socket with code `1012`. The client reconnects and reads its runs again (ADR-0072).                     |
-| Engine token secret rotated early            | Tokens signed with the old secret stop working after at most 5 minutes.                                                       |
+| Failure                                      | Behaviour                                                                                                                                                        |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API process crashes                          | Stateless; clients retry, and idempotency keys make the retry safe (ADR-0045).                                                                                   |
+| Worker crashes mid-job                       | PgQueuer's heartbeat requeues the job. Jobs re-read state before acting (data model, queue section).                                                             |
+| Worker crashes during a service call         | An attempt with a start record and no outcome is an unknown outcome. The run parks for reconciliation (ADR-0042).                                                |
+| Database unavailable                         | Writes fail loudly and nothing is partially recorded, because every change is one transaction (ADR-0031).                                                        |
+| Email relay unavailable                      | Notifications stay pending and retry under their policy.                                                                                                         |
+| Webhook receiver unavailable                 | Transient failures are retried at one, five and thirty minutes. Then the outbox row records `failed` with its error class. Later events still go out (ADR-0094). |
+| Database connection of an update socket lost | The server closes the socket with code `1012`. The client reconnects and reads its runs again (ADR-0072).                                                        |
+| Engine token secret rotated early            | Tokens signed with the old secret stop working after at most 5 minutes.                                                                                          |
 
 ## Observability
 

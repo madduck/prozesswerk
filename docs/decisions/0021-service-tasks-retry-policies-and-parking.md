@@ -20,3 +20,5 @@ A parked or retrying run's next attempt is enqueued in the same transaction that
 
 - 2026-12-13: Accepted.
 - 2026-12-13: Removed the sweeper from the design. Scheduling is transactional (ADR-0030).
+- 2026-12-22: The `standard` schedule and jitter now apply to webhook delivery,
+  as ADR-0094 records. Service tasks still follow it as planned.

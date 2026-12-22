@@ -62,10 +62,11 @@ The engine stores form values separately from the event history. Configure a
 submissions and fields shared with you using `pwk runs deliverables RUN_ID`. The
 example uses text, not file uploads. A WebSocket, or `pwk runs watch`, tells you
 when a run you take part in changes. Webhooks send signed CloudEvents to HTTPS
-endpoints that an administrator binds, one attempt for each event. Binding them
-needs the identity provider settings, which hold the encryption key (ADR-0093).
-Email notifications, deadlines, escalation, webhook retries and service retries
-are planned.
+endpoints that an administrator binds. A transient failure is retried at one,
+five and thirty minutes, then the event is marked failed (ADR-0094). Binding
+them needs the identity provider settings, which hold the encryption key
+(ADR-0093). Email notifications, deadlines, escalation and service retries are
+planned.
 
 ## Getting started
 

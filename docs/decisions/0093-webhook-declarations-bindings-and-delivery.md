@@ -118,3 +118,6 @@ breaking configuration change, so it is left as a question for the maintainer.
 - 2026-12-22: Accepted.
 - 2026-12-22: Delivery built. The error class `secret` covers a secret that
   cannot be opened. Redirects are refused, and the consumer runs in the server.
+- 2026-12-22: Retries built (ADR-0094). Decision 7 (no retries) is superseded.
+  Decision 8 is weakened: a retried event may arrive after later events of its
+  run, so receivers order by `seq`.

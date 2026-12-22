@@ -598,7 +598,7 @@ call and the commit, or a database outage at that moment.
 ## Notifications
 
 Two channels are planned: email and webhook. Built so far is the webhook
-channel, in one slice (ADR-0093). Email and retries are planned.
+channel, in one slice (ADR-0093), with retries (ADR-0094). Email is planned.
 
 - A notification is written to an outbox table in the same transaction as the
   event that causes it, then delivered by a background job. This is the same
@@ -615,9 +615,10 @@ channel, in one slice (ADR-0093). Email and retries are planned.
 - **Auth mode.** Bindings use `hmac`, which is built. Bearer mode is planned: a
   bearer subscription would send a static token in `Authorization`, and it is
   recorded as weaker. Both modes are over TLS only.
-- **Retries** are planned. Today a webhook makes one attempt. A failed attempt
-  is recorded on its outbox row with an error class, and the job fails in the
-  queue's log. `NotificationFailed` is planned.
+- **Retries** are built (ADR-0094). A transient failure is retried after one,
+  five and thirty minutes, each within 10 per cent. A terminal failure is not.
+  Each failure is recorded on its outbox row with an error class, and the job
+  fails in the queue's log. `NotificationFailed` is planned.
 - The webhook client refuses addresses in private, loopback and link-local
   ranges, after DNS resolution, to prevent server-side request forgery. The
   check runs when a binding is set and again at delivery, and the connection
@@ -641,11 +642,12 @@ system webhooks are planned.
   de-duplicate.
 - **Signing.** Standard Webhooks headers; receivers reject timestamps more than
   five minutes from their clock.
-- **Delivery.** One attempt for each outbox row, made by a job. A repeated job
-  sends nothing once the row is `sent`. Each server process runs one delivery at
-  a time, so one process sends a run's events in sequence order. Across several
-  server processes that order is not guaranteed. A failed event is not resent.
-  Retries are planned (ADR-0093).
+- **Delivery.** One job for each outbox row. A repeated job sends nothing once
+  the row is `sent`. Each server process runs one delivery at a time. A failed
+  attempt that may succeed later is retried after a wait (ADR-0094). Events of
+  one run are sent in sequence order only while no retry intervenes. Across
+  several server processes that order is not guaranteed. Receivers order by
+  `seq`.
 
 ## Reverting and reopening
 

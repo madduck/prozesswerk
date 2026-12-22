@@ -486,7 +486,7 @@ events a process declares, so I can react without polling.
 - A receiver that cannot verify signatures may use bearer authentication, chosen
   explicitly on the binding.
 - Events for one run arrive in sequence order, each with an id, so repeats can
-  be ignored.
+  be ignored. A retried event may arrive after later ones, so I order by `seq`.
 - A declared webhook with no binding records `unbound` for each event
   (US-NTF-05).
 
