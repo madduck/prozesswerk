@@ -211,8 +211,8 @@ receive its id, so I can follow it.
   (ADR-0035).
 - The start request may include kickoff data. If the definition declares a start
   form, the data is validated against it (ADR-0036).
-- The first step's actor is always present. It defaults to the starter. A
-  definition may expose it as a start-form field so kickoff data can set it, or
+- The first step's actor is always present. A start form may let the starter
+  choose it from the declared participants (ADR-0079), or the definition may
   hardcode it. An unresolvable first actor fails the start request, and no run
   is created (ADR-0036). A step may also name the starter as its actor
   (`source="starter"`, ADR-0092).
@@ -375,7 +375,8 @@ declared pool in a form, so the run has the people I chose.
 
 - Only active members of the pool can be named. Anyone else is refused with a
   field code, and the run does not change.
-- Each named person becomes a run participant (ADR-0092).
+- Each named person becomes a run participant (ADR-0092). They see the run and
+  get its notices, as everyone else on the run does.
 
 **US-RUN-20. Choosing a later actor.** As the starter, I choose one of the
 people I named as the actor of a later step, so the right person does the work.

@@ -46,6 +46,9 @@ unknown references rather than assigning a similarly named identity.
 
 ## History
 
+- 2026-12-22: Amended by ADR-0092. Checklists accept the `starter` and `field`
+  actor sources as well as declared participants. People named in a form join a
+  run as run participants, not as declared participants.
 - 2026-12-20: Terms renamed: a slot is now a participant (ADR-0080). The rules
   are unchanged.
 - 2026-12-16: Scope named people to their provider and bind stable IDs at

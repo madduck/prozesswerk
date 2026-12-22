@@ -60,3 +60,5 @@ Processes can still use a start form for other fields.
 
 - 2026-12-20: Accepted. Implements the kickoff part of ADR-0036 for checklists.
   The starter default is not implemented.
+- 2026-12-22: The starter may be a step's actor through `source="starter"`,
+  which revisits the deferral (ADR-0092).

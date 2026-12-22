@@ -35,3 +35,6 @@ immediately, rather than the process stalling.
 - 2026-12-20: Implemented for checklists by ADR-0079. The first actor defaults
   to the declared slot, not the starter, because checklists accept only slot
   sources.
+- 2026-12-22: The starter may be a step's actor (`source="starter"`), and a
+  later actor may come from a field (ADR-0092). The first actor still has to
+  resolve at start.

@@ -423,7 +423,8 @@ A later step may take its actor from such a required field:
 `<pw:actor source="field" step="name_people" field="lead"/>`. An array field
 gives all its people as actors, and a string field gives one. Anyone not in the
 pool is refused with the field code `not_member`, and so is a lead outside the
-people list. Naming a person makes them a run participant (ADR-0072).
+people list. A person named here becomes a run participant: they see the run and
+get its notices (ADR-0072, ADR-0092).
 
 ## Sharing checklist results
 

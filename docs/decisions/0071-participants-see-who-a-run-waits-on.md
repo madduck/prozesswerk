@@ -35,3 +35,6 @@ the display names of the other actors on the run's open steps. Clients that read
 ## History
 
 - 2026-12-19: Accepted.
+- 2026-12-22: Amended by ADR-0092. The assigned actor of a task also sees the
+  active members of each pool that the task's form draws from, as `candidates`.
+  Group memberships stay hidden from everyone else.

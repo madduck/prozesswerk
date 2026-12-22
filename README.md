@@ -29,6 +29,8 @@ tasks, shared tasks, parallel branches and optional forms.
   collect kickoff values and choose the first actor. Starters can list the
   definitions they may start. Each actor can list their waiting tasks, inspect a
   form and submit work.
+- A starter can name people from a group in a form, and a later step can go to
+  one of them. The people named can see the run and get its notices.
 - Everyone who can see a run sees its open steps and who each step waits on.
 - PostgreSQL stores progress between requests and across server restarts. The
   starter, auditors and administrators can read the ordered history of a run.
@@ -50,6 +52,10 @@ request sequence. The running server lists its routes and request formats at
 Each checklist step needs one submission. Use separate parallel steps when
 several people must each complete their own task. Voting and rules that require
 multiple submissions on one step are planned.
+
+A named person must still be active when the form is submitted. A step's members
+are fixed when the step starts (ADR-0017), so a later group change does not
+reassign it.
 
 The engine stores form values separately from the event history. Configure a
 [separate reader](docs/operations.md#postgresql-roles) to retrieve your own
