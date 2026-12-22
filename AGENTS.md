@@ -165,6 +165,10 @@ bound. Changing it requires updating `docs/auth.md` and this file together.
   `podman-database-tests` skill in `.agents/skills/`. In a sandbox, do not
   control systemd or the Podman service. Do not stop or remove containers you
   did not start. Port 15433 is the development database.
+- The PostgreSQL server and its container are outside the agent's control.
+  Do not start, stop, reset, or reconfigure them, and do not change their
+  ports or data. If a database step needs anything from them (a running
+  server, a free port, credentials, a new container), stop and ask the user.
 - Do not weaken checks, remove assertions, or mark regressions as expected
   failures. Report any check you did not run, and why.
 
