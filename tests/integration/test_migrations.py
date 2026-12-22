@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from datetime import UTC, datetime
+from functools import partial
 
 import pytest
 from alembic import command
@@ -12,7 +13,8 @@ from sqlmodel import Session, SQLModel
 
 from prozesswerk.db.definitions import Definition
 from prozesswerk.db.identity import Group, User
-from prozesswerk.db.notifications import WebhookBinding
+from prozesswerk.db.notifications import Notification, WebhookBinding
+from prozesswerk.db.runs import Activation, DataRecord, Event, Run, Task
 from prozesswerk.db.sessions import LoginSession, ProviderCredential
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
@@ -175,9 +177,12 @@ def _group(session: Session) -> Group:
     return group
 
 
-def _audit_event(session: Session) -> None:
-    session.connection().exec_driver_sql("""INSERT INTO system_event (id,type,actor,occurred_at,payload,schema_version)
-        VALUES ('00000000-0000-0000-0000-000000000001','AdminBootstrapped','runtime','2026-01-01T00:00:00Z','{}',1)""")
+def _audit_event(session: Session, event_type: str = "AdminBootstrapped") -> None:
+    session.connection().exec_driver_sql(
+        """INSERT INTO system_event (id,type,actor,occurred_at,payload,schema_version)
+        VALUES ('00000000-0000-0000-0000-000000000001', %s, 'runtime', '2026-01-01T00:00:00Z', '{}', 1)""",
+        (event_type,),
+    )
 
 
 def _login_session(session: Session) -> LoginSession:
@@ -198,15 +203,98 @@ def _provider_credential(session: Session) -> None:
     session.flush()
 
 
-def _definition(session: Session) -> None:
+def _definition(session: Session) -> Definition:
     user = _user(session)
+    row = Definition(
+        name="checklist",
+        version=1,
+        bundle_hash="a" * 64,
+        deployed_by=user.id,
+        deployed_at=NOW,
+    )
+    session.add(row)
+    session.flush()
+    return row
+
+
+def _run(session: Session, status: str = "running") -> Run:
+    definition = _definition(session)
+    row = Run(
+        definition_id=definition.id,
+        starter_id=definition.deployed_by,
+        status=status,
+        head_seq=1,
+        started_at=NOW,
+    )
+    session.add(row)
+    session.flush()
+    return row
+
+
+def _run_event(session: Session, event_type: str = "RunStarted") -> Run:
+    row = _run(session)
     session.add(
-        Definition(
-            name="checklist",
-            version=1,
-            bundle_hash="a" * 64,
-            deployed_by=user.id,
-            deployed_at=NOW,
+        Event(
+            run_id=row.id,
+            seq=1,
+            type=event_type,
+            payload={"schema_version": 1},
+            definition_id=row.definition_id,
+            recorded_at=NOW,
+        )
+    )
+    session.flush()
+    return row
+
+
+def _kickoff_record(session: Session) -> None:
+    run = _run(session)
+    session.add(
+        DataRecord(
+            run_id=run.id,
+            kind="kickoff",
+            body={},
+            schema_version=1,
+            created_seq=1,
+            created_at=NOW,
+        )
+    )
+    session.flush()
+
+
+def _activation(session: Session, **fields: object) -> Activation:
+    run = _run(session)
+    values: dict[str, object] = {
+        "run_id": run.id,
+        "step_id": "prepare",
+        "caused_by_seq": 1,
+        "status": "open",
+        "participant": "author",
+        "completion_expr": "one",
+        "completion_result": 1,
+        "activated_at": NOW,
+    }
+    row = Activation(**(values | fields))
+    session.add(row)
+    session.flush()
+    return row
+
+
+def _proxy_task(session: Session) -> None:
+    activation = _activation(session)
+    actor = _user(session)
+    proxy = _user(session)
+    session.add(
+        Task(
+            activation_id=activation.id,
+            actor_id=actor.id,
+            status="submitted",
+            choice="count",
+            source="proxy",
+            submitted_by_id=proxy.id,
+            reason="Away",
+            submitted_seq=2,
+            created_seq=1,
         )
     )
     session.flush()
@@ -226,30 +314,21 @@ def _webhook_binding(session: Session) -> None:
     session.flush()
 
 
-# Target revision, table it drops, seed for stored data, and the refusal message.
-_GUARDS: list[tuple[str, str, Callable[[Session], object], str]] = [
-    ("0001", "user", _user, "Cannot drop stored users or groups"),
-    ("0001", "group", _group, "Cannot drop stored users or groups"),
-    ("0002", "system_event", _audit_event, "Cannot drop stored system events"),
-    ("0003", "session", _login_session, "Cannot drop stored sessions"),
-    (
-        "0006",
-        "provider_credential",
-        _provider_credential,
-        "Cannot drop stored provider credentials",
-    ),
-    ("0011", "definition", _definition, "Cannot drop stored definitions"),
-    ("0029", "webhook_binding", _webhook_binding, "Cannot drop webhook bindings"),
-]
-_IDS = [
-    "0002-identities",
-    "0002-groups",
-    "0003-audit-log",
-    "0004-sessions",
-    "0007-credentials",
-    "0012-definitions",
-    "0030-bindings",
-]
+def _notification(session: Session) -> None:
+    run = _run_event(session)
+    session.add(
+        Notification(
+            channel="webhook",
+            run_id=run.id,
+            event_seq=1,
+            process_name="checklist",
+            webhook_name="ping",
+            status="pending",
+            attempts=0,
+            created_at=NOW,
+        )
+    )
+    session.flush()
 
 
 def _downgrade(session: Session, target: str) -> None:
@@ -258,32 +337,208 @@ def _downgrade(session: Session, target: str) -> None:
     command.downgrade(config, target)
 
 
-@pytest.mark.parametrize(("target", "table", "seed", "message"), _GUARDS, ids=_IDS)
+def _revision(connection: Connection) -> str | None:
+    return MigrationContext.configure(connection).get_current_revision()
+
+
+def _schema(connection: Connection) -> object:
+    """Snapshot tables, columns, checks and indexes, to prove a refusal changed nothing."""
+    inspector = inspect(connection)
+    return {
+        table: (
+            [
+                (column["name"], str(column["type"]))
+                for column in inspector.get_columns(table)
+            ],
+            sorted(inspector.get_check_constraints(table), key=lambda c: c["name"]),
+            sorted(inspector.get_indexes(table), key=lambda i: i["name"]),
+        )
+        for table in inspector.get_table_names()
+    }
+
+
+# Target revision, seed for stored data, and the message the guard raises.
+_GUARDS = [
+    pytest.param(
+        "0001", _user, "Cannot drop stored users or groups", id="0002-identities"
+    ),
+    pytest.param(
+        "0001", _group, "Cannot drop stored users or groups", id="0002-groups"
+    ),
+    pytest.param(
+        "0002", _audit_event, "Cannot drop stored system events", id="0003-audit-log"
+    ),
+    pytest.param(
+        "0003", _login_session, "Cannot drop stored sessions", id="0004-sessions"
+    ),
+    pytest.param(
+        "0006",
+        _provider_credential,
+        "Cannot drop stored provider credentials",
+        id="0007-credentials",
+    ),
+    pytest.param(
+        "0011", _definition, "Cannot drop stored definitions", id="0012-definitions"
+    ),
+    pytest.param("0013", _run, "Cannot drop stored runs", id="0014-runs"),
+    pytest.param(
+        "0018", _kickoff_record, "Cannot drop stored kickoff data", id="0019-kickoff"
+    ),
+    pytest.param(
+        "0020",
+        _proxy_task,
+        "Cannot drop stored proxy submissions",
+        id="0021-proxy-submissions",
+    ),
+    pytest.param(
+        "0021",
+        partial(_audit_event, event_type="GroupDeleted"),
+        "Cannot drop group deletion events",
+        id="0022-group-deletion",
+    ),
+    pytest.param(
+        "0024",
+        partial(_run, status="cancelled"),
+        "Cannot drop cancelled runs",
+        id="0025-cancelled-runs",
+    ),
+    pytest.param(
+        "0024",
+        partial(_run_event, event_type="RunCancelled"),
+        "Cannot drop cancelled runs",
+        id="0025-cancelled-events",
+    ),
+    pytest.param(
+        "0025",
+        partial(_run, status="archived"),
+        "Cannot drop archived runs",
+        id="0026-archived-runs",
+    ),
+    pytest.param(
+        "0025",
+        partial(_run_event, event_type="RunArchived"),
+        "Cannot drop archived runs",
+        id="0026-archived-events",
+    ),
+    pytest.param(
+        "0028",
+        partial(
+            _activation,
+            status="closed",
+            closed_at=NOW,
+            close_reason="quorum",
+            outcome="ok",
+        ),
+        "Cannot drop voting closures",
+        id="0029-voting-closures",
+    ),
+    pytest.param(
+        "0029", _webhook_binding, "Cannot drop webhook bindings", id="0030-bindings"
+    ),
+    pytest.param(
+        "0029",
+        _notification,
+        "Cannot drop notification history",
+        id="0030-notifications",
+    ),
+    pytest.param(
+        "0030",
+        partial(_activation, deadline_at=NOW),
+        "Cannot drop activation deadlines",
+        id="0031-deadlines",
+    ),
+]
+
+# Target revision, seed for stored data, and the constraint that refuses it.
+_CONSTRAINTS = [
+    pytest.param(
+        "0012",
+        partial(_audit_event, event_type="DefinitionDeployed"),
+        "system_event_type",
+        id="0013-definition-events",
+    ),
+    pytest.param(
+        "0014",
+        partial(_run_event, event_type="TaskCreated"),
+        "event_type",
+        id="0015-task-events",
+    ),
+    pytest.param(
+        "0015",
+        partial(_audit_event, event_type="GroupCreated"),
+        "system_event_type",
+        id="0016-group-events",
+    ),
+    pytest.param(
+        "0016",
+        partial(_audit_event, event_type="UserDeactivated"),
+        "system_event_type",
+        id="0017-deactivation-events",
+    ),
+    pytest.param(
+        "0017",
+        partial(_audit_event, event_type="PasswordChanged"),
+        "system_event_type",
+        id="0018-password-events",
+    ),
+    pytest.param(
+        "0026",
+        partial(_activation, actor_source="starter", participant=None),
+        "activation_kind_source",
+        id="0027-starter-activations",
+    ),
+    pytest.param(
+        "0027",
+        partial(_activation, actor_source="field", participant=None),
+        "activation_kind_source",
+        id="0028-field-activations",
+    ),
+]
+
+# Every downgrade must also run on an empty database, including the 0023 and
+# 0024 downgrades, which only pin a constraint.
+_TARGETS = sorted(
+    {case.values[0] for case in _GUARDS + _CONSTRAINTS} | {"0022", "0023"}
+)
+
+
+@pytest.mark.parametrize(("target", "seed", "message"), _GUARDS)
 def test_downgrade_refuses_stored_data(
     session: Session,
     target: str,
-    table: str,
     seed: Callable[[Session], object],
     message: str,
 ) -> None:
     seed(session)
+    before = _schema(session.connection())
     with pytest.raises(DBAPIError, match=message), session.begin_nested():
         _downgrade(session, target)
-    assert inspect(session.connection()).has_table(table)
-    assert (
-        MigrationContext.configure(session.connection()).get_current_revision()
-        == "0031"
-    )
+    assert _schema(session.connection()) == before
+    assert _revision(session.connection()) == "0031"
 
 
-@pytest.mark.parametrize(
-    ("target", "table"), [(target, table) for target, table, _, _ in _GUARDS], ids=_IDS
-)
-def test_downgrade_runs_without_stored_data(
-    session: Session, target: str, table: str
+@pytest.mark.parametrize(("target", "seed", "constraint"), _CONSTRAINTS)
+def test_downgrade_refuses_rows_breaking_constraint(
+    session: Session,
+    target: str,
+    seed: Callable[[Session], object],
+    constraint: str,
 ) -> None:
+    seed(session)
+    before = _schema(session.connection())
+    with pytest.raises(IntegrityError) as error, session.begin_nested():
+        _downgrade(session, target)
+    assert error.value.orig.diag.constraint_name == constraint
+    assert _schema(session.connection()) == before
+    assert _revision(session.connection()) == "0031"
+
+
+@pytest.mark.parametrize("target", _TARGETS)
+def test_downgrade_runs_without_stored_data(session: Session, target: str) -> None:
+    before = _schema(session.connection())
     _downgrade(session, target)
-    assert not inspect(session.connection()).has_table(table)
+    assert _revision(session.connection()) == target
+    assert _schema(session.connection()) != before
 
 
 def _ours(object_: object, name: str | None, type_: str, *_: object) -> bool:
