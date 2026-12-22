@@ -62,7 +62,16 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Drop the identity tables in reverse dependency order."""
+    """Refuse to discard users and groups except the seeded Administrators group."""
+    op.execute("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT FROM "user")
+                OR EXISTS (SELECT FROM "group"
+                    WHERE id <> 'ef93bbdc-acf2-4c79-85d5-501a719b38b6') THEN
+                RAISE EXCEPTION 'Cannot drop stored users or groups';
+            END IF;
+        END $$
+    """)
     op.drop_table("group_membership")
     op.drop_table("group")
     op.drop_table("local_credential")

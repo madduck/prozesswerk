@@ -44,7 +44,14 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Refuse to discard revocation events to make the old constraint fit."""
+    """Refuse to discard sessions and revocation events."""
+    op.execute("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT FROM session) OR EXISTS (SELECT FROM spent_refresh) THEN
+                RAISE EXCEPTION 'Cannot drop stored sessions';
+            END IF;
+        END $$
+    """)
     op.drop_constraint("system_event_type", "system_event", type_="check")
     op.create_check_constraint(
         "system_event_type", "system_event", "type = 'AdminBootstrapped'"

@@ -81,7 +81,14 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Remove bundle records before their parent definitions."""
+    """Refuse to discard deployed definitions, then remove their bundle records."""
+    op.execute("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT FROM definition) THEN
+                RAISE EXCEPTION 'Cannot drop stored definitions';
+            END IF;
+        END $$
+    """)
     op.drop_table("definition_file")
     op.drop_table("definition_start_rule")
     op.drop_table("definition_actor")

@@ -1,11 +1,21 @@
+from collections.abc import Callable
+from datetime import UTC, datetime
+
 import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from sqlalchemy import Connection, inspect
-from sqlalchemy.exc import IntegrityError
-from sqlmodel import SQLModel
+from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlmodel import Session, SQLModel
+
+from prozesswerk.db.definitions import Definition
+from prozesswerk.db.identity import Group, User
+from prozesswerk.db.notifications import WebhookBinding
+from prozesswerk.db.sessions import LoginSession, ProviderCredential
+
+NOW = datetime(2026, 1, 1, tzinfo=UTC)
 
 
 def test_baseline(connection: Connection) -> None:
@@ -149,6 +159,131 @@ def test_federation_round_trip_preserves_local_state(connection: Connection) -> 
         connection.exec_driver_sql("SELECT type FROM system_event").scalar_one()
         == "AdminBootstrapped"
     )
+
+
+def _user(session: Session) -> User:
+    user = User(display_name="Jane")
+    session.add(user)
+    session.flush()
+    return user
+
+
+def _group(session: Session) -> Group:
+    group = Group(name="Auditors")
+    session.add(group)
+    session.flush()
+    return group
+
+
+def _audit_event(session: Session) -> None:
+    session.connection().exec_driver_sql("""INSERT INTO system_event (id,type,actor,occurred_at,payload,schema_version)
+        VALUES ('00000000-0000-0000-0000-000000000001','AdminBootstrapped','runtime','2026-01-01T00:00:00Z','{}',1)""")
+
+
+def _login_session(session: Session) -> LoginSession:
+    row = LoginSession(
+        user_id=_user(session).id,
+        provider="local",
+        refresh_hash=b"digest",
+        expires_at=NOW,
+    )
+    session.add(row)
+    session.flush()
+    return row
+
+
+def _provider_credential(session: Session) -> None:
+    row = _login_session(session)
+    session.add(ProviderCredential(session_id=row.id, key_id="k1", ciphertext=b"x"))
+    session.flush()
+
+
+def _definition(session: Session) -> None:
+    user = _user(session)
+    session.add(
+        Definition(
+            name="checklist",
+            version=1,
+            bundle_hash="a" * 64,
+            deployed_by=user.id,
+            deployed_at=NOW,
+        )
+    )
+    session.flush()
+
+
+def _webhook_binding(session: Session) -> None:
+    session.add(
+        WebhookBinding(
+            process_name="checklist",
+            webhook_name="ping",
+            url="https://example.org/hook",
+            secret_ciphertext=b"x",
+            key_id="k1",
+            updated_at=NOW,
+        )
+    )
+    session.flush()
+
+
+# Target revision, table it drops, seed for stored data, and the refusal message.
+_GUARDS: list[tuple[str, str, Callable[[Session], object], str]] = [
+    ("0001", "user", _user, "Cannot drop stored users or groups"),
+    ("0001", "group", _group, "Cannot drop stored users or groups"),
+    ("0002", "system_event", _audit_event, "Cannot drop stored system events"),
+    ("0003", "session", _login_session, "Cannot drop stored sessions"),
+    (
+        "0006",
+        "provider_credential",
+        _provider_credential,
+        "Cannot drop stored provider credentials",
+    ),
+    ("0011", "definition", _definition, "Cannot drop stored definitions"),
+    ("0029", "webhook_binding", _webhook_binding, "Cannot drop webhook bindings"),
+]
+_IDS = [
+    "0002-identities",
+    "0002-groups",
+    "0003-audit-log",
+    "0004-sessions",
+    "0007-credentials",
+    "0012-definitions",
+    "0030-bindings",
+]
+
+
+def _downgrade(session: Session, target: str) -> None:
+    config = Config("alembic.ini")
+    config.attributes["connection"] = session.connection()
+    command.downgrade(config, target)
+
+
+@pytest.mark.parametrize(("target", "table", "seed", "message"), _GUARDS, ids=_IDS)
+def test_downgrade_refuses_stored_data(
+    session: Session,
+    target: str,
+    table: str,
+    seed: Callable[[Session], object],
+    message: str,
+) -> None:
+    seed(session)
+    with pytest.raises(DBAPIError, match=message), session.begin_nested():
+        _downgrade(session, target)
+    assert inspect(session.connection()).has_table(table)
+    assert (
+        MigrationContext.configure(session.connection()).get_current_revision()
+        == "0031"
+    )
+
+
+@pytest.mark.parametrize(
+    ("target", "table"), [(target, table) for target, table, _, _ in _GUARDS], ids=_IDS
+)
+def test_downgrade_runs_without_stored_data(
+    session: Session, target: str, table: str
+) -> None:
+    _downgrade(session, target)
+    assert not inspect(session.connection()).has_table(table)
 
 
 def _ours(object_: object, name: str | None, type_: str, *_: object) -> bool:

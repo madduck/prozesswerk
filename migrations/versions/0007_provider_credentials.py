@@ -26,5 +26,12 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Drop the encrypted credentials. Provider sessions require a new login."""
+    """Refuse to discard stored provider credentials."""
+    op.execute("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT FROM provider_credential) THEN
+                RAISE EXCEPTION 'Cannot drop stored provider credentials';
+            END IF;
+        END $$
+    """)
     op.drop_table("provider_credential")

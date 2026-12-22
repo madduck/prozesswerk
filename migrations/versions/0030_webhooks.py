@@ -109,15 +109,23 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Drop the webhook tables and the queue, but keep notification history.
+    """Refuse while notifications or bindings exist, then drop the webhook tables.
 
     Notification rows are the delivery record (ADR-0050), so the downgrade stops
-    if any exist, as voting closures do in revision 0029.
+    if any exist, as voting closures do in revision 0029. Bindings hold sealed
+    signing secrets (ADR-0096), which cannot be rebuilt, so it stops for them too.
     """
     op.execute("""
         DO $$ BEGIN
             IF EXISTS (SELECT FROM notification) THEN
                 RAISE EXCEPTION 'Cannot drop notification history';
+            END IF;
+        END $$
+    """)
+    op.execute("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT FROM webhook_binding) THEN
+                RAISE EXCEPTION 'Cannot drop webhook bindings';
             END IF;
         END $$
     """)

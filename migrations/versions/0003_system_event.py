@@ -38,7 +38,14 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Remove runtime grants and the system log."""
+    """Refuse to discard the system log, then remove runtime grants."""
+    op.execute("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT FROM system_event) THEN
+                RAISE EXCEPTION 'Cannot drop stored system events';
+            END IF;
+        END $$
+    """)
     op.execute("REVOKE SELECT, INSERT, DELETE ON group_membership FROM prozesswerk_app")
     op.execute(
         'REVOKE SELECT, INSERT, UPDATE ON "user", local_credential FROM prozesswerk_app'
