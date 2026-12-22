@@ -305,6 +305,7 @@ class SignInMethods(BaseModel):
 
     oidc: bool
     local: bool
+    password_min_length: int
 
 
 class CurrentUser(BaseModel):

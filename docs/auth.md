@@ -68,8 +68,10 @@ relative to `/api/v1`, so `GET /auth/login` means `GET /api/v1/auth/login`.
   method, users never see an intermediate page.
 - `?all=1` renders the chooser: OIDC, plus the local form if local auth is
   enabled. With local auth disabled, the chooser offers OIDC only.
-- `GET /auth/methods` returns `{"oidc": bool, "local": bool}` without a token,
-  so a client can show the sign-in controls the deployment enables (ADR-0076).
+- `GET /auth/methods` returns
+  `{"oidc": bool, "local": bool, "password_min_length": int}` without a token,
+  so a client can show the sign-in controls the deployment enables and the
+  password minimum (ADR-0076, ADR-0090).
 - `?all=1` changes what is shown and nothing else. No other query parameter may
   change authentication behaviour.
 - `return_to` defaults to `/`. Use a path starting with one slash, or an

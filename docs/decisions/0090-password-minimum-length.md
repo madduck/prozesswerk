@@ -53,3 +53,6 @@ not check length. The API and the bootstrap command do.
 ## History
 
 - 2026-12-22: Accepted.
+- 2026-12-22: `GET /api/v1/auth/methods` publishes the value as the integer
+  `password_min_length`, so a browser can give feedback before sign-in
+  (ADR-0076).

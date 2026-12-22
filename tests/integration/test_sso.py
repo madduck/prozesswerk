@@ -92,9 +92,34 @@ def test_methods_report_enabled_sign_in_without_a_token(app_database: Engine) ->
             ) as client:
                 response = await client.get("methods")
                 assert response.status_code == 200
-                assert response.json() == {"oidc": oidc, "local": local}
+                assert response.json() == {
+                    "oidc": oidc,
+                    "local": local,
+                    "password_min_length": 12,
+                }
 
     asyncio.run(exercise())
+
+
+@pytest.mark.story("US-AUTH-02")
+@pytest.mark.parametrize("minimum", [12, 16])
+def test_methods_publish_password_minimum_without_a_token(
+    app_database: Engine, minimum: int
+) -> None:
+    auth = AUTH.model_copy(update={"password_min_length": minimum})
+    app = create_app(app_database, auth, SESSIONS, clock=lambda: NOW)
+
+    async def exercise() -> None:
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url=URL
+        ) as client:
+            response = await client.get("methods")
+            assert response.status_code == 200
+            assert response.json()["password_min_length"] == minimum
+
+    asyncio.run(exercise())
+    schema = app.openapi()["components"]["schemas"]["SignInMethods"]
+    assert schema["properties"]["password_min_length"]["type"] == "integer"
 
 
 def test_discovery_outage_keeps_local_chooser_available(app_database: Engine) -> None:

@@ -60,18 +60,18 @@ not retry a spent token. Use `Authorization: Bearer <access_token>` for `me` and
 `is_admin`. Logout returns 204. Invalid credentials return 401 and limited
 attempts return 429.
 
-| Method and path           | Purpose                                                                        | CLI                                         |
-| ------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------- |
-| `GET /auth/login`         | Seamless login redirect. `?all=1` shows the chooser (ADR-0005).                | Exempt: browser                             |
-| `GET /auth/callback`      | OIDC callback. Checks `state` and `nonce`.                                     | Exempt: browser                             |
-| `POST /auth/local/login`  | Local password login. 404 when local auth is disabled.                         | `auth login --local USERNAME`               |
-| `POST /auth/refresh`      | Rotates the refresh token and returns a new access token (ADR-0006).           | Automatic before authenticated CLI requests |
-| `POST /auth/logout`       | Revokes the current session.                                                   | `auth logout`                               |
-| `GET /auth/methods`       | Enabled sign-in methods, `{"oidc": bool, "local": bool}`. No token (ADR-0076). | Exempt: read before login                   |
-| `GET /auth/me`            | The current user, groups and rights.                                           | `auth whoami`                               |
-| `POST /auth/cli/device`   | Starts the device flow (ADR-0011).                                             | `auth login`                                |
-| `POST /auth/cli/token`    | Polls the device flow until approved.                                          | `auth login`                                |
-| `POST /auth/cli/loopback` | **Planned:** exchanges a one-time loopback code.                               | `auth login --loopback`                     |
+| Method and path           | Purpose                                                                                                                                             | CLI                                         |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `GET /auth/login`         | Seamless login redirect. `?all=1` shows the chooser (ADR-0005).                                                                                     | Exempt: browser                             |
+| `GET /auth/callback`      | OIDC callback. Checks `state` and `nonce`.                                                                                                          | Exempt: browser                             |
+| `POST /auth/local/login`  | Local password login. 404 when local auth is disabled.                                                                                              | `auth login --local USERNAME`               |
+| `POST /auth/refresh`      | Rotates the refresh token and returns a new access token (ADR-0006).                                                                                | Automatic before authenticated CLI requests |
+| `POST /auth/logout`       | Revokes the current session.                                                                                                                        | `auth logout`                               |
+| `GET /auth/methods`       | Enabled sign-in methods and `password_min_length`, e.g. `{"oidc": bool, "local": bool, "password_min_length": int}`. No token (ADR-0076, ADR-0090). | Exempt: read before login                   |
+| `GET /auth/me`            | The current user, groups and rights.                                                                                                                | `auth whoami`                               |
+| `POST /auth/cli/device`   | Starts the device flow (ADR-0011).                                                                                                                  | `auth login`                                |
+| `POST /auth/cli/token`    | Polls the device flow until approved.                                                                                                               | `auth login`                                |
+| `POST /auth/cli/loopback` | **Planned:** exchanges a one-time loopback code.                                                                                                    | `auth login --loopback`                     |
 
 ## Definitions (`processes`)
 
@@ -190,7 +190,7 @@ neither repairs rows nor reads submitted values.
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------- |
 | `POST /runs`                  | Starts a run of a definition. Optional `kickoff` values are checked against its start form (ADR-0079).                                                                                              | Start rule of the definition                                            | `runs start`        |
 | `GET /runs`                   | Lists runs by latest activity, newest first. `?team=` keeps runs with an open step bound to that group (US-DIS-06). Archived runs are left out, unless `?archived=true` lists only them (ADR-0087). | Starter and past or present actors; auditors and administrators see all | `runs list --team`  |
-| `/updates` (WebSocket)        | Change notices for runs you take part in (ADR-0072), or for every run if you are an auditor or administrator (ADR-0091).                                                                             | Starter and past or present actors; auditors and administrators see all | `runs watch`        |
+| `/updates` (WebSocket)        | Change notices for runs you take part in (ADR-0072), or for every run if you are an auditor or administrator (ADR-0091).                                                                            | Starter and past or present actors; auditors and administrators see all | `runs watch`        |
 | `GET /runs/{id}`              | One run, with its projections.                                                                                                                                                                      | As above                                                                | `runs show`         |
 | `POST /runs/{id}/archive`     | Archives a cancelled run, hiding it from the default list (ADR-0087).                                                                                                                               | `Administrators`                                                        | `runs archive`      |
 | `POST /runs/{id}/cancel`      | Stops a running run with a reason and records who did it (ADR-0087).                                                                                                                                | `Administrators`                                                        | `runs cancel`       |

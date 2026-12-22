@@ -13,8 +13,9 @@ which methods are enabled, but no route reports them before sign-in.
 ## Decision
 
 - `GET /api/v1/auth/methods` is public and needs no token. It returns
-  `{"oidc": bool, "local": bool}`: whether OIDC is configured and whether local
-  accounts are enabled.
+  `{"oidc": bool, "local": bool, "password_min_length": int}`: whether OIDC is
+  configured, whether local accounts are enabled, and the password minimum
+  (ADR-0090).
 - The response holds identifiers only. Labels belong to the interface and the
   bundle (ADR-0051).
 - The route has no CLI command. The CLI picks its method through `login`, so the
@@ -32,3 +33,4 @@ before sign-in. It adds no information about accounts.
 ## History
 
 - 2026-12-20: Accepted.
+- 2026-12-22: Added the public `password_min_length` field (ADR-0090).
