@@ -5,21 +5,21 @@ watched. Decisions are listed at the end.
 
 ## Components
 
-| Component         | Role                                                                                                                                                                    | Count                     |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| API process       | Serves `/api/v1`, authentication and the device flow. Stateless.                                                                                                        | One, for now              |
-| Worker process    | Delivers webhooks inside the server process, while federation keys are configured (ADR-0093). Planned: service steps, timers, escalations, email, key rotation, expiry. | One per server (ADR-0025) |
-| PostgreSQL        | Everything durable: definitions, runs, events, queue tables, system log.                                                                                                | One primary               |
-| Reverse proxy     | TLS, request size limits, HSTS.                                                                                                                                         | One                       |
-| Secret store      | Holds the encryption key and the signing secrets.                                                                                                                       | External                  |
-| SMTP relay        | Sends email.                                                                                                                                                            | External                  |
-| Identity provider | Authentik (ADR-0001, ADR-0011).                                                                                                                                         | External                  |
+| Component         | Role                                                                                                                                                                              | Count                     |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| API process       | Serves `/api/v1`, authentication and the device flow. Stateless.                                                                                                                  | One, for now              |
+| Worker process    | Delivers webhooks inside the server process, while the secrets ring is configured (ADR-0093, ADR-0096). Planned: service steps, timers, escalations, email, key rotation, expiry. | One per server (ADR-0025) |
+| PostgreSQL        | Everything durable: definitions, runs, events, queue tables, system log.                                                                                                          | One primary               |
+| Reverse proxy     | TLS, request size limits, HSTS.                                                                                                                                                   | One                       |
+| Secret store      | Holds the encryption key and the signing secrets.                                                                                                                                 | External                  |
+| SMTP relay        | Sends email.                                                                                                                                                                      | External                  |
+| Identity provider | Authentik (ADR-0001, ADR-0011).                                                                                                                                                   | External                  |
 
 The API runs as a Uvicorn factory, `prozesswerk.api.server:create_server`. While
-the identity provider settings are configured, the server process also runs the
-webhook delivery consumer. It delivers webhooks and nothing else. A separate
-worker process, and the other job types, are planned. The consumer connects to
-the same database. Each server process runs its own consumer.
+the secrets ring is configured, the server process also runs the webhook
+delivery consumer. It delivers webhooks and nothing else. A separate worker
+process, and the other job types, are planned. The consumer connects to the same
+database. Each server process runs its own consumer.
 
 Webhook retries run in that consumer too. A crashed API process therefore stops
 retries until it restarts. The retries wait in the queue, so none is lost, but
@@ -65,29 +65,67 @@ reads flags, then environment, then `config.toml` (`ClientSettings`, in
 
 ## Secrets
 
-| Secret                          | Used for                                                                                                    | Rotation                                                   |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| Encryption key (master)         | Encrypts OIDC provider refresh tokens (ADR-0058) and webhook secrets (ADR-0093). Bearer tokens are planned. | See below                                                  |
-| Session signing secret          | HS256 for engine tokens (ADR-0007).                                                                         | Overlap of one access token lifetime, 5 minutes (ADR-0006) |
-| Webhook secrets                 | Signing per binding (ADR-0093).                                                                             | Not built. Delete the binding and set it again.            |
-| Bearer tokens                   | Per binding, where chosen (planned).                                                                        | Per binding                                                |
-| SMTP credentials                | Email relay.                                                                                                | Per the relay's policy                                     |
-| Identity provider client secret | If the confidential client is used.                                                                         | Per the identity provider's policy                         |
+| Secret                          | Used for                                                                                                              | Rotation                                                   |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Encryption key (master)         | Encrypts OIDC provider refresh tokens (ADR-0058) and webhook secrets (ADR-0093, ADR-0096). Bearer tokens are planned. | See below                                                  |
+| Session signing secret          | HS256 for engine tokens (ADR-0007).                                                                                   | Overlap of one access token lifetime, 5 minutes (ADR-0006) |
+| Webhook secrets                 | Signing per binding (ADR-0093).                                                                                       | Not built. Delete the binding and set it again.            |
+| Bearer tokens                   | Per binding, where chosen (planned).                                                                                  | Per binding                                                |
+| SMTP credentials                | Email relay.                                                                                                          | Per the relay's policy                                     |
+| Identity provider client secret | If the confidential client is used.                                                                                   | Per the identity provider's policy                         |
 
-### Encryption key
+### Encryption keys
 
-Ciphertext records which key encrypted it: a key id, stored next to the
-ciphertext. The master key comes from the secret store at startup and is never
-written to the database.
+The server has two key rings, one for each kind of secret (ADR-0096). The master
+keys come from the secret store at startup and are never written to the
+database. Each ciphertext records the key ID that encrypted it, stored next to
+the ciphertext.
 
-Rotation: add a new key with a new id, encrypt new writes with it, and run a
-worker job (planned) that re-encrypts existing ciphertext under the new key.
-Once no ciphertext uses the old id, retire the old key. Retirement is recorded
-in the system log.
+- The secrets ring seals webhook binding secrets. Set
+  `PROZESSWERK_SECRETS__ACTIVE` to the ID of the key for new secrets, and
+  `PROZESSWERK_SECRETS__KEYS` to a secret JSON object that maps key IDs to keys.
+  Webhook binding routes exist only while this ring is set. An identity provider
+  is not needed.
+- The federation ring seals OIDC provider refresh tokens. Its variables are
+  `PROZESSWERK_FEDERATION__KEYS__ACTIVE` and
+  `PROZESSWERK_FEDERATION__KEYS__KEYS` (see OIDC below).
 
-The key ring is the one configured under `federation`, with its `keys`. Webhook
-bindings need it, so a deployment that binds webhooks must configure an identity
-provider too (ADR-0093). Moving the ring to a setting of its own is open.
+Each key is 32 random bytes, encoded in base64. Create one with
+`openssl rand -base64 32`. The server refuses to start with an invalid ring. If
+the secrets ring is not set, the server logs `Webhook bindings are off` at
+startup and does not serve the binding routes.
+
+#### Re-binding after the secrets ring is set
+
+Earlier versions sealed binding secrets under the federation ring. The secrets
+ring cannot open them. Their deliveries fail with error class `secret`, and the
+server log names each binding. Re-bind every such binding:
+
+1. Set `PROZESSWERK_SECRETS__ACTIVE` and `PROZESSWERK_SECRETS__KEYS`, then
+   restart the server.
+2. For each binding, run `pwk webhook-bindings remove PROCESS NAME`, then
+   `pwk webhook-bindings set PROCESS NAME --url URL`.
+3. Give the new secret, which `set` prints once, to the receiver. The old secret
+   stops working.
+
+Changing only the URL keeps the sealed secret, so it does not repair a binding.
+
+#### Rotating the secrets ring
+
+Rotation adds a key. It does not yet re-encrypt existing bindings.
+
+1. Add the new key to `PROZESSWERK_SECRETS__KEYS`, set
+   `PROZESSWERK_SECRETS__ACTIVE` to its ID, and restart. Keep the old key, so
+   existing bindings still open. New secrets use the new key.
+2. Check whether any binding still uses the old ID. In the database, run
+   `SELECT process_name, webhook_name FROM webhook_binding WHERE key_id = 'OLD_ID';`
+3. When that returns no rows, remove the old key from
+   `PROZESSWERK_SECRETS__KEYS` and restart.
+
+A binding that still uses a removed key cannot be opened. Re-bind it as above.
+The planned re-encryption job will replace steps 2 and the re-binding. It will
+also record the retirement in the system log, as ADR-0054 asks. Until then, no
+log entry records a retirement.
 
 ### Outbound webhook targets
 

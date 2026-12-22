@@ -3,11 +3,15 @@
 from base64 import b64decode, b64encode
 
 import pytest
-from cryptography.exceptions import InvalidTag
 from pydantic import SecretStr
 
 from prozesswerk.auth.credentials import CredentialKeys
-from prozesswerk.notifications.bindings import new_secret, open_secret, seal
+from prozesswerk.notifications.bindings import (
+    UnreadableBinding,
+    new_secret,
+    open_secret,
+    seal,
+)
 
 KEYS = CredentialKeys(
     active="new",
@@ -31,9 +35,9 @@ def test_sealed_secret_opens_only_for_its_binding() -> None:
     assert key_id == "new"
     assert secret.encode() not in sealed
     assert open_secret(KEYS, "Finance", "finance", key_id, sealed) == secret
-    with pytest.raises(InvalidTag):
+    with pytest.raises(UnreadableBinding):
         open_secret(KEYS, "Finance", "audit", key_id, sealed)
-    with pytest.raises(InvalidTag):
+    with pytest.raises(UnreadableBinding):
         open_secret(KEYS, "Other", "finance", key_id, sealed)
 
 
@@ -46,5 +50,5 @@ def test_older_key_still_opens_a_secret_sealed_under_it() -> None:
 def test_tampered_ciphertext_is_refused() -> None:
     key_id, sealed = seal(KEYS, "Finance", "finance", new_secret())
     tampered = sealed[:-1] + bytes([sealed[-1] ^ 1])
-    with pytest.raises(InvalidTag):
+    with pytest.raises(UnreadableBinding):
         open_secret(KEYS, "Finance", "finance", key_id, tampered)

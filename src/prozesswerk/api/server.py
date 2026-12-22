@@ -22,6 +22,8 @@ from ..notifications.targets import system_resolver
 from ..queue.worker import serve
 from . import create_app
 
+logger = logging.getLogger(__name__)
+
 
 class ServerSettings(BaseSettings):
     """Validate environment settings before serving any requests."""
@@ -47,6 +49,11 @@ def create_server() -> FastAPI:
     # WARNING and drop the engine's INFO records.
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
     settings = ServerSettings()
+    if settings.secrets is None:
+        logger.warning(
+            "Webhook bindings are off: set PROZESSWERK_SECRETS__ACTIVE and "
+            "PROZESSWERK_SECRETS__KEYS."
+        )
     engine = database_engine()
     reader = (
         database_engine(settings.data_database_url)
@@ -61,21 +68,22 @@ def create_server() -> FastAPI:
         cleanup=settings.cleanup,
         data_engine=reader,
         federation=settings.federation,
+        secrets=settings.secrets,
     )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        # Deliveries need the key ring, which only federation settings provide.
+        # Deliveries open sealed secrets, so they need the secrets ring.
         stop = asyncio.Event()
         consumer = None
-        if settings.federation is not None:
+        if settings.secrets is not None:
             url = engine.url.set(drivername="postgresql").render_as_string(
                 hide_password=False
             )
             deliver_one = partial(
                 deliver,
                 engine,
-                settings.federation.keys,
+                settings.secrets,
                 None,
                 system_resolver,
                 _clock,

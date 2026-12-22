@@ -158,9 +158,9 @@ Webhooks timestamp, with a five-minute tolerance, and the event id for
 de-duplication (ADR-0023). _Test:_ an old timestamp is refused.
 
 **T-23. Webhook secret leaks at rest.** _Control:_ signing secrets are encrypted
-at rest, under a key held outside the database (ADR-0054, ADR-0093). Bearer
-tokens are not built. _Test:_ the database holds ciphertext only, and the API
-never returns a secret after creation
+at rest, under a key held outside the database (ADR-0054, ADR-0093, ADR-0096).
+Bearer tokens are not built. _Test:_ the database holds ciphertext only, and the
+API never returns a secret after creation
 (`tests/integration/test_webhook_bindings.py`).
 
 **T-24. Notification flood.** A process sends many emails to one person.

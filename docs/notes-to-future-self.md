@@ -140,8 +140,10 @@ retention rule that requires it.
 - **A worker process of its own.** Delivery runs in the server process
   (ADR-0093). Trigger: delivery competes with requests for resources, or a
   second server process runs.
-- **Key ring outside federation.** Bindings need the identity provider settings.
-  Trigger: a deployment without an identity provider needs webhooks.
+- **Rotation job for the secrets ring (ADR-0096).** Re-encrypts bindings under
+  the active key, then retires the old key and records it in the system log
+  (ADR-0054). Until then, an operator re-binds the bindings that still use a
+  retired key. Trigger: first key rotation of the secrets ring.
 - **Paged binding list.** `GET /webhook-bindings` returns everything. Trigger: a
   deployment declares enough webhooks to make one response large.
 

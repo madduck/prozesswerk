@@ -42,3 +42,5 @@ designer and deployer.
   ADR-0023 and `processes.md`.
 - 2026-12-22: The declaration syntax, the binding API and the first delivery
   slice are recorded in ADR-0093.
+- 2026-12-22: Binding routes need the secrets ring (ADR-0096), not the identity
+  provider settings.

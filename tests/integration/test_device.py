@@ -45,6 +45,7 @@ class DeviceIssuer:
             SESSIONS,
             clock=lambda: self.now,
             federation=Federation(provider=CONFIG, keys=KEYS),
+            secrets=KEYS,
             provider_transport=httpx2.MockTransport(self.respond),
             resolver=lambda host: ["93.184.216.34"],
         )

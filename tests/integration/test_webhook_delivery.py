@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import os
 import socket
 from base64 import b64encode
@@ -12,11 +13,14 @@ from uuid import UUID
 
 import httpx2
 import pytest
+from pydantic import SecretStr
 from sqlalchemy import Engine, text
 from sqlmodel import Session, select
 
 from prozesswerk.api.server import create_server
+from prozesswerk.auth.credentials import CredentialKeys
 from prozesswerk.db.notifications import Notification, WebhookBinding
+from prozesswerk.notifications.bindings import seal
 from prozesswerk.notifications.delivery import DeliveryFailed, deliver, sign
 from prozesswerk.notifications.targets import Resolver
 from prozesswerk.processes.execution import start
@@ -394,13 +398,18 @@ def test_consumer_delivers_queued_events(app_database: Engine) -> None:
     assert len(seen) == 1
 
 
-@pytest.mark.parametrize("federated", [False, True])
-def test_server_runs_the_consumer_only_with_federation_keys(
-    app_database: Engine, monkeypatch: pytest.MonkeyPatch, federated: bool
+@pytest.mark.parametrize("ring", ["none", "federation", "secrets"])
+def test_server_starts_webhook_features_only_with_the_secrets_ring(
+    app_database: Engine,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    ring: str,
 ) -> None:
-    # Ambient federation settings must not decide the case under test.
+    # Ambient ring settings must not decide the case under test.
     for name in [
-        name for name in os.environ if name.startswith("PROZESSWERK_FEDERATION__")
+        name
+        for name in os.environ
+        if name.startswith(("PROZESSWERK_FEDERATION__", "PROZESSWERK_SECRETS__"))
     ]:
         monkeypatch.delenv(name)
     monkeypatch.setenv("PROZESSWERK_AUTH__LOCAL_ENABLED", "true")
@@ -409,8 +418,11 @@ def test_server_runs_the_consumer_only_with_federation_keys(
     monkeypatch.setenv("PROZESSWERK_AUTH__LIMITS__WINDOW", "PT1M")
     monkeypatch.setenv("PROZESSWERK_SESSION__SIGNING_KEY", "test-only-" * 4)
     monkeypatch.setenv("PROZESSWERK_SESSION__SESSION_TTL", "P1D")
-    if federated:
-        key = b64encode(b"a" * 32).decode()
+    key = b64encode(b"a" * 32).decode()
+    if ring == "secrets":
+        monkeypatch.setenv("PROZESSWERK_SECRETS__ACTIVE", "test")
+        monkeypatch.setenv("PROZESSWERK_SECRETS__KEYS", json.dumps({"test": key}))
+    if ring == "federation":
         monkeypatch.setenv("PROZESSWERK_FEDERATION__KEYS__ACTIVE", "test")
         monkeypatch.setenv(
             "PROZESSWERK_FEDERATION__KEYS__KEYS", json.dumps({"test": key})
@@ -426,13 +438,53 @@ def test_server_runs_the_consumer_only_with_federation_keys(
             "PROZESSWERK_FEDERATION__PROVIDER__CALLBACK",
             "https://example.org/callback",
         )
-    app = create_server()
+    with caplog.at_level(logging.WARNING):
+        app = create_server()
+    paths = {getattr(route, "path", None) for route in app.routes}
+    assert ("/api/v1/webhook-bindings" in paths) is (ring == "secrets")
+    assert ("Webhook bindings are off" in caplog.text) is (ring != "secrets")
+    assert "Traceback" not in caplog.text
 
     async def exercise() -> None:
         async with app.router.lifespan_context(app):
             await asyncio.sleep(0.1)
 
     asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("case", ["unknown_key", "wrong_key"])
+def test_unreadable_binding_is_logged_by_name_with_a_rebind_request(
+    app_database: Engine, caplog: pytest.LogCaptureFixture, case: str
+) -> None:
+    row_id = _queue_row(app_database)
+    other = CredentialKeys(
+        active="old", keys={"old": SecretStr(b64encode(b"b" * 32).decode())}
+    )
+    with Session(app_database) as db, db.begin():
+        binding = db.get_one(WebhookBinding, ("Draft", "finance"))
+        if case == "unknown_key":
+            binding.key_id = "retired"
+        else:
+            binding.key_id, binding.secret_ciphertext = seal(
+                other, "Draft", "finance", _SECRET
+            )
+        sealed = binding.secret_ciphertext
+    seen: list[httpx2.Request] = []
+    with caplog.at_level(logging.ERROR), pytest.raises(DeliveryFailed) as failure:
+        deliver(
+            app_database,
+            KEYS,
+            _transport(seen),
+            _resolver({"example.org": [_PUBLIC]}),
+            _clock,
+            row_id,
+        )
+    assert failure.value.error_class == "secret"
+    assert _row(app_database, row_id).status == "failed"
+    assert seen == []
+    assert "Webhook binding Draft/finance cannot be opened" in caplog.text
+    assert "Re-bind it" in caplog.text
+    assert sealed.hex() not in caplog.text
 
 
 @pytest.mark.story("US-NTF-03")

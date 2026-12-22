@@ -113,4 +113,5 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0092](0092-participant-selection.md)                           | Participant selection and later actors            | Accepted                                                                      |
 | [0093](0093-webhook-declarations-bindings-and-delivery.md)      | Webhook declarations, bindings and delivery       | Accepted                                                                      |
 | [0094](0094-webhook-retries.md)                                 | Webhook delivery retries                          | Accepted                                                                      |
+| [0096](0096-secrets-key-ring.md)                                | Separate secrets key ring for webhook bindings    | Accepted                                                                      |
 | [0097](0097-keyset-paging-for-task-lists.md)                    | Keyset paging for task lists                      | Accepted                                                                      |

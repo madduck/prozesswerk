@@ -18,6 +18,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import Message
 
 from ..auth import device
+from ..auth.credentials import CredentialKeys
 from ..auth.groups import effective_groups
 from ..auth.local import LocalLogin, Refusal
 from ..auth.provider import FederatedLogin, Federation
@@ -148,6 +149,7 @@ def create_app(
     clock: Callable[[], datetime],
     cleanup: CleanupConfig | None = None,
     federation: Federation | None = None,
+    secrets: CredentialKeys | None = None,
     provider_transport: httpx2.BaseTransport | None = None,
     data_engine: Engine | None = None,
     resolver: Resolver | None = None,
@@ -228,13 +230,13 @@ def create_app(
     )
     register_definitions(app, engine, authentication, clock, retention)
     register_work(app, engine, authentication, clock, retention, data_engine)
-    if federation:
+    if secrets is not None:
         register_webhooks(
             app,
             engine,
             authentication,
             clock,
-            federation.keys,
+            secrets,
             resolver or system_resolver,
         )
     current_user = authentication.current_user

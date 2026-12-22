@@ -7,6 +7,7 @@ from secrets import token_bytes
 from urllib.parse import urlsplit
 from uuid import UUID
 
+from cryptography.exceptions import InvalidTag
 from sqlalchemy import func, tuple_
 from sqlalchemy.orm import aliased
 from sqlmodel import Session, col, select
@@ -18,6 +19,16 @@ from ..db.notifications import WebhookBinding
 from .targets import Resolver, public_addresses
 
 SECRET_PREFIX = "whsec_"
+
+
+class UnreadableBinding(Exception):
+    """A sealed secret cannot be opened, so the binding must be created again."""
+
+    def __init__(self, process: str, name: str) -> None:
+        super().__init__(
+            f"Webhook binding {process}/{name} cannot be opened by the secrets ring. "
+            "Re-bind it: remove it, then create it again."
+        )
 
 
 @dataclass(frozen=True)
@@ -58,13 +69,17 @@ def open_secret(
     """Authenticate and decrypt a stored secret for its binding.
 
     Raises:
-        cryptography.exceptions.InvalidTag: The bytes or the binding differ.
+        UnreadableBinding: The key ID is not in the ring, or the bytes or the
+            binding differ.
     """
-    return (
-        keys.cipher(key_id)
-        .decrypt(sealed[:12], sealed[12:], _context(process, name))
-        .decode()
-    )
+    try:
+        return (
+            keys.cipher(key_id)
+            .decrypt(sealed[:12], sealed[12:], _context(process, name))
+            .decode()
+        )
+    except (KeyError, InvalidTag) as exc:
+        raise UnreadableBinding(process, name) from exc
 
 
 def _latest(db: Session, process: str) -> Definition | None:

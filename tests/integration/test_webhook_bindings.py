@@ -14,7 +14,6 @@ from sqlmodel import Session, select
 from prozesswerk.api import create_app
 from prozesswerk.api.problems import problem_type
 from prozesswerk.auth.bootstrap import bootstrap
-from prozesswerk.auth.provider import Federation
 from prozesswerk.auth.tokens import issue_access
 from prozesswerk.config.auth import AuthConfig, LoginLimits
 from prozesswerk.db.definitions import Definition
@@ -23,7 +22,6 @@ from prozesswerk.db.notifications import WebhookBinding
 from prozesswerk.notifications.bindings import open_secret
 from prozesswerk.processes.deployment import deploy
 from tests.integration.test_api import CREDS, HEADERS, NOW, SESSIONS
-from tests.security.test_provider import CONFIG
 
 from .test_provider_credentials import KEYS
 
@@ -74,7 +72,7 @@ def _transport(engine: Engine) -> httpx2.ASGITransport:
         AUTH,
         SESSIONS,
         clock=lambda: NOW,
-        federation=Federation(provider=CONFIG, keys=KEYS),
+        secrets=KEYS,
         resolver=_resolve,
     )
     return httpx2.ASGITransport(app=app)
@@ -98,6 +96,33 @@ def _setup(engine: Engine, document: bytes = _DRAFT) -> tuple[UUID, UUID]:
         db.flush()
         deploy(db, admin, data.getvalue(), uuid4(), NOW, timedelta(hours=1))
         return admin, member.id
+
+
+@pytest.mark.parametrize("configured", [False, True])
+def test_binding_routes_need_the_secrets_ring_only(
+    app_database: Engine, configured: bool
+) -> None:
+    admin, _ = _setup(app_database)
+    app = create_app(
+        app_database,
+        AUTH,
+        SESSIONS,
+        clock=lambda: NOW,
+        secrets=KEYS if configured else None,
+    )
+    headers = {
+        "Authorization": f"Bearer {issue_access(SESSIONS, admin, uuid4(), at=NOW)}"
+    }
+
+    async def exercise() -> int:
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app),
+            base_url="https://example.org/api/v1/",
+            headers={**HEADERS, **headers},
+        ) as client:
+            return (await client.get("webhook-bindings")).status_code
+
+    assert asyncio.run(exercise()) == (200 if configured else 404)
 
 
 def test_binding_list_pages_through_declared_names(app_database: Engine) -> None:

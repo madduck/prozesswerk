@@ -40,7 +40,7 @@ do. ADR-0020 is verified, so the job queue can carry the outbox.
    generates the secret and returns it once, with status 201. A `PUT` that
    changes the URL keeps the secret and returns 200. Standard Webhooks secrets
    have the form `whsec_` and 32 random bytes in base64. The secret is sealed
-   with AES-256-GCM under the key ring of ADR-0058, with the process and the
+   with AES-256-GCM under the secrets ring of ADR-0096, with the process and the
    name as additional data, and its key id is stored beside it (ADR-0054). Only
    the `hmac` auth mode exists in this slice.
 
@@ -81,12 +81,12 @@ do. ADR-0020 is verified, so the job queue can carry the outbox.
    nothing resends it.
 
 9. **Consumer placement.** The consumer runs in the server process, and only
-   while the key ring is configured. ADR-0025 asks for one worker. A separate
-   worker process is deferred.
+   while the secrets ring is configured. ADR-0025 asks for one worker. A
+   separate worker process is deferred.
 
-10. **Key source.** The key ring is the one ADR-0058 already defines, under
-    `federation.keys`. Binding routes exist only when federation is configured.
-    That means a deployment without an identity provider cannot bind webhooks.
+10. **Key source.** The key ring is the secrets ring of ADR-0096, set with
+    `PROZESSWERK_SECRETS__*`. Binding routes exist only when that ring is
+    configured. An identity provider is not needed.
 
 11. **Deferred.** Bearer auth, secret rotation, `GET /webhooks/{id}/deliveries`,
     pruning (ADR-0050), system webhooks and `/api/v1/webhooks`, email, the
@@ -109,9 +109,8 @@ The list endpoint returns every declared name in one response, with no paging.
 The number of declared names is small. This departs from the conventions in
 ADR-0045 and is recorded here.
 
-Binding routes depend on the identity provider configuration. That couples two
-unrelated settings. Moving the key ring to a top-level setting would be a
-breaking configuration change, so it is left as a question for the maintainer.
+Binding routes depend on the secrets ring (ADR-0096), not on the identity
+provider, so a deployment can bind webhooks without one.
 
 ## History
 
@@ -124,3 +123,5 @@ breaking configuration change, so it is left as a question for the maintainer.
 - 2026-12-22: Receivers sort a run's events by the envelope's top-level `seq`.
   Arrival order is not sequence order once retries exist (ADR-0094). The field
   is pinned by `test_envelope_is_a_cloudevent_without_extra_fields`.
+- 2026-12-22: Decisions 3, 9 and 10 use the secrets ring of ADR-0096 instead of
+  `federation.keys`. The binding routes no longer need an identity provider.

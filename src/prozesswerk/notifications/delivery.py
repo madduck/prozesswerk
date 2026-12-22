@@ -2,6 +2,7 @@
 
 import hmac
 import json
+import logging
 import random
 from base64 import b64decode, b64encode
 from collections.abc import Callable
@@ -11,7 +12,6 @@ from urllib.parse import urlsplit, urlunsplit
 from uuid import UUID
 
 import httpx2
-from cryptography.exceptions import InvalidTag
 from sqlalchemy import Engine
 from sqlmodel import Session
 
@@ -19,11 +19,12 @@ from ..auth.credentials import CredentialKeys
 from ..db.notifications import Notification, WebhookBinding
 from ..db.runs import Event
 from ..queue.jobs import enqueue_delivery
-from .bindings import SECRET_PREFIX, open_secret
+from .bindings import SECRET_PREFIX, UnreadableBinding, open_secret
 from .retries import is_retryable, retry_wait
 from .targets import Resolver, Unresolvable, UnsafeTarget, public_addresses
 
 TIMEOUT_SECONDS = 10.0
+logger = logging.getLogger(__name__)
 
 
 class DeliveryFailed(Exception):
@@ -146,7 +147,8 @@ def deliver(
             "webhook-signature": sign(secret, delivery_id, timestamp, body),
         }
         status = _post(url, resolve, transport, headers, body)
-    except InvalidTag:
+    except UnreadableBinding as exc:
+        logger.error("%s", exc)
         error: str | None = "secret"
     except Unresolvable:
         error = "dns"

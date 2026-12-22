@@ -297,8 +297,10 @@ Body: `{ "resolution": "supplied_result", "result": {...} }` or
 
 Declared webhooks come from the definition. Bindings connect them to endpoints
 in each deployment (ADR-0049, ADR-0093). Only administrators use these routes.
-They exist only when the identity provider settings are configured, because
-those settings hold the key ring that seals each secret.
+They exist only when the secrets key ring is configured, with
+`PROZESSWERK_SECRETS__ACTIVE` and `PROZESSWERK_SECRETS__KEYS` (ADR-0096). An
+identity provider is not needed. A binding whose secret cannot be opened fails
+its deliveries until it is re-bound (`docs/operations.md`).
 
 A `PUT` body holds one value, `url`. It must be HTTPS, without credentials or a
 fragment, and its host must resolve only to public addresses. A new binding
