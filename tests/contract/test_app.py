@@ -128,6 +128,20 @@ def test_fastapi_cli_explains_missing_signing_key() -> None:
     )
 
 
+def test_fastapi_cli_explains_missing_login_limits() -> None:
+    settings = {
+        key: value
+        for key, value in SERVER_ENV.items()
+        if key != "PROZESSWERK_AUTH__LIMITS"
+    } | {"PROZESSWERK_DATABASE_URL": DATABASE_URL}
+    with patch.dict(os.environ, settings, clear=True), pytest.raises(SystemExit) as exc:
+        run_path(str(ROOT / "app.py"))
+    assert str(exc.value) == (
+        "Missing server setting. Local login needs PROZESSWERK_AUTH__LIMITS. "
+        "Without local login, configure OIDC."
+    )
+
+
 # Routes a browser or CLI reaches before it holds an engine token.
 _PUBLIC = {
     "/api/v1/auth/login",

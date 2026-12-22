@@ -57,6 +57,14 @@ except SettingsError:
             "Cannot read server settings. Check the format of your PROZESSWERK_ environment variables."
         )
     ) from None
+except ValueError:
+    # Only create_app raises a plain ValueError; config errors are ValidationError.
+    raise SystemExit(
+        _(
+            "Missing server setting. Local login needs PROZESSWERK_AUTH__LIMITS. "
+            "Without local login, configure OIDC."
+        )
+    ) from None
 
 # Uvicorn's access log includes OIDC callback query strings.
 getLogger("uvicorn.access").addFilter(lambda _: False)
