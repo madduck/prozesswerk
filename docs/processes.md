@@ -227,7 +227,7 @@ here are planned: `pw:quorum`, `pw:veto`, `pw:close`, `pw:call`, `pw:retry` and
 | ---------------- | ------------------ | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pw:actor`       | User task          | Yes                               | Who may act. Only `source="participant"` works today. See Actor resolution.                                                                                                                                                                       |
 | `pw:form`        | User task          | No                                | JSON Schema for each actor's submission.                                                                                                                                                                                                          |
-| `pw:completion`  | Ordinary user task | No, default `one`                 | Number of distinct actors who must submit work. Only `one` works today.                                                                                                                                                                           |
+| `pw:completion`  | Ordinary user task | No, default `one`                 | Built: `one` or `all` (ADR-0062). Other expressions are planned.                                                                                                                                                                                  |
 | `pw:quorum`      | Voting task        | Yes                               | Built: `one` or `all` (ADR-0062). Other expressions are planned.                                                                                                                                                                                  |
 | `pw:veto`        | User task          | No, default not allowed           | Planned. Whether any actor may block the round.                                                                                                                                                                                                   |
 | `pw:close`       | User task          | No                                | Planned. Actors who may close the round early.                                                                                                                                                                                                    |
@@ -307,19 +307,19 @@ submission finishes the work. Planned: evaluate the CEL expression once per
 activation. Ordinary work records `count` without asking the actor to choose. A
 voting step records `count`, the only vote built so far.
 
-| Expression   | Meaning                                                                  |
-| ------------ | ------------------------------------------------------------------------ |
-| `one`        | One actor.                                                               |
-| `majority`   | Planned. More than half of the actors: 1 of 1, 2 of 3, 3 of 4.           |
-| `all`        | Voting steps only (`pw:quorum`). Every actor counts.                     |
-| `count(n)`   | Planned. `n` different actors. Fails if there are fewer than `n` actors. |
-| `percent(p)` | Planned. `p` per cent of the actors, rounded up.                         |
-| `min(a, b)`  | Planned. Standard CEL minimum, for example `min(2, all)`.                |
+| Expression   | Meaning                                                                                 |
+| ------------ | --------------------------------------------------------------------------------------- |
+| `one`        | One actor.                                                                              |
+| `majority`   | Planned. More than half of the actors: 1 of 1, 2 of 3, 3 of 4.                          |
+| `all`        | Built for ordinary work (`pw:completion`) and voting (`pw:quorum`). Every actor counts. |
+| `count(n)`   | Planned. `n` different actors. Fails if there are fewer than `n` actors.                |
+| `percent(p)` | Planned. `p` per cent of the actors, rounded up.                                        |
+| `min(a, b)`  | Planned. Standard CEL minimum, for example `min(2, all)`.                               |
 
-- Deployment accepts `one` for ordinary work, and `one` or `all` for a voting
-  step. Other expressions are rejected. Planned: the other helpers, with their
-  literal arguments checked at deploy time. `count(0)`, `percent(0)`,
-  `percent(101)` and negative counts are rejected.
+- Deployment accepts `one` or `all` for ordinary work and for a voting step.
+  Other expressions are rejected. Planned: the other helpers, with their literal
+  arguments checked at deploy time. `count(0)`, `percent(0)`, `percent(101)` and
+  negative counts are rejected.
 - Planned: the result must be an integer from 1 to the number of actors.
   Otherwise the run parks with `InvalidCompletion` for work or `InvalidQuorum`
   for voting.

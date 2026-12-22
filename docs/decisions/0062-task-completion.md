@@ -44,3 +44,5 @@ event. Use these names from the first implementation, without aliases.
   ADR-0044 and ADR-0051.
 - 2026-12-16: Replace voting-specific names in the planned submission contract
   and both checklist snapshots before implementing process persistence.
+- 2026-12-22: `pw:completion` now accepts `all` as well as `one`. `all` means
+  every actor in the activation has submitted, as it does for the vote.

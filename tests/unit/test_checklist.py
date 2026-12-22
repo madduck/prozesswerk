@@ -36,6 +36,29 @@ def test_team_signoff(completion: str) -> None:
     assert result.forms["draft"]["required"] == ["summary"]
 
 
+@pytest.mark.parametrize("completion", ["all", "one"])
+def test_ordinary_step_accepts_all_and_one(completion: str) -> None:
+    """Ordinary work may require every actor or one (ADR-0062)."""
+    xml = _EXAMPLE.replace(_ONE, f'<pw:completion expr="{completion}"/>')
+    assert set(check_bundle(_archive(xml)).forms) == {
+        "draft",
+        "joe_task",
+        "alice_task",
+        "finalise",
+    }
+
+
+@pytest.mark.parametrize(
+    "completion",
+    ['<pw:completion expr="majority"/>', '<pw:completion expr="count(2)"/>'],
+)
+def test_ordinary_step_rejects_other_completions(completion: str) -> None:
+    """Only `one` and `all` are accepted for ordinary work (ADR-0062)."""
+    with pytest.raises(DefinitionError) as error:
+        check_bundle(_archive(_EXAMPLE.replace(_ONE, completion, 1)))
+    assert error.value.code == "unsupported_completion"
+
+
 @pytest.mark.parametrize("quorum", ["all", "one"])
 def test_voting_step_accepts_all_and_one(quorum: str) -> None:
     """A voting step may require every actor or one, and nothing else (ADR-0062)."""
@@ -86,7 +109,6 @@ def test_starter_actor_is_accepted() -> None:
         (_ONE, _ONE * 2),
         (_ONE, _ONE + "unexpected"),
         (_ONE, "</extensionElements><extensionElements>"),
-        (_ONE, '<pw:completion expr="all"/>'),
         (_ONE, '<pw:quorum expr="majority"/>'),
         (_ONE, '<pw:quorum expr="count(2)"/>'),
         (_ONE, "<pw:quorum/>"),

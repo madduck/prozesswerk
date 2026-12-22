@@ -240,7 +240,7 @@ def check_bundle(raw: bytes) -> Checklist:
                 seen.add(grant)
                 continue
             allowed.remove(name)
-            if name == "completion" and child.get("expr") != "one":
+            if name == "completion" and child.get("expr") not in ("all", "one"):
                 raise doc.error("unsupported_completion", child)
             if name == "quorum" and child.get("expr") not in ("all", "one"):
                 raise doc.error("unsupported_quorum", child)
