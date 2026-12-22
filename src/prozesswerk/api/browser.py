@@ -22,6 +22,7 @@ from starlette.types import Receive, Scope, Send
 
 from ..auth.provider import FederatedLogin, Federation
 from ..auth.sessions import Tokens, issue_oidc
+from ..config.auth import trusted_origin
 from ..config.session import SessionConfig
 from ..db.login import LoginAttempt
 from .problems import problems
@@ -36,7 +37,7 @@ class BrowserCORS(CORSMiddleware):
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http" and scope["path"].startswith("/api/v1/"):
             origins = Headers(scope=scope).getlist("origin")
-            if len(origins) == 1 and origins[0] in self.allow_origins:
+            if len(origins) == 1 and trusted_origin(origins[0], self.allow_origins):
                 await super().__call__(scope, receive, send)
                 return
         await self.app(scope, receive, send)
@@ -104,8 +105,8 @@ def register_browser(
     def begin(return_to: str = "/", all: str = "") -> Response:
         path = return_to
         # Compare the raw authority before any URL parser can normalise it.
-        if origin := re.match(r"https://[^/?#]*", return_to):
-            if origin[0] not in origins:
+        if origin := re.match(r"https?://[^/?#]*", return_to):
+            if not trusted_origin(origin[0], origins):
                 raise HTTPException(400)
             path = return_to[origin.end() :]
         elif not path.startswith("/"):

@@ -35,11 +35,57 @@ PREFLIGHT = {
         "https://ui.example.org:65536",
         "https://ui.example.org:443",
         "https://.example.org",
+        "http://127.0.0.1",
+        "http://127.0.0.1:5173",
+        "http://localhost.example.org",
+        "http://localhost.",
+        "http://localhost/",
+        "http://localhost:65536",
+        "http://user@localhost",
     ],
 )
 def test_t36_invalid_origin(origin: str) -> None:
     with pytest.raises(ValidationError):
         AuthConfig(browser_origins=frozenset({origin}))
+
+
+def test_local_http_origins_accepted() -> None:
+    AuthConfig(browser_origins=frozenset({"http://localhost", "http://localhost:5173"}))
+
+
+def test_local_http_origin_cors_and_return_to() -> None:
+    local = "http://localhost:5173"
+    auth = AuthConfig(
+        local_enabled=True, limits=AUTH.limits, browser_origins=frozenset({local})
+    )
+    client = TestClient(
+        create_app(Mock(spec=Engine), auth, SESSIONS, clock=lambda: NOW)
+    )
+    path = "/api/v1/auth/local/login"
+    preflight = client.options(path, headers={**PREFLIGHT, "Origin": local})
+    assert preflight.status_code == 200
+    assert preflight.headers["access-control-allow-origin"] == local
+    for origin in ("http://localhost", "http://127.0.0.1:5173"):
+        denied = client.options(path, headers={**PREFLIGHT, "Origin": origin})
+        assert "access-control-allow-origin" not in denied.headers
+    assert client.get(LOGIN, params={"return_to": local + "/tasks"}).status_code == 200
+    for target in ("http://localhost/tasks", "http://127.0.0.1:5173/tasks"):
+        assert client.get(LOGIN, params={"return_to": target}).status_code == 400
+
+
+def test_loopback_ip_origin_rejected_even_when_listed() -> None:
+    ip = "http://127.0.0.1:5173"
+    auth = AUTH.model_copy(
+        update={"browser_origins": frozenset({ip}), "websocket_origins": frozenset()}
+    )
+    client = TestClient(
+        create_app(Mock(spec=Engine), auth, SESSIONS, clock=lambda: NOW)
+    )
+    preflight = client.options(
+        "/api/v1/auth/local/login", headers={**PREFLIGHT, "Origin": ip}
+    )
+    assert "access-control-allow-origin" not in preflight.headers
+    assert client.get(LOGIN, params={"return_to": ip + "/"}).status_code == 400
 
 
 def test_socket_only_does_not_grant_browser_access() -> None:

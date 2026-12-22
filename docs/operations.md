@@ -315,6 +315,12 @@ non-default port but omit the trailing slash. Choose only trusted hosts on the
 same registrable domain. Remove each entry before you give up control of the
 host.
 
+For a UI on your own machine, list its exact `http://localhost` origin, with its
+port if it has one, for example `["http://localhost:5173"]`. Only `localhost` is
+accepted over HTTP. `127.0.0.1` and other hosts are refused, even when listed.
+Use this only for development with the engine bound to loopback, and never list
+a localhost origin on a deployed server (ADR-0089).
+
 Each listed origin can read API responses with the user’s credentials, open
 cookie-authenticated WebSockets and receive login redirects. Set
 `credentials: "include"` on browser requests. Keep the `__Host-` cookies on the

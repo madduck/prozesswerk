@@ -38,6 +38,7 @@ list cannot pass the preflight for the required request header.
 
 ## History
 
+- 2026-12-22: Accept listed `http://localhost` origins (ADR-0089).
 - 2026-12-17: Include membership changes (ADR-0067).
 
 - 2026-12-16: Proposed.

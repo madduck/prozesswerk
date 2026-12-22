@@ -3,10 +3,11 @@
 import asyncio
 from datetime import timedelta
 from typing import Annotated
+from unittest.mock import Mock
 from uuid import UUID
 
 import pytest
-from fastapi import Depends, WebSocket
+from fastapi import Depends, FastAPI, WebSocket
 from sqlalchemy import Engine
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosedError, InvalidStatus
@@ -37,6 +38,88 @@ def test_handler_timeout_is_not_token_expiry() -> None:
         await anext(dependency)
         with pytest.raises(TimeoutError, match="handler"):
             await dependency.athrow(TimeoutError("handler"))
+
+    asyncio.run(exercise())
+
+
+def _probe_app(origins: frozenset[str]) -> FastAPI:
+    app = create_app(
+        Mock(spec=Engine),
+        AUTH.model_copy(update={"websocket_origins": origins}),
+        SESSIONS,
+        clock=lambda: NOW,
+    )
+
+    @app.websocket("/probe")
+    async def probe(
+        ws: WebSocket,
+        access: Annotated[Access, Depends(app.state.authentication.socket)],
+    ) -> None:
+        await ws.accept()
+        await ws.send_text(str(access.user_id))
+        await ws.receive()
+
+    return app
+
+
+@pytest.mark.parametrize(
+    ("listed", "origin", "accepted"),
+    [
+        ({"http://localhost"}, "http://localhost", True),
+        ({"http://localhost:5173"}, "http://localhost:5173", True),
+        ({"http://localhost"}, "http://localhost:5173", False),
+        ({"http://localhost:5173"}, "http://localhost", False),
+        ({"http://localhost"}, "https://localhost", False),
+        ({"http://127.0.0.1"}, "http://127.0.0.1", False),
+        ({"http://example.org"}, "http://example.org", False),
+        ({"http://localhost"}, "http://127.0.0.1", False),
+    ],
+)
+def test_local_http_origin_socket(
+    listed: set[str], origin: str, accepted: bool
+) -> None:
+    app = _probe_app(frozenset(listed))
+    uid = UUID(int=11)
+    token = issue_access(SESSIONS, uid, UUID(int=7), at=NOW)
+    cookie = {"Cookie": f"__Host-pw-access={token}"}
+
+    async def exercise() -> None:
+        async with _serve(app) as host:
+            url = f"ws://{host}/probe"
+            if accepted:
+                async with connect(
+                    url, origin=origin, additional_headers=cookie, proxy=None
+                ) as ws:
+                    assert await ws.recv() == str(uid)
+            else:
+                with pytest.raises(InvalidStatus) as refused:
+                    await connect(
+                        url, origin=origin, additional_headers=cookie, proxy=None
+                    )
+                assert refused.value.response.status_code == 403
+
+    asyncio.run(exercise())
+
+
+def test_local_http_origin_keeps_query_and_origin_rules() -> None:
+    app = _probe_app(frozenset({"http://localhost"}))
+    token = issue_access(SESSIONS, UUID(int=11), UUID(int=7), at=NOW)
+    cookie = {"Cookie": f"__Host-pw-access={token}"}
+
+    async def exercise() -> None:
+        async with _serve(app) as host:
+            url = f"ws://{host}/probe"
+            with pytest.raises(InvalidStatus) as query:
+                await connect(
+                    url + "?token=x",
+                    origin="http://localhost",
+                    additional_headers=cookie,
+                    proxy=None,
+                )
+            assert query.value.response.status_code == 403
+            with pytest.raises(InvalidStatus) as missing:
+                await connect(url, additional_headers=cookie, proxy=None)
+            assert missing.value.response.status_code == 403
 
     asyncio.run(exercise())
 

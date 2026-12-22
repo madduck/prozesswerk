@@ -91,9 +91,12 @@ and `SameSite=Lax` cookies (ADR-0045, ADR-0019). _Test:_ a POST without the
 header is refused.
 
 **T-12. Cross-site WebSocket hijack.** _Control:_ `Origin` allow-list on
-cookie-authenticated upgrades (ADR-0019). _Test:_ a disallowed origin is
-refused. Change notices go only to people who take part in the run, checked for
-each notice (ADR-0072). _Test:_ an outsider and an administrator get no notice.
+cookie-authenticated upgrades (ADR-0019), with HTTP only for listed `localhost`
+origins (ADR-0089). _Test:_ a disallowed origin is refused, including
+`127.0.0.1` and an unlisted port on `localhost`. _Residual:_ any local process
+that serves a listed `localhost` port receives the user’s credentials. Change
+notices go only to people who take part in the run, checked for each notice
+(ADR-0072). _Test:_ an outsider and an administrator get no notice.
 
 **T-13. Token in a URL.** _Control:_ tokens never in query strings. _Test:_ the
 request logger does not record `Authorization` headers.

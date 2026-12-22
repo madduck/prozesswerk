@@ -27,9 +27,10 @@ an `Idempotency-Key`.
 
 Open `GET /auth/login` to sign in with OIDC. Use `?all=1` to choose between
 enabled methods. With only local login, both show the local form. `return_to`
-defaults to `/`. Use a path on the engine origin or an absolute HTTPS URL on an
-explicitly allowed browser origin (ADR-0064). The callback sets host-only
-cookies and redirects to that target. Start again if the login attempt expires.
+defaults to `/`. Use a path on the engine origin or an absolute URL on an
+explicitly allowed browser origin: HTTPS, or HTTP on `localhost` (ADR-0064,
+ADR-0089). The callback sets host-only cookies and redirects to that target.
+Start again if the login attempt expires.
 
 For a sibling UI, send requests to the engine with `credentials: "include"`.
 Keep the request headers below. Coordinate refresh across tabs. Two attempts

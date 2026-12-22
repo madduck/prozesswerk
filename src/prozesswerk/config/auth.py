@@ -1,9 +1,19 @@
 """Local authentication policy."""
 
 import re
+from collections.abc import Collection
 from datetime import timedelta
 
 from pydantic import BaseModel, Field, HttpUrl, PositiveInt, field_validator
+
+_LOCAL_HTTP = r"http://localhost(?::[1-9][0-9]*)?"
+
+
+def trusted_origin(origin: str, allowed: Collection[str]) -> bool:
+    """Match an exact listed origin; HTTP is allowed only for listed localhost."""
+    return origin in allowed and (
+        origin.startswith("https://") or re.fullmatch(_LOCAL_HTTP, origin) is not None
+    )
 
 
 class LoginLimits(BaseModel):
@@ -25,12 +35,13 @@ class AuthConfig(BaseModel):
     @field_validator("browser_origins")
     @classmethod
     def check_origins(cls, origins: frozenset[str]) -> frozenset[str]:
-        """Require exact HTTPS origins in the form browsers send."""
+        """Require exact HTTPS origins, or HTTP on localhost, as browsers send them."""
         label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
         for origin in origins:
             if (
                 not re.fullmatch(
-                    rf"https://{label}(?:\.{label})*(?::[1-9][0-9]*)?", origin
+                    rf"https://{label}(?:\.{label})*(?::[1-9][0-9]*)?|{_LOCAL_HTTP}",
+                    origin,
                 )
                 or str(HttpUrl(origin)) != origin + "/"
             ):

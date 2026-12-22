@@ -9,6 +9,7 @@ from fastapi import HTTPException, Request, WebSocket, WebSocketException
 from starlette.requests import HTTPConnection
 
 from ..auth.tokens import Access, verify_access
+from ..config.auth import trusted_origin
 from ..config.session import SessionConfig
 
 ACCESS_COOKIE = "__Host-pw-access"
@@ -45,11 +46,7 @@ class Authentication:
             raise WebSocketException(1008)
         if "authorization" not in ws.headers:
             origins = ws.headers.getlist("origin")
-            if (
-                len(origins) != 1
-                or not origins[0].startswith("https://")
-                or origins[0] not in self.origins
-            ):
+            if len(origins) != 1 or not trusted_origin(origins[0], self.origins):
                 raise WebSocketException(1008)
         access = self._verify(ws)
         if access is None:

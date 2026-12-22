@@ -71,10 +71,11 @@ relative to `/api/v1`, so `GET /auth/login` means `GET /api/v1/auth/login`.
 - `?all=1` changes what is shown and nothing else. No other query parameter may
   change authentication behaviour.
 - `return_to` defaults to `/`. Use a path starting with one slash, or an
-  absolute URL whose exact HTTPS origin is in `AuthConfig.browser_origins`. The
-  check rejects paths that start with `//`, contain a backslash, or contain
-  ASCII control characters (U+0000 to U+001F), including after percent decoding.
-  It runs when login starts at `GET /auth/login`.
+  absolute URL whose exact origin is in `AuthConfig.browser_origins`. The origin
+  must use HTTPS, or HTTP on host `localhost` (ADR-0089). The check rejects
+  paths that start with `//`, contain a backslash, or contain ASCII control
+  characters (U+0000 to U+001F), including after percent decoding. It runs when
+  login starts at `GET /auth/login`.
 - The OIDC redirect uses PKCE, plus `state` and `nonce`, all verified on the
   callback. The `__Host-pw-login` cookie holds the verifier. Migration `0008`
   stores a digest of the request and its browser binding, the nonce, return
@@ -284,13 +285,16 @@ both login and refresh.
   does not query the session table.
 - By default the API sends no CORS headers. For a trusted sibling in
   `AuthConfig.browser_origins`, `/api/v1/` allows credentialed `GET`, `POST`,
-  `PUT` and `DELETE` requests (ADR-0064). Preflight needs no session. Every
-  POST, PUT and DELETE requires `X-Prozesswerk-Request: 1`. Cookies stay on the
-  engine host.
+  `PUT` and `DELETE` requests (ADR-0064), with the origin rule below. Preflight
+  needs no session. Every POST, PUT and DELETE requires
+  `X-Prozesswerk-Request: 1`. Cookies stay on the engine host.
 - Cookie-authenticated WebSocket upgrades must match an exact `Origin` in
   `browser_origins` or `websocket_origins`. Browsers send cookies on
   cross-origin WebSocket requests, so without this check a malicious site can
   open an authenticated socket.
+- An origin must use HTTPS, or HTTP with host `localhost` and an optional port
+  (ADR-0089). Other HTTP origins, including `127.0.0.1`, are refused even when
+  listed. The same rule applies to CORS, `return_to` and WebSocket upgrades.
 - Tokens never go in query strings. They leak into logs and proxies.
 - Reject before accepting the socket if validation fails.
 - WebSocket upgrades do not accept query strings. The shared dependency closes
