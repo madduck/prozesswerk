@@ -168,7 +168,7 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
             "jane", "runs", 409, body={"definition_id": str(uuid4())}, key=key
         )
         assert reused["type"] == problem_type("idempotency_conflict")
-        await request("jane", "tasks?cursor=" + str(uuid4()), 422)
+        await request("jane", "tasks?cursor=not-a-uuid", 422)
         await request("jane", f"tasks/{uuid4()}/submissions", 404, body={"head_seq": 1})
         (draft,) = (await request("jane", "tasks"))["items"]
         await request("joe", f"tasks/{draft['id']}", 404)

@@ -46,6 +46,9 @@ next pass.
 
 - 2026-12-22: `GET /runs/{id}/tasks` paged with `limit` and `cursor`. It returns
   `next_cursor`, and the cursor is a task ID.
+- 2026-12-22: `GET /runs/{id}/tasks` and `GET /tasks` page by keyset (ADR-0097).
+  The cursor is the last task ID seen. A task that has closed is not an error,
+  and 422 is returned only for a cursor that is not a UUID.
 
 - 2026-12-22: `GET /webhook-bindings` paged with `limit` and `cursor`. The
   cursor is a string, the last `process/name` of the page.

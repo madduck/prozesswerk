@@ -153,10 +153,12 @@ def test_waiting_assignments_and_forms(
     session.flush()
     assert queries.tasks(session, actor, 10, None) == last
     assert not queries.tasks(session, run.starter_id, 10, None).items
-    with pytest.raises(ValueError):
-        queries.tasks(session, actor, 1, first.id)
-    with pytest.raises(ValueError):
-        queries.tasks(session, run.starter_id, 1, second.id)
+    # A cursor names a position, so a cancelled task still leads to the next page.
+    after_first = queries.tasks(session, actor, 1, first.id)
+    assert [item.id for item in after_first.items] == (
+        [second.id] if second.id > first.id else []
+    )
+    assert not queries.tasks(session, run.starter_id, 1, second.id).items
     with pytest.raises(LookupError):
         queries.task_detail(session, run.starter_id, second.id)
     with pytest.raises(LookupError):
@@ -191,8 +193,10 @@ def test_tasks_filtered_by_run(session: Session, work: tuple[Run, Task, Task]) -
     assert [i.id for i in queries.tasks(session, actor, 10, None, other.id).items] == [
         elsewhere.id
     ]
-    with pytest.raises(ValueError):
-        queries.tasks(session, actor, 1, elsewhere.id, run.id)
+    after_elsewhere = queries.tasks(session, actor, 10, elsewhere.id, run.id)
+    assert [item.id for item in after_elsewhere.items] == [
+        task.id for task in (first, second) if task.id > elsewhere.id
+    ]
     # Unknown and invisible runs look the same: an empty page, never an error.
     assert not queries.tasks(session, actor, 10, None, uuid4()).items
     assert not queries.tasks(session, run.starter_id, 10, None, run.id).items

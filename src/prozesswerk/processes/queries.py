@@ -191,8 +191,6 @@ def run_tasks(
         col(Activation.status) == "open",
     )
     if cursor is not None:
-        if db.exec(query.where(Task.id == cursor)).first() is None:
-            raise ValueError("invalid_cursor")
         query = query.where(Task.id > cursor)
     rows = db.exec(query.order_by(col(Task.id)).limit(limit + 1)).all()
     page = rows[:limit]
@@ -310,8 +308,6 @@ def tasks(
     if run_id is not None:
         query = query.where(Run.id == run_id)
     if cursor is not None:
-        if db.exec(query.where(Task.id == cursor)).first() is None:
-            raise ValueError("invalid_cursor")
         query = query.where(Task.id > cursor)
     rows = db.exec(query.order_by(col(Task.id)).limit(limit + 1)).all()
     return schemas.TaskPage(
