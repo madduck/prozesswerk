@@ -639,15 +639,37 @@ system webhooks are planned.
   the payload (ADR-0024).
 - **Envelope.** CloudEvents 1.0. `type` is `prozesswerk.<EventName>`, `subject`
   is the run id, and `id` is `<run id>:<sequence number>`, so a receiver can
-  de-duplicate.
+  de-duplicate. The top-level `seq` is the same sequence number, so a receiver
+  can sort without parsing `id`.
 - **Signing.** Standard Webhooks headers; receivers reject timestamps more than
   five minutes from their clock.
 - **Delivery.** One job for each outbox row. A repeated job sends nothing once
   the row is `sent`. Each server process runs one delivery at a time. A failed
-  attempt that may succeed later is retried after a wait (ADR-0094). Events of
-  one run are sent in sequence order only while no retry intervenes. Across
-  several server processes that order is not guaranteed. Receivers order by
-  `seq`.
+  attempt that may succeed later is retried after a wait (ADR-0094). A retried
+  event can arrive after later events of its run, so arrival order is not
+  sequence order. Receivers sort a run's events by `seq` and ignore a repeated
+  `id`. Across several server processes that order is not guaranteed either.
+
+An envelope for a `TaskSubmitted` event, with the `finance` webhook of `Draft`:
+
+```json
+{
+  "specversion": "1.0",
+  "id": "0f8c2a4e-6b1d-4c7e-9a3f-2d5b8e1c7a90:3",
+  "source": "urn:prozesswerk:engine",
+  "type": "prozesswerk.TaskSubmitted",
+  "subject": "0f8c2a4e-6b1d-4c7e-9a3f-2d5b8e1c7a90",
+  "time": "2026-12-22T12:00:00+00:00",
+  "datacontenttype": "application/json",
+  "process": "Draft",
+  "webhook": "finance",
+  "seq": 3,
+  "data": {
+    "schema_version": 1,
+    "task_id": "5d2e7b10-3c4f-4a8e-b1d6-9e0f2a7c3b58"
+  }
+}
+```
 
 ## Reverting and reopening
 

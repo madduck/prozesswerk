@@ -485,8 +485,10 @@ events a process declares, so I can react without polling.
   specification. I can verify the signature and reject old timestamps.
 - A receiver that cannot verify signatures may use bearer authentication, chosen
   explicitly on the binding.
-- Events for one run arrive in sequence order, each with an id, so repeats can
-  be ignored. A retried event may arrive after later ones, so I order by `seq`.
+- Each event carries an id and its `seq`, so repeats can be ignored. A retried
+  event may arrive after later ones, so I sort a run's events by `seq`.
+- Note, 2026-12-22: arrival order is no longer promised. Delivery order is per
+  `seq`, and receivers must sort (ADR-0094).
 - A declared webhook with no binding records `unbound` for each event
   (US-NTF-05).
 

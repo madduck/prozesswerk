@@ -308,6 +308,10 @@ It never returns a secret. The list takes `limit` (1–200, default 50) and
 `cursor`, and returns `next_cursor`. Pass the cursor back unchanged: it is a
 string, the last `process/name` of the page. A cursor without `/` returns 422.
 
+Each delivery is a CloudEvents envelope with a top-level `seq` (processes.md,
+Webhooks). Deliveries are not in sequence order: a retried event can arrive
+after later events of its run. Receivers sort by `seq`.
+
 Not built: bearer auth mode, secret rotation, and the subscription routes.
 
 | Method and path                             | Purpose                                                                                           | Who              | CLI                       |

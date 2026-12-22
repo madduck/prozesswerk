@@ -121,3 +121,6 @@ breaking configuration change, so it is left as a question for the maintainer.
 - 2026-12-22: Retries built (ADR-0094). Decision 7 (no retries) is superseded.
   Decision 8 is weakened: a retried event may arrive after later events of its
   run, so receivers order by `seq`.
+- 2026-12-22: Receivers sort a run's events by the envelope's top-level `seq`.
+  Arrival order is not sequence order once retries exist (ADR-0094). The field
+  is pinned by `test_envelope_is_a_cloudevent_without_extra_fields`.

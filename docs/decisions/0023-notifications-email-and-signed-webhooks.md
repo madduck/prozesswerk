@@ -49,3 +49,5 @@ Other channels are out of scope until recorded here.
   webhooks, email and retries remain open.
 - 2026-12-22: Webhook retries built (ADR-0094). Delivery is still at least once,
   but a retried event may arrive after later events of its run.
+- 2026-12-22: Delivery order is per `seq`, not per arrival. Receivers sort a
+  run's events by the envelope's `seq` (ADR-0094, ADR-0093).
