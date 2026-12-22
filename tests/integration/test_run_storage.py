@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 from alembic import command
 from alembic.config import Config
+from sqlalchemy import inspect
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlmodel import Session
 
@@ -187,6 +188,57 @@ def test_downgrade_preserves_history(session: Session, run: Run) -> None:
         config.attributes["connection"] = session.connection()
         command.downgrade(config, "0013")
     assert session.get(Event, (run.id, 1)) is not None
+
+
+def test_downgrade_refuses_stored_deadlines(session: Session, run: Run) -> None:
+    session.add(
+        Activation(
+            run_id=run.id,
+            step_id="prepare",
+            caused_by_seq=1,
+            status="open",
+            participant="author",
+            completion_expr="one",
+            completion_result=1,
+            activated_at=NOW,
+            deadline_at=NOW,
+        )
+    )
+    session.flush()
+    config = Config("alembic.ini")
+    with (
+        pytest.raises(DBAPIError, match="Cannot drop activation deadlines"),
+        session.begin_nested(),
+    ):
+        config.attributes["connection"] = session.connection()
+        command.downgrade(config, "0030")
+    assert "deadline_at" in {
+        column["name"]
+        for column in inspect(session.connection()).get_columns("activation")
+    }
+
+
+def test_downgrade_runs_without_deadlines(session: Session, run: Run) -> None:
+    session.add(
+        Activation(
+            run_id=run.id,
+            step_id="prepare",
+            caused_by_seq=1,
+            status="open",
+            participant="author",
+            completion_expr="one",
+            completion_result=1,
+            activated_at=NOW,
+        )
+    )
+    session.flush()
+    config = Config("alembic.ini")
+    config.attributes["connection"] = session.connection()
+    command.downgrade(config, "0030")
+    assert "deadline_at" not in {
+        column["name"]
+        for column in inspect(session.connection()).get_columns("activation")
+    }
 
 
 def test_pinned_definition(session: Session, run: Run) -> None:

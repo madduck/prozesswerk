@@ -16,5 +16,12 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Drop the column. Only timers write it, and none exist yet."""
+    """Refuse to discard stored activation deadlines."""
+    op.execute("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT FROM activation WHERE deadline_at IS NOT NULL) THEN
+                RAISE EXCEPTION 'Cannot drop activation deadlines';
+            END IF;
+        END $$
+    """)
     op.drop_column("activation", "deadline_at")
