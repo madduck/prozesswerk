@@ -162,3 +162,19 @@ def test_head_matches_models(connection: Connection) -> None:
     command.upgrade(config, "head")
     context = MigrationContext.configure(connection, opts={"include_object": _ours})
     assert compare_metadata(context, SQLModel.metadata) == []
+
+
+def test_activation_deadline_is_nullable_and_removable(connection: Connection) -> None:
+    config = Config("alembic.ini")
+    config.attributes["connection"] = connection
+    command.upgrade(config, "0030")
+    command.upgrade(config, "0031")
+    columns = {
+        column["name"]: column
+        for column in inspect(connection).get_columns("activation")
+    }
+    assert columns["deadline_at"]["nullable"] is True
+    command.downgrade(config, "0030")
+    assert "deadline_at" not in {
+        column["name"] for column in inspect(connection).get_columns("activation")
+    }

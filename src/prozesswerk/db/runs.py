@@ -165,6 +165,9 @@ class Activation(SQLModel, table=True):
     count_total: int = 0
     activated_at: datetime = Field(sa_type=sa.DateTime(timezone=True))
     closed_at: datetime | None = Field(default=None, sa_type=sa.DateTime(timezone=True))
+    deadline_at: datetime | None = Field(
+        default=None, sa_type=sa.DateTime(timezone=True)
+    )
 
 
 class Task(SQLModel, table=True):
