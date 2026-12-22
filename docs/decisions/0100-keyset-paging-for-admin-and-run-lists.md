@@ -26,11 +26,10 @@ The client then cannot continue the list with that cursor.
   the row up, so a row that has closed, moved or been archived is not an error.
 - A cursor that does not parse returns 422. A well-formed cursor past the end
   returns an empty page.
-- The cursor type changes from a UUID to a string on `GET /users`,
-  `GET /groups` and `GET /runs`, and their `cursor` parameter follows. This
-  breaks the additive-only rule of ADR-0045 on purpose, as ADR-0098 did for the
-  task lists. Clients send the cursor back unchanged, so they need only a type
-  change.
+- The cursor type changes from a UUID to a string on `GET /users`, `GET /groups`
+  and `GET /runs`, and their `cursor` parameter follows. This breaks the
+  additive-only rule of ADR-0045 on purpose, as ADR-0098 did for the task lists.
+  Clients send the cursor back unchanged, so they need only a type change.
 
 ## Consequences
 
