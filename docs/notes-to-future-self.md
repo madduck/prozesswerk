@@ -51,6 +51,10 @@ retention rule that requires it.
   service must verify engine tokens.
 - **Multi-tenancy.** One engine per organisation (ADR-0034). Trigger: the number
   of organisations makes separate deployments unmanageable.
+- **CEL option A: wire the library into the engine.** Add `cel-expr-python` and
+  `protobuf`, and verify the depth check (ADR-0056). The first voting cut uses
+  built-in quorum names, checked at deploy, and does not wire the library in.
+  Trigger: a designer needs a custom expression.
 - **Escalation strategy catalogue.** Pending (ADR-0022). Trigger: the first
   process that needs an escalation the catalogue does not cover. Owner: whoever
   runs the processes.
@@ -86,6 +90,17 @@ retention rule that requires it.
   (ADR-0038).
 - Service tasks that cannot be repeated are marked `pw:reversible="false"`, and
   reverts past them are refused (ADR-0039).
+
+## Open: escalation and webhooks
+
+- **Boundary timers for escalation.** Not built. Timers are the only trigger for
+  deadlines and escalations (ADR-0022). Trigger: the first process that needs a
+  deadline or an escalation. The first strategies are closing the round and
+  reassigning (ADR-0022, ADR-0043).
+- **A worker that fires timers.** Not built. Trigger: boundary timers are built.
+- **Webhook delivery.** Planned, with no code (ADR-0023, ADR-0049). An
+  escalation must fire its webhook when one is configured (ADR-0022). Trigger:
+  the first deployment that needs a webhook.
 
 ## Deferred from the voting design
 
