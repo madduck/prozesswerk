@@ -214,6 +214,7 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
         for actor in ("jane", "mary", "ben"):
             assert await request(actor, values) == {
                 "steps": draft_values,
+                "names": {"draft": "Draft"},
                 "head_seq": signed["head_seq"],
             }
         await request("emily", values, 404)
@@ -270,9 +271,14 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
         ]:
             (task,) = (await request(name, "tasks"))["items"]
             if name == "emily":
-                assert (await request(name, values))["steps"] == {
+                visible = await request(name, values)
+                assert visible["steps"] == {
                     "alice_task": {"result": "Private alice"},
                     "joe_task": {"result": "Private joe"},
+                }
+                assert visible["names"] == {
+                    "alice_task": "Alice's task",
+                    "joe_task": "Joe's task",
                 }
             else:
                 assert (await request(name, values))["steps"] == draft_values

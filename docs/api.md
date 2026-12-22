@@ -175,12 +175,14 @@ codes itself.
 Use `GET /runs/{id}/deliverables` or `pwk runs deliverables RUN_ID` to read your
 own submissions, the inputs to your waiting tasks and completed outputs shared
 with you (ADR-0066). The response groups fields by step, for example
-`{"steps":{"joe_task":{"result":"Draft"}},"head_seq":5}`. `head_seq` is the run
-revision the fields were read at. Compare it with the run on screen. An empty
-`steps` object means you have access but there are no records to read. A null
-step means the referenced record is missing. Expect 404 without a grant or for
-an unknown run, and 503 if a required reader is unavailable. Do not cache these
-responses.
+`{"steps":{"joe_task":{"result":"Draft"}},"names":{"joe_task":"Joe's task"},"head_seq":5}`.
+The keys of `steps` are the step IDs from the definition, which are unique
+within it. `names` gives the label of each of those steps, or null if the
+definition sets none (ADR-0101). `head_seq` is the run revision the fields were
+read at. Compare it with the run on screen. An empty `steps` object means you
+have access but there are no records to read. A null step means the referenced
+record is missing. Expect 404 without a grant or for an unknown run, and 503 if
+a required reader is unavailable. Do not cache these responses.
 
 Auditors and administrators can call `GET /runs/{id}/replay` or use
 `runs replay RUN_ID`. The response contains `run_id`, `head_seq` (the number of

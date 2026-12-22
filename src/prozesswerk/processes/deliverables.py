@@ -40,8 +40,10 @@ def deliverables(
     own = {task.id for task, _ in rows if task.submitted_by_id == user_id}
     xml = db.get_one(DefinitionAsset, (run.definition_id, "process.bpmn")).content
     grants: dict[str, set[str]] = defaultdict(set)
+    names: dict[str, str | None] = {}
     for node in parse_bpmn(xml).process.findall(f"{{{BPMN}}}userTask"):
         step = node.attrib["id"]
+        names[step] = node.get("name")
         extensions = f"{{{BPMN}}}extensionElements/{{{PW}}}"
         if step in waiting:
             for source in node.findall(extensions + "input"):
@@ -64,7 +66,7 @@ def deliverables(
         if task.data_ref is not None and (task.id in own or step in grants)
     }
     if not records:
-        return schemas.Deliverables(steps={}, head_seq=run.head_seq)
+        return schemas.Deliverables(steps={}, names={}, head_seq=run.head_seq)
     if reader is None:
         raise ReaderUnavailable
     result: dict[str, dict[str, object] | None] = dict.fromkeys(
@@ -85,4 +87,8 @@ def deliverables(
                 }
     except SQLAlchemyError:
         raise ReaderUnavailable from None
-    return schemas.Deliverables(steps=result, head_seq=run.head_seq)
+    return schemas.Deliverables(
+        steps=result,
+        names={step: names[step] for step in result},
+        head_seq=run.head_seq,
+    )

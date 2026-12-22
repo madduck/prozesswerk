@@ -119,3 +119,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0098](0098-deadline-order-for-task-lists.md)                   | Deadline order for task lists                     | Accepted                                                                      |
 | [0099](0099-downgrades-for-development.md)                      | Downgrades are for development and tests          | Accepted                                                                      |
 | [0100](0100-keyset-paging-for-admin-and-run-lists.md)           | Keyset paging for user, group and run lists       | Accepted                                                                      |
+| [0101](0101-step-names-in-deliverables.md)                      | Step names in a run's deliverables                | Accepted                                                                      |

@@ -43,6 +43,8 @@ class Deliverables(BaseModel):
     """Visible submission fields by step, or null for a redacted record."""
 
     steps: dict[str, dict[str, object] | None]
+    # The label of each step in ``steps``, or null if the definition sets none.
+    names: dict[str, str | None]
     head_seq: int
 
 

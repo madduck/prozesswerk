@@ -33,3 +33,4 @@ protect against a compromised server.
 ## History
 
 - 2026-12-17: Accepted for single-submission checklists.
+- 2026-12-22: The response also names each visible step (ADR-0101).

@@ -233,6 +233,7 @@ def test_t14_cli_covers_api_and_rotates(
     assert done["status"] == "completed"
     assert command("runs", "deliverables", run_id) == {
         "steps": {},
+        "names": {},
         "head_seq": done["head_seq"],
     }
     assert command("runs", "replay", run_id)["mismatches"] == []
