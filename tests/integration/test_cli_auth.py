@@ -82,6 +82,8 @@ def test_t14_cli_covers_api_and_rotates(
             assert set(request.url.params) <= {"limit", "cursor"}
         elif path == "/api/v1/runs/{id}/events":
             assert set(request.url.params) <= {"limit", "after_seq"}
+        elif path == "/api/v1/runs/{id}/tasks":
+            assert set(request.url.params) <= {"limit", "cursor"}
         else:
             assert not request.url.query
 
@@ -245,7 +247,7 @@ def test_t14_cli_covers_api_and_rotates(
         "StepCompleted",
         "RunCompleted",
     ]
-    assert command("runs", "tasks", run_id) == {"items": []}
+    assert command("runs", "tasks", run_id) == {"items": [], "next_cursor": None}
     cancelled = command("runs", "start", definition_id)
     cancelled_id = str(cancelled["id"])
     resource_ids.add(cancelled_id)

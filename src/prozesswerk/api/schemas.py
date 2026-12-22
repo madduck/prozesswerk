@@ -195,9 +195,10 @@ class RunTaskView(TaskView):
 
 
 class RunTaskList(BaseModel):
-    """Every open task in one run, for an administrator or auditor."""
+    """One page of the open tasks in a run, for an administrator or auditor."""
 
     items: list[RunTaskView]
+    next_cursor: UUID | None
 
 
 class EventView(BaseModel):

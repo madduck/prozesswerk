@@ -178,22 +178,28 @@ def run_detail(db: Session, user_id: UUID, run_id: UUID) -> schemas.RunView:
     return _run_views(db, [row])[0]
 
 
-def run_tasks(db: Session, user_id: UUID, run_id: UUID) -> schemas.RunTaskList:
-    """List the open tasks of a run and their assignees, for oversight only."""
+def run_tasks(
+    db: Session, user_id: UUID, run_id: UUID, limit: int, cursor: UUID | None
+) -> schemas.RunTaskList:
+    """List one page of a run's open tasks and their assignees, for oversight."""
     _run(db, run_id)
     if not _oversight(db, user_id):
         raise LookupError
-    rows = db.exec(
-        _TASKS.where(
-            Run.id == run_id,
-            col(Task.status) == "waiting",
-            col(Activation.status) == "open",
-        ).order_by(col(Task.id))
-    ).all()
+    query = _TASKS.where(
+        Run.id == run_id,
+        col(Task.status) == "waiting",
+        col(Activation.status) == "open",
+    )
+    if cursor is not None:
+        if db.exec(query.where(Task.id == cursor)).first() is None:
+            raise ValueError("invalid_cursor")
+        query = query.where(Task.id > cursor)
+    rows = db.exec(query.order_by(col(Task.id)).limit(limit + 1)).all()
+    page = rows[:limit]
     people = {
         user.id: user
         for user in db.exec(
-            select(User).where(col(User.id).in_({task.actor_id for task, _, _ in rows}))
+            select(User).where(col(User.id).in_({task.actor_id for task, _, _ in page}))
         )
     }
     return schemas.RunTaskList(
@@ -205,8 +211,9 @@ def run_tasks(db: Session, user_id: UUID, run_id: UUID) -> schemas.RunTaskList:
                     display_name=people[task.actor_id].display_name,
                 ),
             )
-            for (task, _, _), view in zip(rows, _task_views(db, rows), strict=True)
-        ]
+            for (task, _, _), view in zip(page, _task_views(db, page), strict=True)
+        ],
+        next_cursor=page[-1][0].id if len(rows) > limit else None,
     )
 
 

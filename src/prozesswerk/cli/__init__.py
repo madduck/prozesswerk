@@ -316,9 +316,14 @@ def replay_run(run_id: UUID, server: Server = None) -> None:
 
 
 @runs.command("tasks", help=_("List the open tasks of a run and their assignees."))
-def run_tasks(run_id: UUID, server: Server = None) -> None:
-    """Show every open task with its assignee (administrators and auditors)."""
-    client.run(client.Get(f"runs/{run_id}/tasks", RunTaskList), server)
+def run_tasks(
+    run_id: UUID, limit: Limit = 50, cursor: UUID | None = None, server: Server = None
+) -> None:
+    """Show one page of open tasks and their assignees (administrators, auditors)."""
+    params = {"limit": str(limit)}
+    if cursor is not None:
+        params["cursor"] = str(cursor)
+    client.run(client.Get(f"runs/{run_id}/tasks", RunTaskList, params), server)
 
 
 @runs.command("events", help=_("List events for a run."))
@@ -405,7 +410,7 @@ def revoke(
 def list_bindings(
     limit: Limit = 50, cursor: str | None = None, server: Server = None
 ) -> None:
-    """Print one page of declared webhooks with their status. Secrets are never shown."""
+    """Print one page of declared webhooks and their status. Never shows secrets."""
     client.run(client.ListBindings(limit, cursor), server)
 
 

@@ -229,8 +229,14 @@ def register_work(
         return queries.verify_run(db, access.user_id, id)
 
     @app.get("/api/v1/runs/{id}/tasks", responses=problems(401, 403, 404, 422))
-    def run_tasks(id: UUID, access: Principal, db: Database) -> RunTaskList:
-        return queries.run_tasks(db, access.user_id, id)
+    def run_tasks(
+        id: UUID,
+        access: Principal,
+        db: Database,
+        limit: Limit = 50,
+        cursor: UUID | None = None,
+    ) -> RunTaskList:
+        return queries.run_tasks(db, access.user_id, id, limit, cursor)
 
     @app.get("/api/v1/runs/{id}/events", responses=problems(401, 403, 404, 422))
     def events(

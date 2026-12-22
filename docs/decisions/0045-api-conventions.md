@@ -44,6 +44,9 @@ next pass.
 
 ## History
 
+- 2026-12-22: `GET /runs/{id}/tasks` paged with `limit` and `cursor`. It returns
+  `next_cursor`, and the cursor is a task ID.
+
 - 2026-12-22: `GET /webhook-bindings` paged with `limit` and `cursor`. The
   cursor is a string, the last `process/name` of the page.
 
