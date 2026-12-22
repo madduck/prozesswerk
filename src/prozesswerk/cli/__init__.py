@@ -317,7 +317,7 @@ def replay_run(run_id: UUID, server: Server = None) -> None:
 
 @runs.command("tasks", help=_("List the open tasks of a run and their assignees."))
 def run_tasks(
-    run_id: UUID, limit: Limit = 50, cursor: UUID | None = None, server: Server = None
+    run_id: UUID, limit: Limit = 50, cursor: str | None = None, server: Server = None
 ) -> None:
     """Show one page of open tasks and their assignees (administrators, auditors)."""
     params = {"limit": str(limit)}
@@ -341,7 +341,7 @@ def run_events(
 @tasks.command("list", help=_("List your waiting tasks."))
 def list_tasks(
     limit: Limit = 50,
-    cursor: UUID | None = None,
+    cursor: str | None = None,
     run: UUID | None = None,
     server: Server = None,
 ) -> None:

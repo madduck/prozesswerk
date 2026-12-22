@@ -49,6 +49,11 @@ next pass.
 - 2026-12-22: `GET /runs/{id}/tasks` and `GET /tasks` page by keyset (ADR-0097).
   The cursor is the last task ID seen. A task that has closed is not an error,
   and 422 is returned only for a cursor that is not a UUID.
+- 2026-12-22: Intentional break of the list cursor shape (ADR-0098).
+  `GET /tasks` and `GET /runs/{id}/tasks` return `next_cursor` as an opaque
+  string, not a UUID. This breaks the additive-only rule for v1 above, and the
+  break is accepted on purpose. The Werkbank UI sends the cursor back unchanged,
+  so it needs only a type change.
 
 - 2026-12-22: `GET /webhook-bindings` paged with `limit` and `cursor`. The
   cursor is a string, the last `process/name` of the page.

@@ -70,13 +70,13 @@ retention rule that requires it.
 ## Requested by the UI (Werkbank wishlist)
 
 - **Deadlines in views.** Werkbank wants to show what is overdue and what the
-  engine did about it. Trigger: timers land (implementation plan step 5, after
-  the ADR-0022 strategy catalogue). Then add a nullable `deadline_at` to
-  `TaskView` and to each active step in the run view, from the activation’s
-  deadline. Extend US-RUN-14 and US-DIS-04 with the deadline criteria. Decide
-  whether actors see that a step escalated. A reassignment or route already
-  shows in `waiting_on` and the active steps, but only event readers see
-  `EscalationFired`.
+  engine did about it. `TaskView` has `deadline_at`, and the task lists sort by
+  it (ADR-0098), but nothing sets it yet. Trigger: timers land (implementation
+  plan step 5, after the ADR-0022 strategy catalogue). Then add `deadline_at` to
+  each active step in the run view, from the activation’s deadline. Extend
+  US-RUN-14 and US-DIS-04 with the deadline criteria. Decide whether actors see
+  that a step escalated. A reassignment or route already shows in `waiting_on`
+  and the active steps, but only event readers see `EscalationFired`.
 
 ## Resolved while walking stories
 

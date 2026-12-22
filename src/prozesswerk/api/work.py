@@ -234,9 +234,12 @@ def register_work(
         access: Principal,
         db: Database,
         limit: Limit = 50,
-        cursor: UUID | None = None,
+        cursor: str | None = None,
     ) -> RunTaskList:
-        return queries.run_tasks(db, access.user_id, id, limit, cursor)
+        try:
+            return queries.run_tasks(db, access.user_id, id, limit, cursor)
+        except ValueError:
+            raise HTTPException(422) from None
 
     @app.get("/api/v1/runs/{id}/events", responses=problems(401, 403, 404, 422))
     def events(
@@ -253,10 +256,13 @@ def register_work(
         access: Principal,
         db: Database,
         limit: Limit = 50,
-        cursor: UUID | None = None,
+        cursor: str | None = None,
         run: UUID | None = None,
     ) -> TaskPage:
-        return queries.tasks(db, access.user_id, limit, cursor, run)
+        try:
+            return queries.tasks(db, access.user_id, limit, cursor, run)
+        except ValueError:
+            raise HTTPException(422) from None
 
     @app.get("/api/v1/tasks/{id}", responses=problems(401, 403, 404, 422))
     def show_task(id: UUID, access: Principal, db: Database) -> TaskView:

@@ -4,7 +4,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, func, tuple_
+from sqlalchemy import ColumnElement, and_, func, or_, tuple_
 from sqlmodel import Session, col, select
 
 from ..api import schemas
@@ -12,6 +12,7 @@ from ..auth.groups import effective_groups
 from ..db.definitions import Definition, DefinitionAsset, DefinitionParticipant
 from ..db.identity import Group, User
 from ..db.runs import Activation, Event, Run, RunParticipant, Task
+from . import cursors
 from .bpmn import BPMN, PW, parse_bpmn
 from .execution import active_members
 from .forms import PERSON, POOL, task_forms
@@ -179,7 +180,7 @@ def run_detail(db: Session, user_id: UUID, run_id: UUID) -> schemas.RunView:
 
 
 def run_tasks(
-    db: Session, user_id: UUID, run_id: UUID, limit: int, cursor: UUID | None
+    db: Session, user_id: UUID, run_id: UUID, limit: int, cursor: str | None
 ) -> schemas.RunTaskList:
     """List one page of a run's open tasks and their assignees, for oversight."""
     _run(db, run_id)
@@ -191,8 +192,8 @@ def run_tasks(
         col(Activation.status) == "open",
     )
     if cursor is not None:
-        query = query.where(Task.id > cursor)
-    rows = db.exec(query.order_by(col(Task.id)).limit(limit + 1)).all()
+        query = query.where(_after(cursors.decode(cursor)))
+    rows = db.exec(query.order_by(*_BY_DEADLINE).limit(limit + 1)).all()
     page = rows[:limit]
     people = {
         user.id: user
@@ -211,7 +212,7 @@ def run_tasks(
             )
             for (task, _, _), view in zip(page, _task_views(db, page), strict=True)
         ],
-        next_cursor=page[-1][0].id if len(rows) > limit else None,
+        next_cursor=_task_cursor(rows, limit),
     )
 
 
@@ -285,6 +286,7 @@ def _task_views(
                 activation_id=activation.id,
                 step_id=activation.step_id,
                 status=task.status,
+                deadline_at=activation.deadline_at,
                 head_seq=run.head_seq,
                 form=forms[run.definition_id].get(activation.step_id),
                 inputs=inputs,
@@ -295,24 +297,63 @@ def _task_views(
 
 _TASKS = select(Task, Activation, Run).select_from(Task).join(Activation).join(Run)
 
+# Soonest deadline first, unset deadlines last, then start time, then task ID.
+_BY_DEADLINE = (
+    col(Activation.deadline_at).asc().nulls_last(),
+    col(Activation.activated_at),
+    col(Task.id),
+)
+
+
+def _after(position: cursors.TaskPosition) -> ColumnElement[bool]:
+    """Keep the tasks that sort after a cursor's position in `_BY_DEADLINE`."""
+    later = tuple_(col(Activation.activated_at), col(Task.id)) > (
+        position.activated_at,
+        position.task_id,
+    )
+    deadline = col(Activation.deadline_at)
+    if position.deadline_at is None:
+        return and_(deadline.is_(None), later)
+    return or_(
+        deadline.is_(None),
+        deadline > position.deadline_at,
+        and_(deadline == position.deadline_at, later),
+    )
+
+
+def _task_cursor(
+    rows: Sequence[tuple[Task, Activation, Run]], limit: int
+) -> str | None:
+    """Name the last task of a full page, so the next page starts after it."""
+    if len(rows) <= limit:
+        return None
+    task, activation, _ = rows[limit - 1]
+    return cursors.encode(
+        cursors.TaskPosition(activation.deadline_at, activation.activated_at, task.id)
+    )
+
 
 def tasks(
     db: Session,
     user_id: UUID,
     limit: int,
-    cursor: UUID | None,
+    cursor: str | None,
     run_id: UUID | None = None,
 ) -> schemas.TaskPage:
-    """List only the caller’s waiting tasks, optionally in one run."""
+    """List only the caller’s waiting tasks, soonest deadline first.
+
+    Raises:
+        ValueError: The cursor is not one that a previous page returned.
+    """
     query = _TASKS.where(Task.actor_id == user_id, col(Task.status) == "waiting")
     if run_id is not None:
         query = query.where(Run.id == run_id)
     if cursor is not None:
-        query = query.where(Task.id > cursor)
-    rows = db.exec(query.order_by(col(Task.id)).limit(limit + 1)).all()
+        query = query.where(_after(cursors.decode(cursor)))
+    rows = db.exec(query.order_by(*_BY_DEADLINE).limit(limit + 1)).all()
     return schemas.TaskPage(
         items=_task_views(db, rows[:limit]),
-        next_cursor=rows[limit - 1][0].id if len(rows) > limit else None,
+        next_cursor=_task_cursor(rows, limit),
     )
 
 

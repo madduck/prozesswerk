@@ -11,7 +11,8 @@ from prozesswerk.api import schemas
 from prozesswerk.db.definitions import Definition, DefinitionAsset
 from prozesswerk.db.identity import Group, GroupMembership, Source, User
 from prozesswerk.db.runs import Activation, Event, Run, Task
-from prozesswerk.processes import queries
+from prozesswerk.processes import cursors, queries
+from prozesswerk.processes.cursors import TaskPosition
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -131,7 +132,7 @@ def test_waiting_assignments_and_forms(
     run, first, second = work
     actor = first.actor_id
     page = queries.tasks(session, actor, 1, None)
-    assert page.next_cursor == first.id
+    assert page.next_cursor == cursors.encode(TaskPosition(None, NOW, first.id))
     view = queries.task_detail(session, actor, first.id)
     assert page.items == [view]
     assert (view.run_id, view.step_id, view.head_seq) == (run.id, "draft", 2)
@@ -154,11 +155,9 @@ def test_waiting_assignments_and_forms(
     assert queries.tasks(session, actor, 10, None) == last
     assert not queries.tasks(session, run.starter_id, 10, None).items
     # A cursor names a position, so a cancelled task still leads to the next page.
-    after_first = queries.tasks(session, actor, 1, first.id)
-    assert [item.id for item in after_first.items] == (
-        [second.id] if second.id > first.id else []
-    )
-    assert not queries.tasks(session, run.starter_id, 1, second.id).items
+    after_first = queries.tasks(session, actor, 1, page.next_cursor)
+    assert [item.id for item in after_first.items] == [second.id]
+    assert not queries.tasks(session, run.starter_id, 1, page.next_cursor).items
     with pytest.raises(LookupError):
         queries.task_detail(session, run.starter_id, second.id)
     with pytest.raises(LookupError):
@@ -193,7 +192,8 @@ def test_tasks_filtered_by_run(session: Session, work: tuple[Run, Task, Task]) -
     assert [i.id for i in queries.tasks(session, actor, 10, None, other.id).items] == [
         elsewhere.id
     ]
-    after_elsewhere = queries.tasks(session, actor, 10, elsewhere.id, run.id)
+    elsewhere_cursor = cursors.encode(TaskPosition(None, NOW, elsewhere.id))
+    after_elsewhere = queries.tasks(session, actor, 10, elsewhere_cursor, run.id)
     assert [item.id for item in after_elsewhere.items] == [
         task.id for task in (first, second) if task.id > elsewhere.id
     ]

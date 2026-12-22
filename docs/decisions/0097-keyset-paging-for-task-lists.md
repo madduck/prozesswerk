@@ -20,6 +20,11 @@ order, not a row that must still exist. The server does not look the cursor up,
 so a closed task, or any valid UUID, is accepted. A cursor that is not a UUID
 returns 422.
 
+ADR-0098 amends this decision. The order is now by deadline, then by when the
+step opened, then by task ID, and the cursor is an opaque string that names that
+position. The rest stands: the server does not look the cursor up, and a cursor
+that does not parse returns 422.
+
 ## Consequences
 
 A client can page through a run while people submit its tasks. The 422 response
@@ -36,3 +41,4 @@ a design choice, so `docs/notes-to-future-self.md` records them as open.
 ## History
 
 - 2026-12-22: Accepted.
+- 2026-12-22: Amended by ADR-0098: the order and the cursor shape.

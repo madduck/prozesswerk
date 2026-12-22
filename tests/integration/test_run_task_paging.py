@@ -2,14 +2,18 @@
 
 import asyncio
 from functools import partial
+from uuid import UUID
 
 import pytest
 from sqlalchemy import Engine
 from sqlmodel import Session, select
 
 from prozesswerk.db.identity import Group, GroupMembership, Source, User
+from prozesswerk.processes import cursors
+from prozesswerk.processes.cursors import TaskPosition
 
 from .test_cancellation import _call, _seed
+from .test_task_order import DAY, SOON, _set_step_times
 
 
 @pytest.mark.story("US-RUN-16")
@@ -44,7 +48,7 @@ def test_open_tasks_of_a_run_page_through_every_assignee(app_database: Engine) -
         # The sign-off step waits on mary, ben, ops and the 60 new members.
         first = await request("ops", "get", path, 200)
         assert len(first["items"]) == 50
-        assert first["next_cursor"] == first["items"][-1]["id"]
+        assert first["next_cursor"] is not None
 
         seen: list[str] = []
         cursor = None
@@ -86,6 +90,13 @@ def test_open_tasks_page_past_a_cursor_that_was_submitted(
             "jane", "post", "runs", 200, body={"definition_id": definition["id"]}
         )
         (draft,) = (await request("jane", "get", "tasks", 200))["items"]
+        # The draft has the soonest deadline, so it leads the list.
+        _set_step_times(app_database, run["id"], "draft", DAY, SOON)
+        path = f"runs/{run['id']}/tasks"
+        first = await request("ops", "get", path + "?limit=1", 200)
+        assert [item["id"] for item in first["items"]] == [draft["id"]]
+        # Nothing is open after the draft yet, so take its cursor from its position.
+        cursor = cursors.encode(TaskPosition(SOON, DAY, UUID(draft["id"])))
         await request(
             "jane",
             "post",
@@ -93,16 +104,16 @@ def test_open_tasks_page_past_a_cursor_that_was_submitted(
             200,
             body={"head_seq": draft["head_seq"], "data": {"summary": "Draft"}},
         )
-        path = f"runs/{run['id']}/tasks"
+        # The draft is closed, so it is not in the list. Its cursor still marks its position.
         listed = await request("ops", "get", path + "?limit=200", 200)
-        open_ids = [item["id"] for item in listed["items"]]
-        # The draft is closed, so it is not in the list. Its ID still marks a position.
+        assert draft["id"] not in [item["id"] for item in listed["items"]]
         after = await request(
-            "ops", "get", f"{path}?limit=200&cursor={draft['id']}", 200
+            "ops",
+            "get",
+            f"{path}?limit=200&cursor={cursor}",
+            200,
         )
-        assert [item["id"] for item in after["items"]] == [
-            task_id for task_id in open_ids if task_id > draft["id"]
-        ]
+        assert after["items"] == listed["items"]
         assert after["next_cursor"] is None
 
     asyncio.run(exercise())
@@ -121,8 +132,10 @@ def test_my_tasks_page_past_a_cursor_that_was_submitted(app_database: Engine) ->
         listed = await request("jane", "get", "tasks?limit=200", 200)
         ids = [item["id"] for item in listed["items"]]
         assert len(ids) == 3
-        (first,) = (await request("jane", "get", "tasks?limit=1", 200))["items"]
+        page = await request("jane", "get", "tasks?limit=1", 200)
+        (first,) = page["items"]
         assert first["id"] == ids[0]
+        cursor = page["next_cursor"]
         # Submitting the first task between two pages closes it in its own run only.
         await request(
             "jane",
@@ -131,12 +144,10 @@ def test_my_tasks_page_past_a_cursor_that_was_submitted(app_database: Engine) ->
             200,
             body={"head_seq": first["head_seq"], "data": {"summary": "Done"}},
         )
-        page = await request("jane", "get", f"tasks?limit=1&cursor={first['id']}", 200)
-        assert [item["id"] for item in page["items"]] == ids[1:2]
-        assert page["next_cursor"] == ids[1]
-        rest = await request(
-            "jane", "get", f"tasks?limit=200&cursor={first['id']}", 200
-        )
+        after = await request("jane", "get", f"tasks?limit=1&cursor={cursor}", 200)
+        assert [item["id"] for item in after["items"]] == ids[1:2]
+        assert after["next_cursor"] is not None
+        rest = await request("jane", "get", f"tasks?limit=200&cursor={cursor}", 200)
         assert [item["id"] for item in rest["items"]] == ids[1:]
         assert rest["next_cursor"] is None
         await request("jane", "get", "tasks?cursor=not-a-uuid", 422)

@@ -175,6 +175,8 @@ class TaskView(BaseModel):
     action_label: str | None
     done_label: str | None
     status: str
+    # Null until a boundary timer sets it (ADR-0022, ADR-0028).
+    deadline_at: AwareDatetime | None
     head_seq: int
     form: dict[str, object] | None
     inputs: list[InputRef]
@@ -182,10 +184,10 @@ class TaskView(BaseModel):
 
 
 class TaskPage(BaseModel):
-    """A page of the caller’s waiting tasks."""
+    """A page of the caller’s waiting tasks, soonest deadline first."""
 
     items: list[TaskView]
-    next_cursor: UUID | None
+    next_cursor: str | None
 
 
 class RunTaskView(TaskView):
@@ -198,7 +200,7 @@ class RunTaskList(BaseModel):
     """One page of the open tasks in a run, for an administrator or auditor."""
 
     items: list[RunTaskView]
-    next_cursor: UUID | None
+    next_cursor: str | None
 
 
 class EventView(BaseModel):

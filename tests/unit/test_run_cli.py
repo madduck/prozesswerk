@@ -47,6 +47,7 @@ TASK = {
     "form": None,
     "inputs": [{"step": "draft", "field": "summary"}],
     "candidates": {},
+    "deadline_at": None,
 }
 
 
