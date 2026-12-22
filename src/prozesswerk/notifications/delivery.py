@@ -21,7 +21,7 @@ from ..db.runs import Event
 from ..queue.jobs import enqueue_delivery
 from .bindings import SECRET_PREFIX, open_secret
 from .retries import is_retryable, retry_wait
-from .targets import Resolver, UnsafeTarget, public_addresses
+from .targets import Resolver, Unresolvable, UnsafeTarget, public_addresses
 
 TIMEOUT_SECONDS = 10.0
 
@@ -148,6 +148,8 @@ def deliver(
         status = _post(url, resolve, transport, headers, body)
     except InvalidTag:
         error: str | None = "secret"
+    except Unresolvable:
+        error = "dns"
     except UnsafeTarget:
         error = "unsafe_target"
     except httpx2.HTTPError:

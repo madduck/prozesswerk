@@ -39,6 +39,7 @@ def test_jitter_stays_within_ten_per_cent(attempts: int) -> None:
     ("error_class", "retryable"),
     [
         ("transport", True),
+        ("dns", True),
         ("http_408", True),
         ("http_429", True),
         ("http_500", True),

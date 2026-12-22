@@ -122,9 +122,6 @@ retention rule that requires it.
   later events of its run. Trigger: the first receiver that cannot order by
   `seq`. The fix is one job at a time for each run, which holds back later
   events.
-- **Transient DNS failures (ADR-0094).** A lookup that fails for a moment is
-  reported as `unsafe_target`, so it is not retried. Trigger: a receiver that
-  misses events after a resolver fault.
 - **`NotificationSent` and `NotificationFailed` events (ADR-0050, US-NTF-04).**
   Recording deliveries in the run's log. These events would change the run's
   head sequence from the worker, so they need their own design. Trigger: an

@@ -5,6 +5,7 @@ import socket
 import pytest
 
 from prozesswerk.notifications.targets import (
+    Unresolvable,
     UnsafeTarget,
     public_addresses,
     system_resolver,
@@ -49,15 +50,24 @@ def test_public_names_are_allowed(addresses: list[str]) -> None:
 def test_private_loopback_and_link_local_names_are_refused(
     addresses: list[str],
 ) -> None:
-    with pytest.raises(UnsafeTarget):
+    with pytest.raises(UnsafeTarget) as refused:
         public_addresses("internal.example.org", lambda host: addresses)
+    assert not isinstance(refused.value, Unresolvable)
 
 
-def test_unresolvable_name_is_refused() -> None:
+@pytest.mark.parametrize(
+    "error",
+    [
+        socket.gaierror(socket.EAI_NONAME, "name not known"),
+        socket.gaierror(socket.EAI_AGAIN, "temporary failure"),
+        TimeoutError("lookup timed out"),
+    ],
+)
+def test_failed_lookup_is_reported_as_unresolvable(error: OSError) -> None:
     def fail(host: str) -> list[str]:
-        raise socket.gaierror(host)
+        raise error
 
-    with pytest.raises(UnsafeTarget):
+    with pytest.raises(Unresolvable):
         public_addresses("missing.example.org", fail)
 
 

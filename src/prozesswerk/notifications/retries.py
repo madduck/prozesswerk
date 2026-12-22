@@ -25,11 +25,11 @@ def retry_wait(attempts: int, unit: float) -> timedelta | None:
 def is_retryable(error_class: str) -> bool:
     """Return whether another attempt may succeed where this one failed.
 
-    Transport faults, timeouts, rate limits and server errors are transient.
-    Refused targets, unreadable secrets and other client errors are not, and
-    redirects are never followed, so a 3xx stops at once.
+    Transport faults, failed DNS lookups, timeouts, rate limits and server
+    errors are transient. Refused targets, unreadable secrets and other client
+    errors are not, and redirects are never followed, so a 3xx stops at once.
     """
-    if error_class == "transport":
+    if error_class in ("transport", "dns"):
         return True
     if not error_class.startswith("http_"):
         return False

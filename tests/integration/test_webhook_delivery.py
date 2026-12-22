@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import socket
 from base64 import b64encode
 from collections.abc import Callable
 from datetime import datetime
@@ -143,6 +144,78 @@ def test_address_that_turns_private_is_refused_at_delivery(
         1,
         "unsafe_target",
     )
+
+
+def _failing(error: Exception) -> Resolver:
+    """Fail every lookup with the error, as the system resolver does."""
+
+    def resolve(host: str) -> list[str]:
+        raise error
+
+    return resolve
+
+
+@pytest.mark.story("US-NTF-03")
+@pytest.mark.parametrize(
+    "answers",
+    [{"example.org": ["10.0.0.5"]}, {"example.org": [_PUBLIC, "10.0.0.5"]}],
+)
+def test_refused_address_is_terminal_and_not_retried(
+    app_database: Engine, answers: dict[str, list[str]]
+) -> None:
+    row_id = _queue_row(app_database)
+    seen: list[httpx2.Request] = []
+    with pytest.raises(DeliveryFailed) as failure:
+        deliver(
+            app_database,
+            KEYS,
+            _transport(seen),
+            _resolver(answers),
+            _clock,
+            row_id,
+            _middle,
+        )
+    assert failure.value.error_class == "unsafe_target"
+    assert seen == []
+    row = _row(app_database, row_id)
+    assert (row.status, row.attempts, row.last_error_class) == (
+        "failed",
+        1,
+        "unsafe_target",
+    )
+    # Only the job that the event queued. A retry would add a second one.
+    assert len(_job_waits(app_database, row_id)) == 1
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        socket.gaierror(socket.EAI_NONAME, "name not known"),
+        socket.gaierror(socket.EAI_AGAIN, "temporary failure"),
+        TimeoutError("lookup timed out"),
+    ],
+)
+def test_failed_lookup_is_recorded_and_retried_after_a_minute(
+    app_database: Engine, error: OSError
+) -> None:
+    row_id = _queue_row(app_database)
+    seen: list[httpx2.Request] = []
+    with pytest.raises(DeliveryFailed) as failure:
+        deliver(
+            app_database,
+            KEYS,
+            _transport(seen),
+            _failing(error),
+            _clock,
+            row_id,
+            _middle,
+        )
+    assert failure.value.error_class == "dns"
+    assert seen == []
+    row = _row(app_database, row_id)
+    assert (row.status, row.attempts, row.last_error_class) == ("pending", 1, "dns")
+    (_, retry) = _job_waits(app_database, row_id)
+    assert retry == pytest.approx(60, abs=1)
 
 
 @pytest.mark.parametrize(

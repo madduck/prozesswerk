@@ -21,11 +21,13 @@ enqueued in the same transaction as the record of the failure (ADR-0030).
    is a pure function, `retry_wait` in `notifications/retries.py`. The caller
    passes the random draw, so tests fix it. The policy is not configurable per
    binding.
-2. **Which failures are retried.** Transport errors, `http_408`, `http_429` and
-   `http_5xx` are retried. Everything else stops at once: `unsafe_target`,
-   `secret`, other client errors and every redirect (`http_3xx`, since redirects
-   are not followed). ADR-0021 does not define these classes, so this list is
-   ours.
+2. **Which failures are retried.** Transport errors, `dns`, `http_408`,
+   `http_429` and `http_5xx` are retried. `dns` is a failed name lookup: no such
+   name, a timeout, or a temporary resolver failure. Everything else stops at
+   once: `unsafe_target`, `secret`, other client errors and every redirect
+   (`http_3xx`, since redirects are not followed). A name that resolves to any
+   address that is not public is `unsafe_target`, even when another address is
+   public. ADR-0021 does not define these classes, so this list is ours.
 3. **Mechanism.** The retry is a PgQueuer job, enqueued with
    `execute_after=wait` on the same connection as the attempt's outcome. The
    enqueue, the `attempts` update and the `last_error_class` update commit
@@ -62,9 +64,10 @@ must sort by `seq` and wait for gaps. Keeping the promise would need one job at
 a time for each run, so a retry would hold back the run's later events. That is
 a larger design, and it is deferred until a receiver needs it.
 
-A DNS lookup that fails for a moment is reported as `unsafe_target`, which stops
-at once. Making it transient would need the resolver to report its failures
-separately. That is deferred.
+A failed lookup is retried as `dns`, because the resolver reports its failures
+apart from its address answers. A name that does not exist is retried too, since
+a lookup cannot tell a typing error from an outage. Such a row fails after the
+fourth attempt, about 36 minutes after the first.
 
 The schedule cannot be changed without a code change. Each policy would need its
 own ADR.
@@ -75,3 +78,6 @@ was already true under ADR-0093.
 ## History
 
 - 2026-12-22: Accepted.
+- 2026-12-22: DNS lookup failures are retried as `dns`. Decision 2 changed. The
+  check for refused addresses is unchanged, and a refused address stays
+  terminal.

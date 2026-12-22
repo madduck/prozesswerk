@@ -11,6 +11,10 @@ class UnsafeTarget(Exception):
     """A host name is unresolvable, or one of its addresses is not public."""
 
 
+class Unresolvable(UnsafeTarget):
+    """A host name could not be looked up. A later lookup may succeed."""
+
+
 def system_resolver(host: str) -> list[str]:
     """Return the addresses the operating system gives for a host name."""
     return [
@@ -32,12 +36,16 @@ def public_addresses(host: str, resolve: Resolver) -> list[str]:
     address it resolves to must be public, so a mixed answer is refused.
 
     Raises:
-        UnsafeTarget: The name does not resolve, or an address is not public.
+        Unresolvable: The lookup failed, for example with no such name or a
+            timeout.
+        UnsafeTarget: The name is malformed, or an address is not public.
     """
     try:
         addresses = [host] if _literal(host) else resolve(host)
         public = all(_public(address) for address in addresses)
-    except (OSError, ValueError) as error:
+    except OSError as error:
+        raise Unresolvable(host) from error
+    except ValueError as error:
         raise UnsafeTarget(host) from error
     if not addresses or not public:
         raise UnsafeTarget(host)
