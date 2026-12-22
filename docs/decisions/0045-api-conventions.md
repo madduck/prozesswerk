@@ -44,6 +44,9 @@ next pass.
 
 ## History
 
+- 2026-12-22: `GET /webhook-bindings` paged with `limit` and `cursor`. The
+  cursor is a string, the last `process/name` of the page.
+
 - 2026-12-16: Expose deployment diagnostics as structured problem fields. Name
   the unresolved slot rather than returning directory records or exception text.
 

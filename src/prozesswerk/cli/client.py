@@ -187,7 +187,10 @@ class ListWork:
 
 @dataclass(frozen=True)
 class ListBindings:
-    """Show every declared webhook and whether it is bound."""
+    """Page through declared webhooks and whether each is bound."""
+
+    limit: int
+    cursor: str | None
 
 
 @dataclass(frozen=True)
@@ -484,7 +487,12 @@ async def _request(
             response.raise_for_status()
             typer.echo(page.model_validate_json(response.content).model_dump_json())
         elif isinstance(action, ListBindings):
-            response = await http.get("webhook-bindings", headers=headers)
+            params = {"limit": str(action.limit)}
+            if action.cursor is not None:
+                params["cursor"] = action.cursor
+            response = await http.get(
+                "webhook-bindings", headers=headers, params=params
+            )
             response.raise_for_status()
             typer.echo(
                 WebhookBindingList.model_validate_json(

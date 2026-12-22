@@ -7,7 +7,7 @@ from secrets import token_bytes
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from sqlalchemy import func
+from sqlalchemy import func, tuple_
 from sqlalchemy.orm import aliased
 from sqlmodel import Session, col, select
 
@@ -153,11 +153,17 @@ def unbind(db: Session, actor: UUID, process: str, name: str) -> None:
     db.delete(binding)
 
 
-def bindings(db: Session, actor: UUID) -> list[Binding]:
-    """List each declared name of every process's latest version, with its status.
+def bindings(
+    db: Session, actor: UUID, limit: int, cursor: str | None
+) -> tuple[list[Binding], str | None]:
+    """List one page of declared names of every process's latest version.
+
+    The cursor is the last `process/name` of the previous page. Webhook names
+    contain no `/`, so the cursor splits on the last one, and a process may.
 
     Raises:
         PermissionError: The actor is not an administrator.
+        ValueError: The cursor has no `/`.
     """
     require_admin(db, actor)
     newer = aliased(Definition)
@@ -166,7 +172,7 @@ def bindings(db: Session, actor: UUID) -> list[Binding]:
         .where(newer.name == Definition.name)
         .scalar_subquery()
     )
-    rows = db.exec(
+    query = (
         select(
             Definition.name,
             DefinitionDeclaredWebhook.name,
@@ -183,9 +189,22 @@ def bindings(db: Session, actor: UUID) -> list[Binding]:
             & (col(WebhookBinding.webhook_name) == col(DefinitionDeclaredWebhook.name)),
         )
         .where(col(Definition.version) == latest)
-        .order_by(col(Definition.name), col(DefinitionDeclaredWebhook.name))
     )
-    return [
+    if cursor is not None:
+        process, sep, name = cursor.rpartition("/")
+        if not sep:
+            raise ValueError("invalid_cursor")
+        query = query.where(
+            tuple_(Definition.name, DefinitionDeclaredWebhook.name) > (process, name)
+        )
+    rows = db.exec(
+        query.order_by(col(Definition.name), col(DefinitionDeclaredWebhook.name)).limit(
+            limit + 1
+        )
+    ).all()
+    items = [
         Binding(process, name, tuple(events), url)
-        for process, name, events, url in rows
+        for process, name, events, url in rows[:limit]
     ]
+    following = f"{items[-1].process}/{items[-1].name}" if len(rows) > limit else None
+    return items, following

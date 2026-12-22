@@ -402,9 +402,11 @@ def revoke(
 
 
 @webhook_bindings.command("list", help=_("List declared webhooks and their bindings."))
-def list_bindings(server: Server = None) -> None:
-    """Print each declared webhook with its status. Secrets are never shown."""
-    client.run(client.ListBindings(), server)
+def list_bindings(
+    limit: Limit = 50, cursor: str | None = None, server: Server = None
+) -> None:
+    """Print one page of declared webhooks with their status. Secrets are never shown."""
+    client.run(client.ListBindings(limit, cursor), server)
 
 
 @webhook_bindings.command(

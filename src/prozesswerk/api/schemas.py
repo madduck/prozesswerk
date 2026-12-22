@@ -340,9 +340,10 @@ class WebhookBindingResult(WebhookBindingView):
 
 
 class WebhookBindingList(BaseModel):
-    """Every declared webhook of the latest version of each process."""
+    """One page of declared webhooks of the latest version of each process."""
 
     items: list[WebhookBindingView]
+    next_cursor: str | None
 
 
 class SignInMethods(BaseModel):

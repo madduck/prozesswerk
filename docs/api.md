@@ -304,13 +304,15 @@ fragment, and its host must resolve only to public addresses. A new binding
 returns its `secret` once, with status 201. Changing the URL keeps the secret
 and returns 200 with no `secret`. The list returns every declared name of the
 latest version of each process, with `status` (`bound` or `unbound`) and `url`.
-It never returns a secret, and it is not paginated.
+It never returns a secret. The list takes `limit` (1–200, default 50) and
+`cursor`, and returns `next_cursor`. Pass the cursor back unchanged: it is a
+string, the last `process/name` of the page. A cursor without `/` returns 422.
 
 Not built: bearer auth mode, secret rotation, and the subscription routes.
 
 | Method and path                             | Purpose                                                                                           | Who              | CLI                       |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------- | ------------------------- |
-| `GET /webhook-bindings`                     | Lists declared webhook names with their status and URL. Secrets are never returned.               | `Administrators` | `webhook-bindings list`   |
+| `GET /webhook-bindings`                     | Lists one page of declared webhook names with their status and URL. Secrets are never returned.   | `Administrators` | `webhook-bindings list`   |
 | `PUT /webhook-bindings/{process}/{name}`    | Creates or changes a binding: the HTTPS `url`. A new binding returns its `secret` once, with 201. | `Administrators` | `webhook-bindings set`    |
 | `DELETE /webhook-bindings/{process}/{name}` | Removes a binding. Matching events then record `unbound`.                                         | `Administrators` | `webhook-bindings remove` |
 

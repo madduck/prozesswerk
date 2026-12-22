@@ -77,6 +77,7 @@ def test_t14_cli_covers_api_and_rotates(
             "/api/v1/definitions",
             "/api/v1/runs",
             "/api/v1/tasks",
+            "/api/v1/webhook-bindings",
         }:
             assert set(request.url.params) <= {"limit", "cursor"}
         elif path == "/api/v1/runs/{id}/events":

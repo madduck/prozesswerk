@@ -54,6 +54,16 @@ _DRAFT = b"""<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
 </definitions>"""
 
 
+def _with_webhooks(count: int) -> bytes:
+    """Return the draft process declaring `count` webhooks, hook-00 onward."""
+    hooks = "".join(
+        f'<pw:webhook name="hook-{n:02d}" events="RunStarted"/>' for n in range(count)
+    )
+    return _DRAFT.replace(
+        b'<pw:webhook name="finance" events="RunStarted"/>', hooks.encode()
+    )
+
+
 def _resolve(host: str) -> list[str]:
     return _ANSWERS[host]
 
@@ -70,11 +80,11 @@ def _transport(engine: Engine) -> httpx2.ASGITransport:
     return httpx2.ASGITransport(app=app)
 
 
-def _setup(engine: Engine) -> tuple[UUID, UUID]:
+def _setup(engine: Engine, document: bytes = _DRAFT) -> tuple[UUID, UUID]:
     """Deploy a designed process as an administrator, and return the two users."""
     data = BytesIO()
     with ZipFile(data, "w") as bundle:
-        bundle.writestr("process.bpmn", _DRAFT)
+        bundle.writestr("process.bpmn", document)
     with Session(engine) as db, db.begin():
         admin = bootstrap(db, "jane", CREDS["password"], at=NOW)
         designers = Group(name="Designers")
@@ -88,6 +98,50 @@ def _setup(engine: Engine) -> tuple[UUID, UUID]:
         db.flush()
         deploy(db, admin, data.getvalue(), uuid4(), NOW, timedelta(hours=1))
         return admin, member.id
+
+
+def test_binding_list_pages_through_declared_names(app_database: Engine) -> None:
+    admin, _ = _setup(app_database, _with_webhooks(60))
+    headers = {
+        "Authorization": f"Bearer {issue_access(SESSIONS, admin, uuid4(), at=NOW)}"
+    }
+
+    async def exercise() -> None:
+        async with httpx2.AsyncClient(
+            transport=_transport(app_database),
+            base_url="https://example.org/api/v1/",
+            headers={**HEADERS, **headers},
+        ) as client:
+            first = (await client.get("webhook-bindings")).json()
+            assert len(first["items"]) == 50
+            assert first["next_cursor"] == f"Draft/{first['items'][-1]['name']}"
+
+            names: list[str] = []
+            cursor = None
+            pages = 0
+            while True:
+                params = {"limit": 25} | ({"cursor": cursor} if cursor else {})
+                page = (await client.get("webhook-bindings", params=params)).json()
+                assert len(page["items"]) <= 25
+                names += [item["name"] for item in page["items"]]
+                pages += 1
+                cursor = page["next_cursor"]
+                if cursor is None:
+                    break
+            assert pages == 3
+            assert names == [f"hook-{n:02d}" for n in range(60)]
+
+            one = (await client.get("webhook-bindings", params={"limit": 1})).json()
+            assert len(one["items"]) == 1 and one["next_cursor"] is not None
+            everything = await client.get("webhook-bindings", params={"limit": 200})
+            assert everything.status_code == 200
+            assert len(everything.json()["items"]) == 60
+            assert everything.json()["next_cursor"] is None
+            for query in ({"limit": 0}, {"limit": 201}, {"cursor": "no-separator"}):
+                refused = await client.get("webhook-bindings", params=query)
+                assert refused.status_code == 422
+
+    asyncio.run(exercise())
 
 
 @pytest.mark.story("US-NTF-05")
@@ -121,7 +175,8 @@ def test_bindings_are_administrator_only_and_secrets_show_once(
                         "status": "unbound",
                         "url": None,
                     }
-                ]
+                ],
+                "next_cursor": None,
             }
             assert listed.headers["cache-control"] == "no-store"
             path = "webhook-bindings/Draft/finance"

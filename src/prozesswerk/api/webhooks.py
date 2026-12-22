@@ -4,7 +4,7 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from sqlalchemy import Engine
 from sqlmodel import Session
 
@@ -43,18 +43,24 @@ def register_webhooks(
     """Register the binding routes, which need the key ring for secrets."""
     current = authentication.current_user
 
-    @app.get("/api/v1/webhook-bindings", responses=problems(401, 403))
+    @app.get("/api/v1/webhook-bindings", responses=problems(401, 403, 422))
     def list_bindings(
-        access: Annotated[Access, Depends(current)], response: Response
+        access: Annotated[Access, Depends(current)],
+        response: Response,
+        limit: Annotated[int, Query(ge=1, le=200)] = 50,
+        cursor: str | None = None,
     ) -> WebhookBindingList:
         response.headers["Cache-Control"] = "no-store"
         try:
             with Session(engine) as db:
-                return WebhookBindingList(
-                    items=[_view(item) for item in bindings(db, access.user_id)]
-                )
+                items, following = bindings(db, access.user_id, limit, cursor)
         except PermissionError:
             raise HTTPException(403) from None
+        except ValueError:
+            raise HTTPException(422) from None
+        return WebhookBindingList(
+            items=[_view(item) for item in items], next_cursor=following
+        )
 
     @app.put(
         "/api/v1/webhook-bindings/{process}/{name}",
