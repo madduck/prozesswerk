@@ -10,7 +10,9 @@ down_revision = "0032"
 def upgrade() -> None:
     """Clear pending attempts, which expire in ten minutes, then add the column."""
     op.execute("DELETE FROM login_attempt")
-    op.add_column("login_attempt", sa.Column("redirect_uri", sa.Text(), nullable=False))
+    op.add_column(
+        "login_attempt", sa.Column("redirect_uri", sa.String(), nullable=False)
+    )
 
 
 def downgrade() -> None:

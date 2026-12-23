@@ -366,7 +366,15 @@ def _revocation_receipt(session: Session) -> None:
 
 
 def _login_attempt(session: Session) -> None:
-    session.add(LoginAttempt(digest=b"d", nonce="n", return_to="/", expires_at=NOW))
+    session.add(
+        LoginAttempt(
+            digest=b"d",
+            nonce="n",
+            return_to="/",
+            redirect_uri="https://example.org/api/v1/auth/callback",
+            expires_at=NOW,
+        )
+    )
     session.flush()
 
 
@@ -642,7 +650,7 @@ def test_downgrade_refuses_stored_data(
     with pytest.raises(DBAPIError, match=message), session.begin_nested():
         _downgrade(session, target)
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0032"
+    assert _revision(session.connection()) == "0033"
 
 
 _CHECKED_TABLE = re.compile(r'FROM\s+"?(\w+)"?')
@@ -706,7 +714,7 @@ def test_downgrade_refuses_rows_breaking_constraint(
         _downgrade(session, target)
     assert error.value.orig.diag.constraint_name == constraint
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0032"
+    assert _revision(session.connection()) == "0033"
 
 
 @pytest.mark.parametrize("target", _TARGETS)

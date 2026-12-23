@@ -137,7 +137,8 @@ def test_discovery_outage_keeps_local_chooser_available(app_database: Engine) ->
         async with httpx2.AsyncClient(
             transport=httpx2.ASGITransport(app=app), base_url=URL
         ) as client:
-            assert (await client.get("login")).status_code == 503
+            login = await client.get("login", params={"callback": CALLBACK})
+            assert login.status_code == 503
             assert "<form" in (await client.get("login?all=1")).text
 
     asyncio.run(exercise())
