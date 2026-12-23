@@ -138,6 +138,10 @@ credentials or fragment.
 
 ## PostgreSQL roles
 
+A reference service, `compose.yaml`, runs PostgreSQL 17 with Docker Compose. Set
+`PWK_DB_NAME` and `PWK_DB_PASSWORD_FILE`, and add your own network for the API.
+It publishes no port. The development override is `compose.dev.yaml` (ADR-0105).
+
 Use a dedicated database and two separate login accounts. In the example,
 `migrator` and `runtime` are existing login accounts. Neither account needs
 superuser or role creation privileges. As the database operator, run this once

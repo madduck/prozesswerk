@@ -6,16 +6,20 @@ Run from the repository root:
 
 Actions:
 
-- init: create the PostgreSQL container, roles and schema. Run it once.
-- start: start the existing container and migrate it.
-- migrate: start the existing container if needed, then apply pending migrations.
+- init: start PostgreSQL with Docker Compose, then create roles and schema.
+  Run it once.
+- start: start the existing database and migrate it.
+- migrate: start the existing database if needed, then apply pending migrations.
 - seed: bootstrap the administrator, create the example team through the API,
   and create the scenario runs. Run it once on an empty installation.
 - scenarios: create the scenario runs in an installation with a team. It does
   nothing if runs already exist.
-- status: show the container state.
-- stop: stop the container. Data is kept.
-- reset: delete the container and its data after you type `reset`.
+- status: show the database state.
+- stop: stop the database. Data is kept.
+- reset: delete the database and its data after you type `reset`.
+
+The database runs from `compose.yaml` and `compose.dev.yaml`. Any Compose v2
+engine works. Set `DOCKER_HOST` if the default socket is not yours.
 
 This script never starts the API server. Write the server settings with
 `init` or `start`, then in another shell run:
@@ -31,7 +35,6 @@ import asyncio
 import os
 import subprocess
 import sys
-import time
 from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
@@ -49,8 +52,18 @@ from prozesswerk.db.engine import database_engine
 from scripts.scenarios import populate
 
 STATE = Path(".dev")
-CID = STATE / "container"
 DB_NAME = "prozesswerk_dev"
+PROJECT = "prozesswerk-dev"
+COMPOSE = [
+    "docker",
+    "compose",
+    "--project-name",
+    PROJECT,
+    "--file",
+    "compose.yaml",
+    "--file",
+    "compose.dev.yaml",
+]
 
 
 async def seed(password: str) -> None:
@@ -121,14 +134,20 @@ async def seed(password: str) -> None:
         ).raise_for_status()
 
 
-def _podman(*args: str, sql: str | None = None) -> str:
-    socket = f"unix://{os.environ['XDG_RUNTIME_DIR']}/podman/podman.sock"
+def _compose(*args: str, sql: str | None = None) -> str:
+    """Run a Compose command for the development database and return its output."""
+    environment = {
+        **os.environ,
+        "PWK_DB_NAME": DB_NAME,
+        "PWK_DB_PASSWORD_FILE": str((STATE / "postgres").resolve()),
+    }
     return subprocess.run(
-        ["podman", "--remote", "--url", socket, *args],
+        [*COMPOSE, *args],
         input=sql,
         text=True,
         stdout=subprocess.PIPE,
         check=True,
+        env=environment,
     ).stdout.strip()
 
 
@@ -155,39 +174,27 @@ def _write_server_env() -> None:
     (STATE / "server.env").write_text("\n".join(lines) + "\n")
 
 
-def _state() -> str:
-    return _podman("inspect", "--format", "{{.State.Status}}", CID.read_text())
+def _exists() -> bool:
+    return _compose("ps", "--all", "--quiet", "postgres") != ""
+
+
+def _running() -> bool:
+    return _compose("ps", "--status", "running", "--quiet", "postgres") != ""
 
 
 def _in_process() -> str:
     """Point this process at the database and return the shared password."""
-    if not CID.exists() or _state() != "running":
+    if not _running():
         raise SystemExit("Run scripts.db start first.")
     os.environ.update(_environment())
     return (STATE / "password").read_text().strip()
 
 
-def _wait_ready(cid: str) -> None:
-    for _ in range(60):
-        try:
-            _podman(
-                "exec",
-                cid,
-                "pg_isready",
-                "-h",
-                "127.0.0.1",
-                "-U",
-                "postgres",
-                "-d",
-                DB_NAME,
-            )
-            return
-        except subprocess.CalledProcessError:
-            time.sleep(0.5)
-    raise SystemExit("PostgreSQL did not start.")
+def _start_database() -> None:
+    _compose("up", "--detach", "--wait", "postgres")
 
 
-def _create_roles(cid: str) -> None:
+def _create_roles() -> None:
     sql = ""
     for role, grant in [
         ("migrator", "prozesswerk_owner"),
@@ -199,10 +206,10 @@ def _create_roles(cid: str) -> None:
     sql += """REVOKE CREATE ON SCHEMA public FROM PUBLIC;
     GRANT USAGE, CREATE ON SCHEMA public TO prozesswerk_owner;
     GRANT USAGE ON SCHEMA public TO prozesswerk_app, prozesswerk_data;"""
-    _podman(
+    _compose(
         "exec",
-        "-i",
-        cid,
+        "-T",
+        "postgres",
         "psql",
         "-U",
         "postgres",
@@ -226,7 +233,7 @@ def _migrate() -> None:
 
 
 def _init() -> None:
-    if CID.exists():
+    if _exists():
         raise SystemExit("The database exists. Run scripts.db start, or reset first.")
     for name in ("postgres", "password", "key"):
         (STATE / name).write_text(token_hex(32) + "\n")
@@ -234,33 +241,16 @@ def _init() -> None:
     password = (STATE / "postgres").read_text()
     for role in ("runtime", "reader", "migrator"):
         (STATE / role).write_text(password)
-    os.environ["POSTGRES_PASSWORD"] = password.strip()
-    cid = _podman(
-        "run",
-        "--pull=never",
-        "-d",
-        "-p",
-        "127.0.0.1:15433:5432",
-        "-e",
-        "POSTGRES_PASSWORD",
-        "-e",
-        f"POSTGRES_DB={DB_NAME}",
-        "docker.io/library/postgres:17",
-    )
-    CID.write_text(cid)
-    del os.environ["POSTGRES_PASSWORD"]
-    _wait_ready(cid)
-    _create_roles(cid)
+    _start_database()
+    _create_roles()
     _migrate()
     _write_server_env()
 
 
 def _migrate_existing() -> None:
-    if not CID.exists():
+    if not _exists():
         raise SystemExit("Run scripts.db init first.")
-    cid = CID.read_text()
-    _podman("start", cid)
-    _wait_ready(cid)
+    _start_database()
     _migrate()
 
 
@@ -287,21 +277,24 @@ def _scenarios() -> None:
 
 
 def _stop() -> None:
-    if CID.exists():
-        _podman("stop", CID.read_text())
+    if _exists():
+        _compose("stop", "postgres")
 
 
 def _reset() -> None:
     if input("Delete this development database? Type reset: ") != "reset":
         raise SystemExit("Cancelled.")
-    if CID.exists():
-        _podman("rm", "-f", "-v", CID.read_text())
-        CID.unlink()
+    if _exists():
+        _compose("down", "--volumes")
     (STATE / "server.env").unlink(missing_ok=True)
 
 
 def _status() -> None:
-    print("PostgreSQL 127.0.0.1:15433:", _state() if CID.exists() else "not created")
+    if not _exists():
+        state = "not created"
+    else:
+        state = "running" if _running() else "stopped"
+    print("PostgreSQL 127.0.0.1:15433:", state)
 
 
 def _main() -> None:
@@ -325,8 +318,6 @@ def _main() -> None:
     for name in list(os.environ):
         if name.startswith("PROZESSWERK_"):
             del os.environ[name]
-    if _podman("info", "--format", "{{.Host.Security.Rootless}}") != "true":
-        raise SystemExit("Use rootless Podman.")
     match action:
         case "init":
             _init()

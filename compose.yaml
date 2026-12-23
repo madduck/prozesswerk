@@ -1,0 +1,33 @@
+# PostgreSQL 17 for Prozesswerk. Set these variables before you run it:
+#
+#   PWK_DB_NAME           the database to create on first start
+#   PWK_DB_PASSWORD_FILE  a file holding the superuser password
+#
+# The service publishes no port. compose.dev.yaml adds a loopback port for
+# development. Any Compose v2 engine works. Point DOCKER_HOST at its socket if
+# the default is not the one you use.
+name: prozesswerk
+
+services:
+  postgres:
+    image: docker.io/library/postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${PWK_DB_NAME:?set PWK_DB_NAME}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U postgres -d "$$POSTGRES_DB"']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+secrets:
+  postgres_password:
+    file: ${PWK_DB_PASSWORD_FILE:?set PWK_DB_PASSWORD_FILE}
+
+volumes:
+  data:

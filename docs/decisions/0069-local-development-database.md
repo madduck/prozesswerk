@@ -26,3 +26,6 @@ development containers need a reset to use the new name.
 - 2026-12-22: `init` keeps the superuser password in `.dev/postgres` and gives
   every database role the same password, so that the database tests can use this
   server. They create their own databases and never use `prozesswerk_dev`.
+- 2026-12-23: The launcher runs PostgreSQL with Docker Compose instead of a
+  container engine's command-line tool (ADR-0105). The database name is
+  unchanged.

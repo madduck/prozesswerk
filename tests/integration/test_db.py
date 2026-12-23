@@ -41,20 +41,19 @@ def test_init_uses_named_development_database(
     """Use the same database for provisioning, migrations and application access."""
     monkeypatch.chdir(tmp_path)
     Path(".dev").mkdir()
-    podman = Mock(return_value="dev-container")
-    monkeypatch.setattr(db, "_podman", podman)
+    compose = Mock(return_value="")
+    monkeypatch.setattr(db, "_compose", compose)
     monkeypatch.setattr(db, "token_hex", lambda _: "dev-password")
-    monkeypatch.setenv("POSTGRES_PASSWORD", "unused")
     migrate = Mock()
     monkeypatch.setattr(db.subprocess, "run", migrate)
 
     db._init()
 
-    assert "POSTGRES_DB=prozesswerk_dev" in podman.call_args_list[0].args
-    podman.assert_any_call(
+    compose.assert_any_call("up", "--detach", "--wait", "postgres")
+    compose.assert_any_call(
         "exec",
-        "-i",
-        "dev-container",
+        "-T",
+        "postgres",
         "psql",
         "-U",
         "postgres",
@@ -75,6 +74,18 @@ def test_init_uses_named_development_database(
         assert db._url(role) == (
             f"postgresql+psycopg://{role}:dev-password@127.0.0.1:15433/prozesswerk_dev"
         )
+
+
+def test_init_refuses_an_existing_database(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A second init must not replace the roles and passwords of the first."""
+    monkeypatch.chdir(tmp_path)
+    Path(".dev").mkdir()
+    monkeypatch.setattr(db, "_compose", Mock(return_value="existing-container"))
+
+    with pytest.raises(SystemExit, match="The database exists"):
+        db._init()
 
 
 def test_server_env_survives_a_shell_round_trip(
@@ -105,17 +116,12 @@ def test_scenarios_use_the_running_database_without_a_server(
     """Populate through the API, with the database running and no server started."""
     monkeypatch.chdir(tmp_path)
     Path(".dev").mkdir()
-    Path(".dev/container").write_text("dev-container")
     Path(".dev/password").write_text("dev-password\n")
     Path(".dev/key").write_text("dev-signing-key\n")
     monkeypatch.setattr(sys, "argv", ["db", "scenarios"])
     monkeypatch.setattr(os, "environ", {})
     monkeypatch.setattr(os, "umask", Mock())
-    monkeypatch.setattr(
-        db,
-        "_podman",
-        Mock(side_effect=lambda *args: "true" if "info" in args else "running"),
-    )
+    monkeypatch.setattr(db, "_compose", Mock(return_value="running-container"))
     monkeypatch.setattr(db, "_url", lambda role: f"dev-database-{role}")
     init = Mock()
     monkeypatch.setattr(db, "_init", init)

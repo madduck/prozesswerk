@@ -1,0 +1,36 @@
+# ADR-0105: Run PostgreSQL with Docker Compose
+
+- **Status:** Accepted
+- **Specs:** `docs/repository-setup.md`, `docs/operations.md`, `docs/testing.md`
+- **Date:** 2026-12-23
+
+## Context
+
+The development launcher started PostgreSQL through one container engine's
+remote command-line tool and its socket. The setup could not be repeated on
+another engine, and production had no reference definition at all. A deployment
+needs the same service with other settings: a database name, a password from a
+file, and no published port.
+
+## Decision
+
+`compose.yaml` defines the PostgreSQL 17 service. Its parameters come from the
+environment: `PWK_DB_NAME` names the database, and `PWK_DB_PASSWORD_FILE` points
+at a file that holds the superuser password. The service publishes no port.
+`compose.dev.yaml` publishes port 15433 on the loopback interface for
+development. `scripts.db` runs `docker compose` with both files and the project
+name `prozesswerk-dev`. Any Compose v2 engine works, selected by `DOCKER_HOST`.
+
+## Consequences
+
+Development and production use one definition. Production adds the variables and
+its own network, and it never sees the development port. Passwords reach the
+container as files, not as environment values.
+
+The operator needs Compose v2. The launcher no longer checks that the engine
+runs rootless. A container from the old launcher is not managed by Compose, so
+the operator removes it with the engine before `init`.
+
+## History
+
+- 2026-12-23: Accepted.
