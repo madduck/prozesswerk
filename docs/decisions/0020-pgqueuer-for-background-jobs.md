@@ -40,9 +40,8 @@ reports successful completion. The test uses public PgQueuer operations only.
 This verifies redelivery, not exactly-once execution. It does not resolve an
 external call that started before the first worker stopped (ADR-0042).
 
-For rootless Podman, use the
-[test instructions](../repository-setup.md#run-the-tests). With Docker running
-and the test images available, run
+Use the [test instructions](../repository-setup.md#run-the-tests). With Docker
+running and the test images available, run
 `uv run pytest tests/integration/test_pgqueuer.py --no-cov`. Before commit, the
 writer must see both rows and a second connection must see neither. After
 commit, the second connection must see both. After rollback, it must see
@@ -54,6 +53,6 @@ neither.
 
 - 2026-12-13: Accepted.
 - 2026-12-14: Added the commit and rollback tests. Both stopped at Docker setup.
-- 2026-12-15: The rootless Podman socket was unreachable. Verification remains
-  open.
+- 2026-12-15: The container engine's socket was unreachable. Verification
+  remains open.
 - 2026-12-15: Verified atomic enqueue with an ORM flush and a second connection.

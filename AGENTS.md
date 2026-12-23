@@ -161,12 +161,12 @@ bound. Changing it requires updating `docs/auth.md` and this file together.
   OIDC provider with a generated JWKS key. Never test against a live IdP.
 - Run the migration tests after any model change.
 - Database tests start PostgreSQL 17 in a container and connect over a Unix
-  socket in `/pwk`, so no host port is published. On rootless Podman, follow the
-  `podman-database-tests` skill in `.agents/skills/`. In a sandbox, do not
-  control systemd or the Podman service. If the Podman socket is missing or
-  fails, run the database tests at once against the development server on port
-  15433 (skill step 1a). Do not ask the user to start Podman first. Do not stop
-  or remove containers you did not start.
+  socket in `/pwk`, so no host port is published. Follow the `database-tests`
+  skill in `.agents/skills/`. In a sandbox, do not start, stop or restart the
+  container engine or its service. If its socket is missing or fails, run the
+  database tests at once against the development server on port 15433 (skill
+  step 1a). Do not ask the user to start the engine first. Do not stop or remove
+  containers you did not start.
 - The development database on port 15433 belongs to the agent. The agent may
   delete its data, reinitialise it, migrate it, and seed it. Its passwords are
   in `.dev/`.

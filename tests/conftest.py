@@ -18,7 +18,7 @@ from testcontainers.core.wait_strategies import LogMessageWaitStrategy
 
 from scripts.check_stories import ROOT, story_errors
 
-# The Podman host runs the container, so the socket directory must be bind-mounted
+# The container engine runs the container, so the socket directory must be bind-mounted
 # into this sandbox at the same path. Each run gets its own directory inside it.
 SOCKET_DIR = Path(os.environ["XDG_RUNTIME_DIR"]) / "pwk"
 # Read here: the autouse fixture below removes PROZESSWERK_* variables per test.
