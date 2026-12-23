@@ -58,13 +58,14 @@ async def _nothing(ws: ClientConnection) -> None:
 async def _lose_listeners(
     postgres: Engine, sockets: Sequence[ClientConnection]
 ) -> None:
-    """Drop every listener; each socket must then close with code 1012."""
+    """Drop this test's listeners; each socket must then close with code 1012."""
     with postgres.connect() as db, db.begin():
         db.execute(
             text(
                 "SELECT pg_terminate_backend(pid) FROM pg_stat_activity"
-                " WHERE query = 'LISTEN pw_run'"
-            )
+                " WHERE query = 'LISTEN pw_run' AND datname = :name"
+            ),
+            {"name": f"{postgres.url.database}_app"},
         )
     for ws in sockets:
         with pytest.raises(ConnectionClosedError) as closed:
@@ -301,8 +302,9 @@ def test_named_people_hear_about_the_run(
                     db.execute(
                         text(
                             "SELECT pg_terminate_backend(pid) FROM pg_stat_activity"
-                            " WHERE query = 'LISTEN pw_run'"
-                        )
+                            " WHERE query = 'LISTEN pw_run' AND datname = :name"
+                        ),
+                        {"name": app_database.url.database},
                     )
                 for ws in (ben_ws, emily, joe):
                     with pytest.raises(ConnectionClosedError) as closed:
