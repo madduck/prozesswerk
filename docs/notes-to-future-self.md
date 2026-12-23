@@ -137,8 +137,6 @@ retention rule that requires it.
   the active key, then retires the old key and records it in the system log
   (ADR-0054). Until then, an operator re-binds the bindings that still use a
   retired key. Trigger: first key rotation of the secrets ring.
-- **Paged binding list.** `GET /webhook-bindings` returns everything. Trigger: a
-  deployment declares enough webhooks to make one response large.
 
 ## Deferred from the voting design
 
