@@ -105,17 +105,17 @@ def test_permissions_and_missing_targets(app_database: Engine, admin: UUID) -> N
         db.add(other)
         add_local_membership(db, admin, other.id, ADMINS, at=WHEN)
         with pytest.raises(PermissionError):
-            list_users(db, other.id)
+            list_users(db, other.id, 50, None)
         with pytest.raises(ValueError, match="last_active_administrator"):
             remove_local_membership(db, admin, admin, ADMINS, at=WHEN)
-        assert len(list_users(db, admin)) == 2
+        assert len(list_users(db, admin, 50, None)) == 2
 
 
 def test_oidc_grant_survives_and_rollback_is_atomic(
     app_database: Engine, admin: UUID
 ) -> None:
     with Session(app_database) as db:
-        group = list_groups(db, admin)[0]
+        group = list_groups(db, admin, 50, None)[0]
         db.add(GroupMembership(user_id=admin, group_id=group.id, source=Source.oidc))
         db.flush()
         assert remove_local_membership(db, admin, admin, ADMINS, at=WHEN)
@@ -123,7 +123,7 @@ def test_oidc_grant_survives_and_rollback_is_atomic(
         create_group(db, admin, "temporary", at=WHEN)
         db.rollback()
         assert db.exec(select(GroupMembership.source)).one() == Source.local
-        assert [g.name for g in list_groups(db, admin)] == [ADMINS]
+        assert [g.name for g in list_groups(db, admin, 50, None)] == [ADMINS]
         assert (
             db.exec(select(SystemEvent.type)).one() == SystemEventType.AdminBootstrapped
         )

@@ -87,6 +87,7 @@ def test_my_tasks_sort_by_deadline_then_start_then_task_id(
         await request("jane", "get", "tasks?limit=0", 422)
         await request("jane", "get", "tasks?limit=201", 422)
         await request("jane", "get", "tasks?cursor=not-a-cursor", 422)
+        await request("jane", "get", "runs?cursor=not-a-cursor", 422)
         await request("jane", "get", f"tasks?cursor={runs[0]}", 422)
 
     asyncio.run(exercise())
