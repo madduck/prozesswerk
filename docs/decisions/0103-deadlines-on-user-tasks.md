@@ -1,6 +1,6 @@
 # ADR-0103: Deadlines on user tasks
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Specs:** `docs/processes.md`, `docs/data-model.md`, `docs/api.md`, once
   accepted
 - **Date:** 2026-12-23
@@ -32,7 +32,9 @@ This is a proposal. Nothing here is built.
 3. When the job runs, it locks the activation. If the activation is already
    closed, the job does nothing. Otherwise it closes the step with the reason
    `deadline`, and the outcome follows from the count:
-   - A voting step with quorum closes as `ok`, which is the normal outcome.
+   - A voting step with quorum closes as `ok`, which is the normal outcome. This
+     includes a round that reached quorum and waits for confirmation
+     (`pw:close`, ADR-0040). The deadline never expires such a round.
    - A voting step below quorum closes as `expired` (ADR-0040).
    - A work step closes as `expired`. The run then follows the sequence flow
      that the timer labels `expired`, and outstanding tasks are cancelled.
@@ -51,20 +53,19 @@ This is a proposal. Nothing here is built.
 - Expiry cannot be undone in this version. Reverts (planned) would need their
   own rule for an expired step.
 - Not in this version: reminders, reassignment, escalation strategies
-  (ADR-0022's catalogue), business hours (ADR-0028), and a worker of its own.
+  (ADR-0022's catalogue, in a later ADR), business hours (ADR-0028), and a
+  worker of its own.
 - Werkbank can show `deadline_at` as soon as the engine writes it. The task
   lists already sort on it.
 
-## Open questions
+## Resolved questions
 
-1. Should the first version include escalation strategies (reassign, notify)
-   alongside the `expired` flow, or only the flow? Recommendation: only the
-   flow. Strategies follow in their own change.
-2. A round with quorum that still waits for confirmation (`pw:close`) is not
-   built yet. When it is, its deadline must close it as `ok`, not `expired`.
-   Should that rule be written here now, or with confirmation? Recommendation:
-   write it here, so the rule is fixed before the feature exists.
+1. The first version routes the `expired` flow only. Escalation strategies come
+   later, in their own change.
+2. The confirmation rule is part of this decision (see step 3), so it is fixed
+   before the confirmation feature exists.
 
 ## History
 
 - 2026-12-23: Proposed.
+- 2026-12-23: Accepted, with the first version limited to the `expired` flow.
