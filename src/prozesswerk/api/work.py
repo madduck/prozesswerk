@@ -33,6 +33,7 @@ from .schemas import (
     CancelRun,
     Deliverables,
     EventPage,
+    RenameRun,
     ReplayReport,
     RunPage,
     RunTaskList,
@@ -96,7 +97,9 @@ def _command(
 
     def act() -> Run:
         if isinstance(body, StartRun):
-            return execution.start(db, body.definition_id, access, at, body.kickoff)
+            return execution.start(
+                db, body.definition_id, access, at, body.kickoff, body.name
+            )
         assert task_id is not None
         return execution.submit(
             db, task_id, access, body.head_seq, body.data, at, proxy_reason=body.reason
@@ -243,6 +246,25 @@ def register_work(
             return queries.run_tasks(db, access.user_id, id, limit, cursor)
         except ValueError:
             raise HTTPException(422) from None
+
+    @app.post("/api/v1/runs/{id}/name", responses=problems(401, 403, 404, 409, 422))
+    def rename(
+        id: UUID, body: RenameRun, key: Key, access: Principal, db: Database
+    ) -> RunView:
+        at = clock()
+        digest = sha256(
+            json.dumps({"run": str(id), "name": body.name}, sort_keys=True).encode()
+        ).digest()
+        return _receipted(
+            db,
+            access,
+            key,
+            "rename",
+            digest,
+            at,
+            retention,
+            lambda: execution.rename(db, id, access, body.name, at),
+        )
 
     @app.get("/api/v1/runs/{id}/events", responses=problems(401, 403, 404, 422))
     def events(

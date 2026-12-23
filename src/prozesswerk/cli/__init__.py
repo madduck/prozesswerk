@@ -19,6 +19,7 @@ from ..api.schemas import (
     Deliverables,
     EventPage,
     LocalCredentials,
+    RenameRun,
     ReplayReport,
     RunTaskList,
     RunView,
@@ -226,17 +227,46 @@ def start_run(
         str | None,
         typer.Option(help=_("Kickoff values as a JSON object, for its start form.")),
     ] = None,
+    name: Annotated[
+        str | None,
+        typer.Option(help=_("A name for the run, 1 to 120 characters.")),
+    ] = None,
     idempotency_key: UUID | None = None,
     server: Server = None,
 ) -> None:
     """Start a run and show its progress."""
     try:
         body = StartRun.model_validate(
-            {"definition_id": definition_id, "kickoff": json.loads(data or "{}")}
+            {
+                "definition_id": definition_id,
+                "kickoff": json.loads(data or "{}"),
+                "name": name,
+            }
         )
     except ValueError:
         raise typer.BadParameter(_("--data must be a JSON object.")) from None
     client.run(client.RunChange("runs", body, idempotency_key or uuid4()), server)
+
+
+@runs.command("rename", help=_("Give a run a new name. Only its starter may do so."))
+def rename_run(
+    run_id: UUID,
+    name: Annotated[str, typer.Argument(help=_("The new name, 1 to 120 characters."))],
+    idempotency_key: UUID | None = None,
+    server: Server = None,
+) -> None:
+    """Rename a run and show it (its starter only)."""
+    try:
+        body = RenameRun.model_validate({"name": name})
+    except ValueError:
+        raise typer.BadParameter(
+            _("Enter 1 to 120 characters that are not all blank."),
+            param_hint="NAME",
+        ) from None
+    client.run(
+        client.RunChange(f"runs/{run_id}/name", body, idempotency_key or uuid4()),
+        server,
+    )
 
 
 @runs.command("list", help=_("List visible runs."))

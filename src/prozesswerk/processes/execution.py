@@ -273,6 +273,7 @@ def start(
     access: Access,
     at: datetime,
     kickoff: dict[str, object] | None = None,
+    name: str | None = None,
 ) -> Run:
     """Check the start rule, validate kickoff data and open the first assignments.
 
@@ -302,6 +303,7 @@ def start(
     run = Run(
         definition_id=definition_id,
         starter_id=access.user_id,
+        name=name,
         status="running",
         head_seq=0,
         started_at=at,
@@ -309,6 +311,8 @@ def start(
     db.add(run)
     db.flush()
     payload: dict[str, object] = {}
+    if name is not None:
+        payload["name"] = name
     if kickoff:
         record = DataRecord(
             run_id=run.id,
@@ -382,6 +386,23 @@ def archive(db: Session, run_id: UUID, access: Access, at: datetime) -> Run:
         raise RequestConflict("run_not_cancelled")
     run.status = "archived"
     _event(db, run, at, "RunArchived", access)
+    return run
+
+
+def rename(db: Session, run_id: UUID, access: Access, name: str, at: datetime) -> Run:
+    """Give a run a new name, as its starter only, and record the change (ADR-0102).
+
+    Raises:
+        PermissionError: The caller did not start the run.
+        LookupError: The run does not exist.
+    """
+    run = db.get(Run, run_id, with_for_update=True, populate_existing=True)
+    if run is None:
+        raise LookupError
+    if run.starter_id != access.user_id:
+        raise PermissionError
+    run.name = name
+    _event(db, run, at, "RunRenamed", access, name=name)
     return run
 
 

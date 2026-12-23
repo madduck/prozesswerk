@@ -57,6 +57,7 @@ from ..api.schemas import (
     LocalCredentials,
     Pending,
     RefreshRequest,
+    RenameRun,
     ReplayReport,
     RevokeRequest,
     RevokeResult,
@@ -169,7 +170,7 @@ class RunChange:
     """Start a run or submit work with a retry key."""
 
     endpoint: str
-    body: StartRun | Submission | CancelRun | None
+    body: StartRun | Submission | CancelRun | RenameRun | None
     key: UUID
 
 

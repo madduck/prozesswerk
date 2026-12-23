@@ -22,6 +22,7 @@ RUN = {
     "id": ID,
     "definition_id": ID,
     "starter_id": ID,
+    "name": None,
     "status": "running",
     "head_seq": 3,
     "started_at": "2026-01-01T00:00:00Z",
@@ -61,11 +62,16 @@ def test_start_rejects_malformed_kickoff(data: str) -> None:
 @pytest.mark.parametrize(
     "args, url, body, reply",
     [
-        (["runs", "start", ID], "runs", {"definition_id": ID, "kickoff": {}}, RUN),
+        (
+            ["runs", "start", ID],
+            "runs",
+            {"definition_id": ID, "kickoff": {}, "name": None},
+            RUN,
+        ),
         (
             ["runs", "start", ID, "--data", '{"note":"x"}'],
             "runs",
-            {"definition_id": ID, "kickoff": {"note": "x"}},
+            {"definition_id": ID, "kickoff": {"note": "x"}, "name": None},
             RUN,
         ),
         (
@@ -79,6 +85,18 @@ def test_start_rejects_malformed_kickoff(data: str) -> None:
             "runs?limit=50&team=Editors",
             None,
             {"items": [RUN], "next_cursor": None},
+        ),
+        (
+            ["runs", "rename", ID, "Q1 budget"],
+            f"runs/{ID}/name",
+            {"name": "Q1 budget"},
+            RUN,
+        ),
+        (
+            ["runs", "start", ID, "--name", "Q1 budget"],
+            "runs",
+            {"definition_id": ID, "kickoff": {}, "name": "Q1 budget"},
+            RUN,
         ),
         (
             ["runs", "cancel", ID, "--reason", "Superseded"],
@@ -209,6 +227,13 @@ def test_command(
 def test_cancel_rejects_blank_reason(reason: str) -> None:
     """Refuse a blank reason before any request is sent."""
     result = CliRunner().invoke(app, ["runs", "cancel", ID, "--reason", reason])
+    assert result.exit_code == 2, result.output
+
+
+@pytest.mark.parametrize("name", ["", "   ", "x" * 121])
+def test_rename_rejects_names_the_engine_refuses(name: str) -> None:
+    """Refuse a blank or too long name before any request is sent."""
+    result = CliRunner().invoke(app, ["runs", "rename", ID, name])
     assert result.exit_code == 2, result.output
 
 

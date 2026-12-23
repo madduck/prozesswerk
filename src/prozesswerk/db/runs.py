@@ -17,6 +17,7 @@ RUN_EVENT_TYPES = (
     "RunCompleted",
     "RunCancelled",
     "RunArchived",
+    "RunRenamed",
 )
 
 
@@ -32,10 +33,14 @@ class Run(SQLModel, table=True):
             "(status = 'completed') = (completed_at IS NOT NULL)", name="run_completion"
         ),
         sa.CheckConstraint("head_seq >= 0", name="run_head"),
+        sa.CheckConstraint(
+            "name IS NULL OR char_length(name) BETWEEN 1 AND 120", name="run_name"
+        ),
     )
     id: UUID = Field(default_factory=uuid4, primary_key=True)
     definition_id: UUID = Field(foreign_key="definition.id")
     starter_id: UUID = Field(foreign_key="user.id")
+    name: str | None = Field(default=None, sa_type=sa.Text)
     status: str = Field(sa_type=sa.Text)
     head_seq: int
     started_at: datetime = Field(sa_type=sa.DateTime(timezone=True))

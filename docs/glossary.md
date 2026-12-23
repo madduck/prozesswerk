@@ -153,6 +153,9 @@ round. The activation holds the round’s state (ADR-0044).
 **Run.** One execution of a definition, started by a starter. Runs are the thing
 people follow and the thing audit reads (ADR-0013).
 
+**Run name.** An optional label that the starter gives a run, at the start or
+later. It is not form data, and each change is an event (ADR-0102).
+
 **Run status.** `running` or `completed`. `parked` is planned. A projection of
 the run's events.
 

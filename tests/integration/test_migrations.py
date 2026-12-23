@@ -232,11 +232,12 @@ def _definition(session: Session) -> Definition:
     return row
 
 
-def _run(session: Session, status: str = "running") -> Run:
+def _run(session: Session, status: str = "running", name: str | None = None) -> Run:
     definition = _definition(session)
     row = Run(
         definition_id=definition.id,
         starter_id=definition.deployed_by,
+        name=name,
         status=status,
         head_seq=1,
         started_at=NOW,
@@ -527,6 +528,18 @@ _GUARDS = [
         id="0031-deadlines",
     ),
     pytest.param(
+        "0031",
+        partial(_run, name="Named"),
+        "Cannot drop run names",
+        id="0032-run-names",
+    ),
+    pytest.param(
+        "0031",
+        partial(_run_event, event_type="RunRenamed"),
+        "Cannot drop run names",
+        id="0032-rename-events",
+    ),
+    pytest.param(
         "0004",
         _login_failures,
         "Cannot drop login failure counters",
@@ -629,7 +642,7 @@ def test_downgrade_refuses_stored_data(
     with pytest.raises(DBAPIError, match=message), session.begin_nested():
         _downgrade(session, target)
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0031"
+    assert _revision(session.connection()) == "0032"
 
 
 _CHECKED_TABLE = re.compile(r'FROM\s+"?(\w+)"?')
@@ -693,7 +706,7 @@ def test_downgrade_refuses_rows_breaking_constraint(
         _downgrade(session, target)
     assert error.value.orig.diag.constraint_name == constraint
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0031"
+    assert _revision(session.connection()) == "0032"
 
 
 @pytest.mark.parametrize("target", _TARGETS)

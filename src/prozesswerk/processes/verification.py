@@ -29,12 +29,33 @@ def compare(
     assigned: dict[UUID, Task] = {}
     completed: list[str] = []
     named: dict[UUID, int] = {}
-    stream = iter(events)
     seq = 0
+    name: str | None = None
+
+    def skip_renames() -> None:
+        # A rename changes no step or task, so it only moves the position (ADR-0102).
+        nonlocal seq, name
+        while seq >= 1 and seq < len(events) and events[seq].type == "RunRenamed":
+            rename = events[seq]
+            seq += 1
+            if (
+                rename.seq,
+                rename.definition_id,
+                rename.payload["schema_version"] == 1,
+            ) != (seq, run.definition_id, True):
+                raise ValueError
+            name = str(rename.payload["name"])
+
+    def at_end() -> bool:
+        skip_renames()
+        return seq == len(events)
 
     def take(kind: str, versions: tuple[int, ...] = (1,)) -> Event:
         nonlocal seq
-        event = next(stream)
+        skip_renames()
+        if seq >= len(events):
+            raise ValueError
+        event = events[seq]
         seq += 1
         if (
             event.seq,
@@ -49,6 +70,7 @@ def compare(
         first = take("RunStarted")
         if first.payload["version"] != version or first.actor_id is None:
             raise ValueError
+        name = None if first.payload.get("name") is None else str(first.payload["name"])
         rebuilt = Run(
             id=run.id,
             definition_id=first.definition_id,
@@ -56,11 +78,13 @@ def compare(
             status="running",
             started_at=first.recorded_at,
             head_seq=len(events),
+            name=name,
         )
         cause = first
         parent = None
         fresh = False
         while True:
+            skip_renames()
             progress = replay(xml, completed)
             active = {a.step_id for a in opened.values() if a.status == "open"}
             pending = set(progress.ready) - active
@@ -130,10 +154,10 @@ def compare(
             if progress.finished:
                 rebuilt.status = "completed"
                 rebuilt.completed_at = take("RunCompleted").recorded_at
-                if seq != len(events):
+                if not at_end():
                     raise ValueError
                 break
-            if seq == len(events):
+            if at_end():
                 break
             if events[seq].type == "RunCancelled":
                 take("RunCancelled")
@@ -142,10 +166,10 @@ def compare(
                     if task.status == "waiting":
                         task.status = "cancelled"
                         task.closed_seq = seq
-                if seq < len(events):
+                if not at_end():
                     take("RunArchived")
                     rebuilt.status = "archived"
-                if seq != len(events):
+                if not at_end():
                     raise ValueError
                 break
             event = take("TaskSubmitted", (1, 2))
@@ -203,8 +227,9 @@ def compare(
                 ):
                     raise ValueError
             completed.append(activation.step_id)
-    except (StopIteration, KeyError, ValueError, TypeError, AttributeError):
+    except (KeyError, ValueError, TypeError, AttributeError):
         return ["events"]
+    rebuilt.name = name
     if rebuilt.model_dump() != run.model_dump():
         problems.add("run")
     if {a.id: a.model_dump() for a in activations} != {

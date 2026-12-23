@@ -714,10 +714,10 @@ Each run has an append-only event log keyed by `(run_id, seq)`. A unique
 constraint on that pair guards concurrent writers.
 
 Each event records its type, payload, actor identity, session id, recorded time,
-and definition version. Payloads carry a schema version. Nine event types are
+and definition version. Payloads carry a schema version. Ten event types are
 written today: `RunStarted`, `StepActivated`, `TaskCreated`, `TaskSubmitted`,
-`ActivationClosed`, `StepCompleted`, `RunCancelled`, `RunArchived` and
-`RunCompleted`. Rows marked Planned are not written yet.
+`ActivationClosed`, `StepCompleted`, `RunCancelled`, `RunArchived`, `RunRenamed`
+and `RunCompleted`. Rows marked Planned are not written yet.
 
 | Event                    | Recorded when                                                                                                                                                                        |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -742,6 +742,7 @@ written today: `RunStarted`, `StepActivated`, `TaskCreated`, `TaskSubmitted`,
 | `RunReverted`            | Planned. A revert or reopen. Records target, actor, reason and whether the run had completed.                                                                                        |
 | `RunCancelled`           | An administrator cancels a running run. Records the reason and the administrator (ADR-0087).                                                                                         |
 | `RunArchived`            | An administrator archives a cancelled run (ADR-0087).                                                                                                                                |
+| `RunRenamed`             | The starter gives the run a new name. Records the name (ADR-0102).                                                                                                                   |
 | `RunCompleted`           | An end event is reached.                                                                                                                                                             |
 
 Current state is a fold over the log. Projections such as `task`, and planned

@@ -385,6 +385,16 @@ people I named as the actor of a later step, so the right person does the work.
 - The later step's task goes to the chosen person, and the activation records
   the field it came from.
 
+**US-RUN-21. Naming a run.** As a starter, I give a run a name when I start it,
+and I change the name later, so I can tell it apart from other runs of the same
+process.
+
+- The name is optional at start. A run without one shows its process name and
+  start time.
+- Only the starter can rename a run. Anyone else who can see the run is refused.
+- A name has 1 to 120 characters and must not be blank.
+- Each rename is recorded as `RunRenamed`, with the starter as actor (ADR-0102).
+
 **US-RUN-08. Reverting or reopening.** As a current actor, an actor of the
 previous step or the starter, I can send the process back to that step. As the
 starter, I can send it back to any earlier step, and I can reopen a completed

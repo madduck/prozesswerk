@@ -252,6 +252,8 @@ def test_t14_cli_covers_api_and_rotates(
     cancelled = command("runs", "start", definition_id)
     cancelled_id = str(cancelled["id"])
     resource_ids.add(cancelled_id)
+    named = command("runs", "rename", cancelled_id, "Mistaken start")
+    assert named["name"] == "Mistaken start"
     stopped = command("runs", "cancel", cancelled_id, "--reason", "Mistaken start")
     assert stopped["status"] == "cancelled"
     assert command("runs", "archive", cancelled_id)["status"] == "archived"

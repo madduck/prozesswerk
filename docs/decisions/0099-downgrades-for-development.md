@@ -65,6 +65,7 @@ command runs again.
 | 0030                        | Notification history                          | Refuses while any notification exists         |
 | 0030                        | Webhook bindings and their sealed secrets     | Refuses while any binding exists              |
 | 0031                        | Activation deadlines                          | Refuses while any deadline is set             |
+| 0032                        | Run names and rename events                   | Refuses while any run is named or renamed     |
 | 0013, 0015–0018, 0027, 0028 | Event and activation rule narrowing           | Constraint refuses while such rows exist      |
 
 Migrations 0023 and 0024 keep only the constraint check. Their tests pin the

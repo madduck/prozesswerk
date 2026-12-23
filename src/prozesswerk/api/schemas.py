@@ -85,6 +85,9 @@ class StartRun(BaseModel):
     model_config = ConfigDict(extra="forbid")
     definition_id: UUID
     kickoff: StoredData = Field(default_factory=dict)
+    name: StoredText | None = Field(
+        default=None, min_length=1, max_length=120, pattern=r"\S"
+    )
 
 
 class Submission(BaseModel):
@@ -100,6 +103,13 @@ class Submission(BaseModel):
     reason: StoredText | None = Field(
         default=None, min_length=1, max_length=1024, pattern=r"\S"
     )
+
+
+class RenameRun(BaseModel):
+    """A new name for a run, given by its starter (ADR-0102)."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: StoredText = Field(min_length=1, max_length=120, pattern=r"\S")
 
 
 class CancelRun(BaseModel):
@@ -138,6 +148,7 @@ class RunView(BaseModel):
     id: UUID
     definition_id: UUID
     starter_id: UUID
+    name: str | None = None
     status: str
     head_seq: int
     started_at: AwareDatetime
