@@ -1,0 +1,70 @@
+# ADR-0103: Deadlines on user tasks
+
+- **Status:** Proposed
+- **Specs:** `docs/processes.md`, `docs/data-model.md`, `docs/api.md`, once
+  accepted
+- **Date:** 2026-12-23
+
+## Context
+
+An open task or voting round with no response stays open for ever. Only an
+administrator's cancel ends the run. ADR-0022 and ADR-0028 already say that
+deadlines are boundary timers with calendar instants, and ADR-0040 says that a
+round closes as `expired` when its deadline passes without quorum. The column
+`activation.deadline_at` exists (migration 0031), but nothing writes it, and the
+task lists already sort by it (ADR-0098).
+
+The designer's rule is that a vote which has reached quorum must not expire. The
+process continues. The engine counts the votes at the deadline and does not
+depend on anyone closing the round by hand.
+
+## Decision
+
+This is a proposal. Nothing here is built.
+
+1. A boundary timer on a user task sets the deadline. Its duration is ISO 8601,
+   measured from the activation. A duration of one day or more needs a zone,
+   given as `pw:timeZone`, so the deadline is a calendar instant (ADR-0028). An
+   unknown zone is a deploy error.
+2. When the activation opens, the engine stores the instant in `deadline_at` and
+   queues one durable job for it, in the same transaction, as webhook deliveries
+   do (ADR-0093).
+3. When the job runs, it locks the activation. If the activation is already
+   closed, the job does nothing. Otherwise it closes the step with the reason
+   `deadline`, and the outcome follows from the count:
+   - A voting step with quorum closes as `ok`, which is the normal outcome.
+   - A voting step below quorum closes as `expired` (ADR-0040).
+   - A work step closes as `expired`. The run then follows the sequence flow
+     that the timer labels `expired`, and outstanding tasks are cancelled.
+4. The engine records `ActivationClosed` with reason `deadline`, followed by
+   `StepCompleted` with the outcome. Replay checks these the way it checks
+   cancellation.
+5. The job runs in the API process with the webhook consumer, as it does today
+   (ADR-0093). If that process is down, the job runs late. It is not lost. The
+   job uses the stored instant, so replay never reads the clock.
+
+## Consequences
+
+- A designer must route every `expired` outcome. The deploy check rejects a
+  timer with no outgoing flow, as it does for any other unrouted outcome
+  (`docs/processes.md`).
+- Expiry cannot be undone in this version. Reverts (planned) would need their
+  own rule for an expired step.
+- Not in this version: reminders, reassignment, escalation strategies
+  (ADR-0022's catalogue), business hours (ADR-0028), and a worker of its own.
+- Werkbank can show `deadline_at` as soon as the engine writes it. The task
+  lists already sort on it.
+
+## Open questions
+
+1. Should the first version include escalation strategies (reassign, notify)
+   alongside the `expired` flow, or only the flow? Recommendation: only the
+   flow. Strategies follow in their own change.
+2. A round with quorum that still waits for confirmation (`pw:close`) is not
+   built yet. When it is, its deadline must close it as `ok`, not `expired`.
+   Should that rule be written here now, or with confirmation? Recommendation:
+   write it here, so the rule is fixed before the feature exists.
+
+## History
+
+- 2026-12-23: Proposed.
