@@ -34,7 +34,6 @@ The database script never starts the API. In a separate shell, run:
 
 ```sh
 set -a; . ./.env.local; . ./.dev/server.env; set +a
-export PROZESSWERK_FEDERATION__PROVIDER__CALLBACK=http://localhost:5174/api/v1/auth/callback
 uv run --locked fastapi dev --port 8002
 ```
 

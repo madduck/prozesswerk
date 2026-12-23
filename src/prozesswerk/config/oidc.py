@@ -1,6 +1,6 @@
 """Identity provider settings."""
 
-from typing import Annotated, Self
+from typing import Annotated
 from urllib.parse import urlsplit
 
 from pydantic import (
@@ -9,7 +9,6 @@ from pydantic import (
     ConfigDict,
     Field,
     SecretStr,
-    model_validator,
 )
 
 from .dev import allow_http_localhost
@@ -41,21 +40,19 @@ def _validate_url(value: str, *, allow_http_localhost: bool = False) -> str:
 Endpoint = Annotated[str, AfterValidator(_validate_url)]
 
 
+def checked_callback(value: str) -> str:
+    """Check a callback that the browser sent with a login request (ADR-0104)."""
+    return _validate_url(value, allow_http_localhost=allow_http_localhost())
+
+
 class ProviderConfig(BaseModel):
-    """Use deployment settings, not the incoming Host header, for redirects."""
+    """Identify the engine to the identity provider and name its endpoints."""
 
     model_config = ConfigDict(hide_input_in_errors=True)
     issuer: Endpoint = Field(pattern=r"^[^?]+$")
     client_id: str = Field(min_length=1)
     client_secret: SecretStr = Field(min_length=1)
-    callback: str
     scope: str = "openid profile email offline_access"
-
-    @model_validator(mode="after")
-    def validate_callback(self) -> Self:
-        """Require HTTPS for the callback unless the development flag allows localhost."""
-        _validate_url(self.callback, allow_http_localhost=allow_http_localhost())
-        return self
 
 
 class OIDCConfig(BaseModel):

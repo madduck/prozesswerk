@@ -76,11 +76,11 @@ class Provider:
             raise ValueError("oidc_issuer_mismatch")
         return cls(config, metadata, transport)
 
-    def _client(self) -> OAuth2Client:
+    def _client(self, redirect_uri: str | None = None) -> OAuth2Client:
         return OAuth2Client(
             self.config.client_id,
             self.config.client_secret.get_secret_value(),
-            redirect_uri=self.config.callback,
+            redirect_uri=redirect_uri,
             scope=self.config.scope,
             code_challenge_method="S256",
             transport=self.transport,
@@ -88,9 +88,11 @@ class Provider:
             follow_redirects=False,
         )
 
-    def authorize(self, *, state: str, nonce: str, verifier: str) -> str:
+    def authorize(
+        self, *, state: str, nonce: str, verifier: str, redirect_uri: str
+    ) -> str:
         """Build the browser redirect with a SHA-256 PKCE challenge."""
-        with self._client() as client:
+        with self._client(redirect_uri) as client:
             url, _ = client.create_authorization_url(
                 self.metadata.authorization_endpoint,
                 state=state,
@@ -132,9 +134,9 @@ class Provider:
             )
         return LoginTokens.model_validate(tokens)
 
-    def exchange(self, code: str, verifier: str) -> LoginTokens:
-        """Redeem a code with its original verifier over the back channel."""
-        with self._client() as client:
+    def exchange(self, code: str, verifier: str, redirect_uri: str) -> LoginTokens:
+        """Redeem a code with its original verifier and redirect URI."""
+        with self._client(redirect_uri) as client:
             tokens = client.fetch_token(
                 self.metadata.token_endpoint,
                 grant_type="authorization_code",

@@ -88,7 +88,6 @@ def test_fastapi_cli_explains_missing_database_url() -> None:
                 "PROZESSWERK_FEDERATION__PROVIDER__ISSUER": "https://id.example.org",
                 "PROZESSWERK_FEDERATION__PROVIDER__CLIENT_ID": "test",
                 "PROZESSWERK_FEDERATION__PROVIDER__CLIENT_SECRET": "test-only",
-                "PROZESSWERK_FEDERATION__PROVIDER__CALLBACK": "https://example.org/callback",
             },
             (
                 "Check PROZESSWERK_FEDERATION__KEYS__ACTIVE and PROZESSWERK_FEDERATION__KEYS__KEYS. "

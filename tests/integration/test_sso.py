@@ -18,7 +18,7 @@ from prozesswerk.api import create_app
 from prozesswerk.auth.provider import Federation
 from prozesswerk.config.auth import AuthConfig
 from prozesswerk.db.identity import User
-from tests.security.test_provider import CONFIG, METADATA
+from tests.security.test_provider import CALLBACK, CONFIG, METADATA
 
 from .test_api import AUTH, CREDS, HEADERS, NOW, SESSIONS, URL
 from .test_provider_credentials import KEYS
@@ -160,6 +160,7 @@ def test_oidc_browser(app_database: Engine, origin: str) -> None:
         code = body["code"][0]
         exchanges.append(code)
         verifier = body["code_verifier"][0]
+        assert body["redirect_uri"] == [CALLBACK]
         assert query["code_challenge"] == [
             urlsafe_b64encode(sha256(verifier.encode()).digest()).decode().rstrip("=")
         ]
@@ -204,12 +205,15 @@ def test_oidc_browser(app_database: Engine, origin: str) -> None:
 
             async def begin() -> str:
                 nonlocal query
-                response = await client.get("login", params={"return_to": target})
+                response = await client.get(
+                    "login", params={"return_to": target, "callback": CALLBACK}
+                )
                 assert response.status_code == 303
                 assert response.headers["location"].startswith(
                     METADATA["authorization_endpoint"] + "?"
                 )
                 query = parse_qs(urlsplit(response.headers["location"]).query)
+                assert query["redirect_uri"] == [CALLBACK]
                 assert "httponly" in response.headers["set-cookie"].lower()
                 return query["state"][0]
 
@@ -256,3 +260,62 @@ def test_oidc_browser(app_database: Engine, origin: str) -> None:
         return_value={"keys": [{**public, "kid": "test", "alg": "RS256"}]},
     ):
         asyncio.run(exercise())
+
+
+@pytest.mark.story("US-AUTH-01")
+@pytest.mark.parametrize(
+    "callback",
+    [
+        "",
+        "http://example.org/api/v1/auth/callback",
+        "https://user@example.org/api/v1/auth/callback",
+        "https://example.org/api/v1/auth/callback#fragment",
+    ],
+)
+def test_login_refuses_a_callback_the_engine_cannot_use(
+    app_database: Engine, callback: str
+) -> None:
+    app = create_app(
+        app_database,
+        AuthConfig(),
+        SESSIONS,
+        clock=lambda: NOW,
+        federation=Federation(provider=CONFIG, keys=KEYS),
+    )
+
+    async def exercise() -> None:
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url=URL
+        ) as client:
+            response = await client.get(
+                "login", params={"return_to": "/", "callback": callback}
+            )
+            assert response.status_code == 400
+            assert "location" not in response.headers
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.story("US-AUTH-02")
+def test_chooser_link_carries_the_callback(app_database: Engine) -> None:
+    app = create_app(
+        app_database,
+        AuthConfig(),
+        SESSIONS,
+        clock=lambda: NOW,
+        federation=Federation(provider=CONFIG, keys=KEYS),
+    )
+
+    async def exercise() -> None:
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url=URL
+        ) as client:
+            chooser = await client.get(
+                "login", params={"all": 1, "return_to": "/", "callback": CALLBACK}
+            )
+            assert (
+                "callback=https%3A%2F%2Fexample.org%2Fapi%2Fv1%2Fauth%2Fcallback"
+                in (chooser.text)
+            )
+
+    asyncio.run(exercise())

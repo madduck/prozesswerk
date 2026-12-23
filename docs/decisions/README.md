@@ -122,3 +122,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0101](0101-step-names-in-deliverables.md)                      | Step names in a run's deliverables                | Accepted                                                                      |
 | [0102](0102-run-names-set-by-the-starter.md)                    | Run names set by the starter                      | Accepted                                                                      |
 | [0103](0103-deadlines-on-user-tasks.md)                         | Deadlines on user tasks                           | Accepted                                                                      |
+| [0104](0104-callback-from-the-ui.md)                            | OIDC callback sent by the browser                 | Accepted                                                                      |

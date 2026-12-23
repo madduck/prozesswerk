@@ -348,16 +348,17 @@ password changes and administrator-set passwords. Set the same value where
 the value does not invalidate existing passwords. Accounts keep their passwords
 until their holders change them (ADR-0090).
 
-To enable OIDC, set `PROZESSWERK_FEDERATION__PROVIDER__ISSUER`,
-`PROZESSWERK_FEDERATION__PROVIDER__CLIENT_ID` and
-`PROZESSWERK_FEDERATION__PROVIDER__CALLBACK`. Register the exact public URL
+To enable OIDC, set `PROZESSWERK_FEDERATION__PROVIDER__ISSUER` and
+`PROZESSWERK_FEDERATION__PROVIDER__CLIENT_ID`. The browser sends the callback
+URL with each login (ADR-0104). Register the exact public URL
 `https://example.org/api/v1/auth/callback` with the provider, replacing the
-host. Supply `PROZESSWERK_FEDERATION__PROVIDER__CLIENT_SECRET` through the
-secret store. Set `PROZESSWERK_FEDERATION__KEYS__ACTIVE` to the current key ID.
-Supply `PROZESSWERK_FEDERATION__KEYS__KEYS` as a secret JSON object that maps
-key IDs to base64-encoded random 32-byte keys. If a value is not valid base64 or
-does not decode to exactly 32 bytes, the server refuses to start. Retain old
-keys until rotation finishes. The server discovers endpoints on first use. Set
+host. The provider sends codes only to registered URLs. Supply
+`PROZESSWERK_FEDERATION__PROVIDER__CLIENT_SECRET` through the secret store. Set
+`PROZESSWERK_FEDERATION__KEYS__ACTIVE` to the current key ID. Supply
+`PROZESSWERK_FEDERATION__KEYS__KEYS` as a secret JSON object that maps key IDs
+to base64-encoded random 32-byte keys. If a value is not valid base64 or does
+not decode to exactly 32 bytes, the server refuses to start. Retain old keys
+until rotation finishes. The server discovers endpoints on first use. Set
 `PROZESSWERK_FEDERATION__GROUPS__GROUPS_CLAIM` if the provider names its groups
 claim differently; it defaults to `groups`. Restart it after endpoint changes.
 An unsuccessful provider refresh ends the session, including when a timeout
@@ -470,19 +471,19 @@ HTTP callback, and your browser must accept `Secure` cookies on plain HTTP for
 `localhost`. Otherwise, use HTTPS as described above.
 
 Set the provider and encryption key variables described above. With the example
-team, the callback runs through the UI's development proxy on port 5174, so the
+team, the UI sends a callback through its development proxy on port 5174, so the
 login cookie is set on the UI origin:
 
 ```sh
 export PROZESSWERK_DEV_ALLOW_HTTP_LOCALHOST=1
-export PROZESSWERK_FEDERATION__PROVIDER__CALLBACK=http://localhost:5174/api/v1/auth/callback
 ```
 
-Register that exact callback with your development identity provider. Keep the
-issuer and provider endpoints on HTTPS. Start the API, then open the UI at
-`http://localhost:5174`. Use `localhost`, not `127.0.0.1`, in both places. If
-you start the API directly, bind it to `127.0.0.1` and use its port in the URLs.
-The [development flag](#development-flag) must be on for the HTTP callback.
+Register `http://localhost:5174/api/v1/auth/callback` with your development
+identity provider. Keep the issuer and provider endpoints on HTTPS. Start the
+API, then open the UI at `http://localhost:5174`. Use `localhost`, not
+`127.0.0.1`, in both places. If you start the API directly, bind it to
+`127.0.0.1` and use its port in the URLs. The
+[development flag](#development-flag) must be on for the HTTP callback.
 
 ## Development flag
 
@@ -498,11 +499,11 @@ With the flag off, a `localhost` HTTP origin in `browser_origins` is rejected at
 startup. In `websocket_origins`, which has no startup check, it is refused at
 run time. `127.0.0.1` stays refused either way.
 
-When the flag is on, the engine also accepts an HTTP OIDC callback on host
-`localhost` in `PROZESSWERK_FEDERATION__PROVIDER__CALLBACK`. The issuer and the
-provider endpoints stay on HTTPS. Any other HTTP callback is refused either way.
-A variable from earlier versions for the callback alone has no effect; use the
-flag instead (ADR-0095).
+When the flag is on, the engine also accepts an HTTP callback on host
+`localhost` in a login request. The issuer and the provider endpoints stay on
+HTTPS. Any other HTTP callback is refused either way (ADR-0104, ADR-0095). The
+engine no longer reads a callback from its settings. A callback variable from
+earlier versions has no effect.
 
 Any local process that serves a listed `localhost` port receives the user’s
 credentials for that origin. It can read API responses and open

@@ -25,6 +25,7 @@ class LoginAttempt(SQLModel, table=True):
     digest: bytes = Field(primary_key=True)
     nonce: str
     return_to: str
+    redirect_uri: str
     expires_at: datetime = Field(sa_type=sa.DateTime(timezone=True), index=True)
 
 

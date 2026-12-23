@@ -37,6 +37,12 @@ explicitly allowed browser origin: HTTPS, or HTTP on `localhost` (ADR-0064,
 ADR-0089). The callback sets host-only cookies and redirects to that target.
 Start again if the login attempt expires.
 
+`callback` is the absolute URL of the engine's `/api/v1/auth/callback` as the
+browser sees it, for example `https://example.org/api/v1/auth/callback`, or
+`http://localhost:5174/api/v1/auth/callback` through a development proxy. It is
+required to start an OIDC login. The same HTTPS and localhost rules apply, and
+the provider must have registered the URL (ADR-0104).
+
 For a sibling UI, send requests to the engine with `credentials: "include"`.
 Keep the request headers below. Coordinate refresh across tabs. Two attempts
 with the same refresh token revoke the session.

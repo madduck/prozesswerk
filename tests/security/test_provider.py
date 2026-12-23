@@ -1,26 +1,24 @@
 """Exercise discovery and PKCE without contacting an identity provider."""
 
-from base64 import b64encode, urlsafe_b64encode
+from base64 import urlsafe_b64encode
 from hashlib import sha256
-from json import dumps
 from urllib.parse import parse_qs, urlsplit
 
 import httpx2
 import pytest
 from pydantic import SecretStr, ValidationError
 
-from prozesswerk.api.server import ServerSettings
 from prozesswerk.auth.provider import Provider
 from prozesswerk.config.dev import ALLOW_HTTP_LOCALHOST
-from prozesswerk.config.oidc import ProviderConfig
+from prozesswerk.config.oidc import ProviderConfig, checked_callback
 
 ISSUER = "https://id.example.org/tenant"
+CALLBACK = "https://example.org/api/v1/auth/callback"
 LOCAL_CALLBACK = "http://localhost:8001/api/v1/auth/callback"
 CONFIG = ProviderConfig(
     issuer=ISSUER,
     client_id="client",
     client_secret=SecretStr("test-only"),
-    callback="https://example.org/api/v1/auth/callback",
 )
 METADATA = {
     "issuer": ISSUER,
@@ -40,13 +38,10 @@ def test_explicit_ports_preserve_issuer(port: int) -> None:
     )
 
 
-@pytest.mark.parametrize("callback", [CONFIG.callback, LOCAL_CALLBACK])
+@pytest.mark.parametrize("callback", [CALLBACK, LOCAL_CALLBACK])
 def test_discover_and_exchange(monkeypatch: pytest.MonkeyPatch, callback: str) -> None:
     if callback == LOCAL_CALLBACK:
         monkeypatch.setenv(ALLOW_HTTP_LOCALHOST, "1")
-    config = ProviderConfig.model_validate(
-        {**CONFIG.model_dump(), "callback": callback}
-    )
 
     def respond(request: httpx2.Request) -> httpx2.Response:
         if request.method == "GET":
@@ -71,9 +66,11 @@ def test_discover_and_exchange(monkeypatch: pytest.MonkeyPatch, callback: str) -
             },
         )
 
-    provider = Provider.discover(config, transport=httpx2.MockTransport(respond))
+    provider = Provider.discover(CONFIG, transport=httpx2.MockTransport(respond))
     verifier = "v" * 64
-    url = provider.authorize(state="state", nonce="nonce", verifier=verifier)
+    url = provider.authorize(
+        state="state", nonce="nonce", verifier=verifier, redirect_uri=callback
+    )
     assert url.startswith(METADATA["authorization_endpoint"] + "?")
     query = parse_qs(urlsplit(url).query)
     assert query["state"] == ["state"] and query["nonce"] == ["nonce"]
@@ -85,7 +82,7 @@ def test_discover_and_exchange(monkeypatch: pytest.MonkeyPatch, callback: str) -
     ]
     assert "openid" in query["scope"][0].split()
     assert verifier not in url and "test-only" not in url
-    tokens = provider.exchange("one-time", verifier)
+    tokens = provider.exchange("one-time", verifier, callback)
     assert tokens.id_token.get_secret_value() == "signed"
     assert tokens.refresh_token.get_secret_value() == "provider-refresh"
     assert "provider-refresh" not in repr(tokens)
@@ -102,30 +99,16 @@ def test_discover_and_exchange(monkeypatch: pytest.MonkeyPatch, callback: str) -
         ({ALLOW_HTTP_LOCALHOST: "true"}, True),
     ],
 )
-def test_dev_callback_from_environment(
+def test_dev_callback_follows_the_flag(
     monkeypatch: pytest.MonkeyPatch, flag: dict[str, str], accepted: bool
 ) -> None:
-    settings = {
-        "SESSION__SIGNING_KEY": "test-only-" * 4,
-        "SESSION__SESSION_TTL": "P1D",
-        "FEDERATION__KEYS__ACTIVE": "test",
-        "FEDERATION__KEYS__KEYS": dumps({"test": b64encode(b"x" * 32).decode()}),
-        "FEDERATION__PROVIDER__ISSUER": ISSUER,
-        "FEDERATION__PROVIDER__CLIENT_ID": "client",
-        "FEDERATION__PROVIDER__CLIENT_SECRET": "test-only",
-        "FEDERATION__PROVIDER__CALLBACK": LOCAL_CALLBACK,
-    }
-    for key, value in settings.items():
-        monkeypatch.setenv(f"PROZESSWERK_{key}", value)
     for name, value in flag.items():
         monkeypatch.setenv(name, value)
     if accepted:
-        federation = ServerSettings().federation
-        assert federation is not None
-        assert federation.provider.callback == LOCAL_CALLBACK
+        assert checked_callback(LOCAL_CALLBACK) == LOCAL_CALLBACK
     else:
-        with pytest.raises(ValidationError, match="invalid_oidc_url"):
-            ServerSettings()
+        with pytest.raises(ValueError, match="invalid_oidc_url"):
+            checked_callback(LOCAL_CALLBACK)
 
 
 @pytest.mark.parametrize(
@@ -144,8 +127,8 @@ def test_dev_callback_still_rejects_invalid_urls(
     monkeypatch: pytest.MonkeyPatch, callback: str
 ) -> None:
     monkeypatch.setenv(ALLOW_HTTP_LOCALHOST, "1")
-    with pytest.raises(ValidationError):
-        ProviderConfig.model_validate({**CONFIG.model_dump(), "callback": callback})
+    with pytest.raises(ValueError):
+        checked_callback(callback)
 
 
 def test_dev_callback_does_not_allow_http_issuer(

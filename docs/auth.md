@@ -93,11 +93,14 @@ configured URLs and discovered endpoints. For local development only, you can
 [allow HTTP for the `localhost` callback](operations.md#local-development-with-oidc).
 The other URL checks and the cookie settings stay the same.
 
-`ProviderConfig` defines the HTTPS issuer, client ID, client secret, callback
-URL and scope. The default scope is `openid profile email offline_access`. The
-provider must support discovery, S256 PKCE and `client_secret_basic`. The
-callback URL comes from configuration, not the incoming request. The exchange
-must return an ID token and a refresh token.
+`ProviderConfig` defines the HTTPS issuer, client ID, client secret and scope.
+The default scope is `openid profile email offline_access`. The provider must
+support discovery, S256 PKCE and `client_secret_basic`. Each login names its
+callback URL in the `callback` query parameter. The engine checks it with the
+callback rules and stores it with the attempt, then uses the stored value for
+the authorisation request and the exchange (ADR-0104). The provider accepts only
+URLs registered with it. The exchange must return an ID token and a refresh
+token.
 
 The provider ID token verifier accepts RS256 and requires a `kid` from the
 configured JSON Web Key Set (JWKS). `iss` must match the issuer and `aud` must

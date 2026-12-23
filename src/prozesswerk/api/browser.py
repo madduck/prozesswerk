@@ -23,6 +23,7 @@ from starlette.types import Receive, Scope, Send
 from ..auth.provider import FederatedLogin, Federation
 from ..auth.sessions import Tokens, issue_oidc
 from ..config.auth import trusted_origin
+from ..config.oidc import checked_callback
 from ..config.session import SessionConfig
 from ..db.login import LoginAttempt
 from .problems import problems
@@ -43,7 +44,7 @@ class BrowserCORS(CORSMiddleware):
         await self.app(scope, receive, send)
 
 
-def _chooser(local: bool, oidc: bool, target: str) -> HTMLResponse:
+def _chooser(local: bool, oidc: bool, target: str, callback: str) -> HTMLResponse:
     nonce = token_urlsafe(24)
     headers = {
         **_HEADERS,
@@ -55,7 +56,9 @@ def _chooser(local: bool, oidc: bool, target: str) -> HTMLResponse:
         + "</title>"
     )
     if oidc:
-        url = "/api/v1/auth/login?" + urlencode({"return_to": target})
+        url = "/api/v1/auth/login?" + urlencode(
+            {"return_to": target, "callback": callback}
+        )
         page += f'<a href="{escape(url)}">{escape(_("Sign in with OIDC"))}</a>'
     if local:
         page += (
@@ -102,7 +105,7 @@ def register_browser(
     """Install the browser entry point without depending on provider availability at startup."""
 
     @app.get("/api/v1/auth/login", responses=problems(400, 422, 503))
-    def begin(return_to: str = "/", all: str = "") -> Response:
+    def begin(return_to: str = "/", all: str = "", callback: str = "") -> Response:
         path = return_to
         # Compare the raw authority before any URL parser can normalise it.
         if origin := re.match(r"https?://[^/?#]*", return_to):
@@ -119,11 +122,17 @@ def register_browser(
         ):
             raise HTTPException(400)
         if login is None or all == "1":
-            return _chooser(local, login is not None, return_to)
+            return _chooser(local, login is not None, return_to, callback)
         config = login.config
+        try:
+            redirect_uri = checked_callback(callback)
+        except ValueError:
+            raise HTTPException(400) from None
         state, nonce, verifier = token_urlsafe(32), token_urlsafe(32), token_urlsafe(48)
         try:
-            url = login.provider.authorize(state=state, nonce=nonce, verifier=verifier)
+            url = login.provider.authorize(
+                state=state, nonce=nonce, verifier=verifier, redirect_uri=redirect_uri
+            )
         except (httpx2.HTTPError, ValueError, AuthlibBaseError):
             raise HTTPException(503) from None
         now = clock()
@@ -134,6 +143,7 @@ def register_browser(
                     digest=_digest(config, state, verifier),
                     nonce=nonce,
                     return_to=return_to,
+                    redirect_uri=redirect_uri,
                     expires_at=now + timedelta(minutes=10),
                 )
             )
@@ -156,13 +166,14 @@ def register_browser(
                 .returning(
                     col(LoginAttempt.nonce),
                     col(LoginAttempt.return_to),
+                    col(LoginAttempt.redirect_uri),
                     col(LoginAttempt.expires_at),
                 )
             ).one_or_none()
         if attempt is None or attempt.expires_at <= clock():
             raise HTTPException(400)
         try:
-            upstream = login.provider.exchange(code, verifier)
+            upstream = login.provider.exchange(code, verifier, attempt.redirect_uri)
             claims = login.ids.login(
                 upstream.id_token.get_secret_value(), nonce=attempt.nonce, at=clock()
             )
