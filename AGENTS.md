@@ -163,8 +163,10 @@ bound. Changing it requires updating `docs/auth.md` and this file together.
 - Database tests start PostgreSQL 17 in a container and connect over a Unix
   socket in `/pwk`, so no host port is published. On rootless Podman, follow the
   `podman-database-tests` skill in `.agents/skills/`. In a sandbox, do not
-  control systemd or the Podman service. Do not stop or remove containers you
-  did not start.
+  control systemd or the Podman service. If the Podman socket is missing or
+  fails, run the database tests at once against the development server on port
+  15433 (skill step 1a). Do not ask the user to start Podman first. Do not stop
+  or remove containers you did not start.
 - The development database on port 15433 belongs to the agent. The agent may
   delete its data, reinitialise it, migrate it, and seed it. Its passwords are
   in `.dev/`.
@@ -173,7 +175,9 @@ bound. Changing it requires updating `docs/auth.md` and this file together.
   secrets or copy them elsewhere.
 - `PROZESSWERK_TEST_DATABASE_URL` makes the database tests use an existing
   PostgreSQL server instead of a container. It is for development only and must
-  not be set in CI.
+  not be set in CI. The agent may set it to the development server on port 15433
+  in a sandbox. Build the URL in the shell from `.dev/postgres`, and never print
+  or log it.
 - Every other PostgreSQL server, including port 15432, is outside the agent's
   control. Do not start, stop, reset, or reconfigure it, and do not change its
   ports or data. If a step needs anything from it, stop and ask the user.

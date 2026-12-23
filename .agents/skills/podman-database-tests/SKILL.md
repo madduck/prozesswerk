@@ -29,14 +29,34 @@ service.
 
 ## 1. Check the socket
 
+If `$XDG_RUNTIME_DIR/podman/podman.sock` does not exist, go to step 1a. Do not
+ask the user to start Podman. If it exists, run:
+
 ```sh
 export DOCKER_HOST="unix:///run/user/$(id -u)/podman/podman.sock"
 podman --remote --url "$DOCKER_HOST" info --format '{{.Host.Security.Rootless}}'
 ```
 
-Expect `true`. If the socket is missing, or the command fails, use the
-[development database server](../../../docs/repository-setup.md#use-the-development-database-server)
-instead. If that fails too, tell the user and report the tests as not run.
+Expect `true`. If the command fails, go to step 1a.
+
+## 1a. Use the development database server
+
+This is the default in a sandbox without a working socket. The server on port
+15433 is the agent's own development database (`scripts.db`). Run from the
+repository checkout, or from a worktree: the password file lives in the primary
+checkout, which a worktree does not have. Build the URL in the shell, so the
+password is never printed:
+
+```sh
+REPO=$(git worktree list --porcelain | sed -n 's/^worktree //p' | head -1)
+export PROZESSWERK_TEST_DATABASE_URL="postgresql+psycopg://postgres:$(tr -d '\n' < "$REPO/.dev/postgres")@127.0.0.1:15433/postgres"
+uv run pytest --cov-fail-under=100
+```
+
+Do not `echo`, `set -x` or log the variable. Then skip steps 2 to 4, which apply
+only to containers. The fixture creates and drops its own `prozesswerk_test_*`
+databases and leaves `prozesswerk_dev` alone. If `.dev/postgres` is missing or
+port 15433 refuses connections, tell the user and report the tests as not run.
 
 ## 2. Check the image
 
@@ -92,8 +112,8 @@ belongs to the development database (`scripts.db`).
 
 | Message                                                 | Cause                                                       | Action                                     |
 | ------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------ |
-| Socket missing, or `podman --remote info` fails         | Podman service not running                                  | Step 1: use port 15433                     |
-| `Cannot start PostgreSQL` with a socket error           | Wrong `DOCKER_HOST`, or the socket is gone                  | Step 1                                     |
+| Socket missing, or `podman --remote info` fails         | Podman service not running                                  | Step 1a: use port 15433                    |
+| `Cannot start PostgreSQL` with a socket error           | Wrong `DOCKER_HOST`, or the socket is gone                  | Step 1a                                    |
 | Pull or image error                                     | Image missing, and no network                               | Step 2                                     |
 | Bind mount error (`statfs … no such file or directory`) | Podman cannot see `$XDG_RUNTIME_DIR/pwk`                    | Tell the user and ask: retry, wait or skip |
 | `Unix-domain socket path … is too long`                 | The checkout path is too deep for a socket path (107 bytes) | Tell the user and ask                      |
