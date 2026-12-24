@@ -615,7 +615,9 @@ records without knowing an id.
   current actor.
 - Results are sorted by last activity and paged.
 - Actors see runs they started or are or were an actor on. A person named in a
-  run's form sees it too (ADR-0092). Auditors and administrators see all runs.
+  run's form sees it too (ADR-0092). A person declared for a step that is still
+  ahead, or a member of a group declared for one, sees the running run until
+  that step opens (ADR-0106). Auditors and administrators see all runs.
 - A run id returns that run only if the caller can see it. Otherwise the
   response is 404, the same as for an unknown id (ADR-0074).
 
@@ -659,7 +661,8 @@ moments when it changes, so my screen stays current without reloading.
 - A change notice holds only the run and its new revision. I read the run again
   to see what changed.
 - A change that is rolled back sends nothing.
-- When I become an actor on a run, I get notices from its next change.
+- When I become an actor on a run, or am declared for a step still ahead, I get
+  notices from its next change (ADR-0106).
 - If the server loses track of changes, it closes my connection. After I
   reconnect, I read everything again.
 
@@ -667,8 +670,9 @@ moments when it changes, so my screen stays current without reloading.
 administrator, I can list the runs that wait on a team, so I see where the team
 is needed.
 
-- The list keeps only runs I can see (ADR-0075). Being a team member does not
-  show me runs I take no part in.
+- The list keeps only runs I can see (ADR-0075). Being a team member shows me a
+  run while a step bound to a team I belong to is still ahead (ADR-0106). Once
+  that step opens, I see the run only through a task I hold.
 - A run waits on a team when an open step is bound to that group. Only the
   binding counts, not the current members.
 - An unknown team name gives an empty list.

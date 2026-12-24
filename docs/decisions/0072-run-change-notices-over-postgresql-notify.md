@@ -50,3 +50,5 @@ stream exists.
 - 2026-12-19: Accepted.
 - 2026-12-22: Oversight clause amended by ADR-0091: auditors and administrators
   get notices for every run.
+- 2026-12-24: Amended by ADR-0106: a user declared for a step that is still
+  ahead also gets notices for the run.

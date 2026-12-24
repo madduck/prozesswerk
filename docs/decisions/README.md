@@ -124,5 +124,6 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0103](0103-deadlines-on-user-tasks.md)                         | Deadlines on user tasks                           | Accepted                                                                      |
 | [0104](0104-callback-from-the-ui.md)                            | OIDC callback sent by the browser                 | Accepted                                                                      |
 | [0105](0105-compose-for-the-database.md)                        | PostgreSQL with Docker Compose                    | Accepted                                                                      |
+| [0106](0106-early-visibility-for-declared-people.md)            | Declared people see a run before their step opens | Accepted                                                                      |
 | [0107](0107-modeler-output-in-definitions.md)                   | Modeler output in definitions                     | Accepted                                                                      |
 | [0108](0108-editing-from-a-base-version.md)                     | Editing from a base version                       | Accepted                                                                      |

@@ -35,6 +35,8 @@ tasks, shared tasks, parallel branches and optional forms.
   form and submit work.
 - A starter can name people from a group in a form, and a later step can go to
   one of them. The people named can see the run and get its notices.
+- A person declared for a step that is still ahead, or a member of a group
+  declared for one, sees the running run before that step opens (ADR-0106).
 - Everyone who can see a run sees its open steps and who each step waits on.
 - PostgreSQL stores progress between requests and across server restarts. The
   starter, auditors and administrators can read the ordered history of a run.

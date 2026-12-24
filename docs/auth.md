@@ -311,9 +311,10 @@ both login and refresh.
   idle. The client refreshes and reconnects.
 - Permission checks inside a connection re-read group membership from the
   database, not from the token captured at connect time.
-- The updates socket checks for each notice that the caller started the run or
-  is or was one of its actors. Auditors and administrators get every notice
-  instead (ADR-0072, ADR-0091).
+- The updates socket checks for each notice that the caller started the run, is
+  or was one of its actors, or is declared for a step that is still ahead
+  (ADR-0072, ADR-0091, ADR-0106). Auditors and administrators get every notice
+  instead.
 
 ## Command-line interface
 

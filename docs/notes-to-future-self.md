@@ -35,6 +35,12 @@ retention rule that requires it.
 
 ## Deferred on purpose
 
+- **Early visibility per step (ADR-0106).** The declared participant of a step
+  is stored per participant, not per step. A participant reused by a later step
+  stops making the run visible once its first step opens. Trigger: a process
+  that reuses a participant and needs its later step to show the run early.
+  Action: store the step binding in a table and migrate, then change
+  `_declared_ahead`.
 - **Form data retention and erasure.** Deferred by decision. The data table is
   separate from events so this can be added later (ADR-0024). Trigger: first
   real personal data in production, or a compliance request.

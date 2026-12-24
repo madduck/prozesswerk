@@ -5,13 +5,14 @@ from collections.abc import Sequence
 from uuid import UUID
 
 from pydantic import AwareDatetime, TypeAdapter
-from sqlalchemy import ColumnElement, and_, func, or_, tuple_
+from sqlalchemy import ColumnElement, and_, exists, func, or_, tuple_
 from sqlmodel import Session, col, select
+from sqlmodel.sql.expression import SelectOfScalar
 
 from ..api import schemas
 from ..auth.groups import effective_groups
 from ..db.definitions import Definition, DefinitionAsset, DefinitionParticipant
-from ..db.identity import Group, User
+from ..db.identity import Group, GroupMembership, User
 from ..db.runs import Activation, Event, Run, RunParticipant, Task
 from . import cursors
 from .bpmn import BPMN, PW, parse_bpmn
@@ -59,11 +60,46 @@ def _participant(user_id: UUID) -> ColumnElement[bool]:
         (col(Run.starter_id) == user_id)
         | col(Run.id).in_(assigned)
         | col(Run.id).in_(named)
+        | col(Run.id).in_(_declared_ahead(user_id))
+    )
+
+
+def _declared_ahead(user_id: UUID) -> SelectOfScalar[UUID]:
+    """Running runs with a step still ahead that the user is declared for (ADR-0106).
+
+    shortcut: a participant reused by a later step stops counting once its first
+    step opens, because the step's binding is not stored per step; upgrade with a
+    per-step table when a process needs that.
+    """
+    member_of = select(GroupMembership.group_id).where(
+        GroupMembership.user_id == user_id
+    )
+    opened = exists().where(
+        col(Activation.run_id) == col(Run.id),
+        col(Activation.participant) == col(DefinitionParticipant.name),
+    )
+    return (
+        select(Run.id)
+        .join(
+            DefinitionParticipant,
+            col(DefinitionParticipant.definition_id) == col(Run.definition_id),
+        )
+        .where(
+            col(Run.status) == "running",
+            or_(
+                (col(DefinitionParticipant.kind) == "person")
+                & (col(DefinitionParticipant.ref) == user_id),
+                (col(DefinitionParticipant.kind) == "group")
+                & col(DefinitionParticipant.ref).in_(member_of),
+            ),
+            ~opened,
+        )
+        .correlate(None)
     )
 
 
 def participates(db: Session, user_id: UUID, run_id: UUID) -> bool:
-    """Tell whether the user started the run or is or was one of its actors."""
+    """Tell whether the user may see the run through the process (ADR-0106)."""
     query = select(Run.id).where(Run.id == run_id, _participant(user_id))
     return db.exec(query).first() is not None
 

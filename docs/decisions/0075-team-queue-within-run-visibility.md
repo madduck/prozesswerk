@@ -31,3 +31,8 @@ work to members needs a new rule, which would be a new decision.
 ## History
 
 - 2026-12-20: Accepted.
+- 2026-12-24: Amended by ADR-0106: a user declared for a step that is still
+  ahead sees the run. The queue's own test is unchanged: an open step bound to
+  the team. A member can therefore see a run in the queue through another step
+  that is still ahead, and this rule does not show a run for a team's pending
+  step alone.
