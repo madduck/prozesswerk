@@ -68,6 +68,7 @@ def test_deployment_boundaries(app_database: Engine) -> None:
                 assert problem["path"] == "process.bpmn"
                 if code == "unsupported_element":
                     assert problem["element"] == "scriptTask"
+                    assert problem["element_id"] == "write"
                     assert problem["line"] == 10 and problem["column"] == 5
                 else:
                     assert problem["participant"] == "author"

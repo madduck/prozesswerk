@@ -32,14 +32,25 @@ _SKIPPED = {"diagram", "incoming", "outgoing"}
 
 
 class DefinitionError(ValueError):
-    """A stable validation code with a one-based source location."""
+    """A stable validation code with a one-based source location.
 
-    def __init__(self, code: str, element: str, line: int, column: int) -> None:
+    `element_id` is the ID of the element or its nearest ancestor that has one.
+    """
+
+    def __init__(
+        self,
+        code: str,
+        element: str,
+        line: int,
+        column: int,
+        element_id: str | None = None,
+    ) -> None:
         super().__init__(code)
         self.code = code
         self.element = element
         self.line = line
         self.column = column
+        self.element_id = element_id
 
 
 @dataclass(frozen=True)
@@ -49,11 +60,16 @@ class Document:
     process: Element
     lines: dict[Element, int]
     columns: dict[Element, int]
+    ids: dict[Element, str | None]
 
     def error(self, code: str, node: Element) -> DefinitionError:
         """Locate a semantic error at the opening tag of the relevant element."""
         return DefinitionError(
-            code, node.tag.rpartition("}")[2], self.lines[node], self.columns[node]
+            code,
+            node.tag.rpartition("}")[2],
+            self.lines[node],
+            self.columns[node],
+            self.ids[node],
         )
 
 
@@ -73,6 +89,8 @@ def parse_bpmn(data: bytes) -> Document:
     parents: list[str] = []
     lines: dict[Element, int] = {}
     columns: dict[Element, int] = {}
+    ids: dict[Element, str | None] = {}
+    nearest_ids: list[str | None] = [None]
 
     def reject_doctype(*args: object) -> None:
         raise DefinitionError(
@@ -85,6 +103,7 @@ def parse_bpmn(data: bytes) -> Document:
     def start(name: str, attrs: dict[str, str]) -> None:
         namespace, _, local = name.rpartition("}")
         parent = parents[-1] if parents else ""
+        nearest = (attrs.get("id") if namespace == BPMN else None) or nearest_ids[-1]
         diagram = parent == "diagram" or (
             parent == "definitions" and (namespace, local) == (BPMNDI, "BPMNDiagram")
         )
@@ -100,7 +119,9 @@ def parse_bpmn(data: bytes) -> Document:
                 local,
                 parser.CurrentLineNumber,
                 parser.CurrentColumnNumber + 1,
+                nearest,
             )
+        nearest_ids.append(nearest)
         parents.append("diagram" if diagram else "pw" if namespace == PW else local)
         if parents[-1] in _SKIPPED:
             return
@@ -109,8 +130,10 @@ def parse_bpmn(data: bytes) -> Document:
         )
         lines[node] = parser.CurrentLineNumber
         columns[node] = parser.CurrentColumnNumber + 1
+        ids[node] = nearest
 
     def end(name: str) -> None:
+        nearest_ids.pop()
         if parents.pop() not in _SKIPPED:
             builder.end(_expanded(name))
 
@@ -133,7 +156,7 @@ def parse_bpmn(data: bytes) -> Document:
     root = builder.close()
     if len(root) != 1:
         raise DefinitionError("process_count", "definitions", lines[root], 1)
-    return Document(root[0], lines, columns)
+    return Document(root[0], lines, columns, ids)
 
 
 def completion_rule(document: Document, step: str) -> tuple[str, str]:

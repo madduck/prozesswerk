@@ -54,6 +54,7 @@ class DefinitionProblem(BaseModel):
     type: str
     path: str | None
     element: str | None = None
+    element_id: str | None = None
     line: int | None = None
     column: int | None = None
     participant: str | None = None

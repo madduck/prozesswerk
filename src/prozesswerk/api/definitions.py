@@ -74,6 +74,7 @@ def register_definitions(
                     "type": problem_type(error.code),
                     "path": "process.bpmn",
                     "element": error.element,
+                    "element_id": error.element_id,
                     "line": error.line,
                     "column": error.column,
                 },

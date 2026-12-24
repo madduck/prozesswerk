@@ -147,6 +147,36 @@ def test_unsupported_encoding(encoding: str) -> None:
         )
 
 
+@pytest.mark.parametrize(
+    ("body", "step"),
+    [
+        ('<scriptTask id="forbidden"/>', "forbidden"),
+        ('<userTask id="t"><loop/></userTask>', "t"),
+        ("<scriptTask/>", "test"),
+        (
+            '<userTask id="t"><extensionElements><pw:actor id="x"><task/></pw:actor>'
+            "</extensionElements></userTask>",
+            "t",
+        ),
+    ],
+)
+def test_error_names_the_nearest_element_with_an_id(body: str, step: str) -> None:
+    with pytest.raises(DefinitionError) as exc:
+        parse_bpmn(_document(body))
+    assert exc.value.element_id == step
+
+
+def test_semantic_error_names_the_step() -> None:
+    doc = parse_bpmn(
+        _document(
+            '<userTask id="t"><extensionElements><pw:actor/></extensionElements></userTask>'
+        )
+    )
+    (actor,) = doc.process.iter(f"{{{PW}}}actor")
+    assert doc.error("invalid_actor", actor).element_id == "t"
+    assert doc.error("end_required", doc.process).element_id == "test"
+
+
 def test_invalid_document() -> None:
     for xml in [b"<definitions/>", b"<process/>"]:
         with pytest.raises(DefinitionError, match="unsupported_element"):
