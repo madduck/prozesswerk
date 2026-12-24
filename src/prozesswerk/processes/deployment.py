@@ -31,7 +31,9 @@ from .participants import bind_participants
 def deploy(
     db: Session, actor: UUID, raw: bytes, key: UUID, at: datetime, retention: timedelta
 ) -> DefinitionView:
-    """Deploy a checked bundle or return its existing version.
+    """Make a checked bundle the latest version of its process.
+
+    If the latest version already has this content, return it (ADR-0014).
 
     Raises:
         PermissionError: The caller is not a designer.
@@ -53,17 +55,17 @@ def deploy(
             raise RequestConflict
         return result
 
-    row = db.exec(
-        select(Definition).where(Definition.bundle_hash == bundle.digest)
+    row = latest = db.exec(
+        select(Definition)
+        .where(Definition.name == name)
+        .order_by(col(Definition.version).desc())
+        .limit(1)
     ).one_or_none()
-    if row is None:
+    if row is None or row.bundle_hash != bundle.digest:
         bindings = bind_participants(db, checked.participants)
-        latest = db.exec(
-            select(func.max(Definition.version)).where(Definition.name == name)
-        ).one()
         row = Definition(
             name=name,
-            version=(latest or 0) + 1,
+            version=latest.version + 1 if latest else 1,
             bundle_hash=bundle.digest,
             deployed_by=actor,
             deployed_at=at,

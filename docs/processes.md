@@ -76,8 +76,9 @@ compression and timestamps do not affect it. A bundle that holds only
 `process.bpmn` may instead be uploaded as that plain BPMN file, which the engine
 wraps (ADR-0088).
 
-- Identical content returns the existing version. Changed content creates a new
-  version.
+- Deploying makes the content the latest version. If the latest version already
+  has the same content, deploying returns it. Otherwise it creates a new
+  version, so you can restore older content by deploying it again (ADR-0014).
 - A run pins its definition for life. Runs already in progress are never moved
   to a new version.
 

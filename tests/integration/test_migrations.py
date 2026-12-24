@@ -232,6 +232,12 @@ def _definition(session: Session) -> Definition:
     return row
 
 
+def _restored_definition(session: Session) -> None:
+    first = _definition(session)
+    session.add(Definition(**first.model_dump(exclude={"id", "version"}), version=2))
+    session.flush()
+
+
 def _run(session: Session, status: str = "running", name: str | None = None) -> Run:
     definition = _definition(session)
     row = Run(
@@ -629,6 +635,12 @@ _CONSTRAINTS = [
         "activation_kind_source",
         id="0028-field-activations",
     ),
+    pytest.param(
+        "0033",
+        _restored_definition,
+        "definition_bundle_hash_key",
+        id="0034-restored-definitions",
+    ),
 ]
 
 # Every downgrade must also run on an empty database, including the 0023 and
@@ -650,7 +662,7 @@ def test_downgrade_refuses_stored_data(
     with pytest.raises(DBAPIError, match=message), session.begin_nested():
         _downgrade(session, target)
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0033"
+    assert _revision(session.connection()) == "0034"
 
 
 _CHECKED_TABLE = re.compile(r'FROM\s+"?(\w+)"?')
@@ -714,7 +726,7 @@ def test_downgrade_refuses_rows_breaking_constraint(
         _downgrade(session, target)
     assert error.value.orig.diag.constraint_name == constraint
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0033"
+    assert _revision(session.connection()) == "0034"
 
 
 @pytest.mark.parametrize("target", _TARGETS)

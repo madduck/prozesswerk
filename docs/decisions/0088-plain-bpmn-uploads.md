@@ -19,8 +19,9 @@ then goes through the same checks, size limit, Designers check, Idempotency-Key
 handling and deduplication as a ZIP.
 
 The bundle hash covers only the file paths and bytes (ADR-0048). A plain upload
-and a ZIP holding only the same `process.bpmn` therefore have the same hash. The
-second upload returns the existing version.
+and a ZIP holding only the same `process.bpmn` therefore have the same hash. If
+that content is still the latest version, the second upload returns it
+(ADR-0014).
 
 The CLI sends a `.bpmn` file as a plain body and any other file as a ZIP.
 
@@ -37,4 +38,6 @@ such as `charset`, stay refused with 415, as ZIP uploads already are.
 
 ## History
 
+- 2026-12-24: The second upload returns the version only while it is the latest
+  (ADR-0014).
 - 2026-12-21: Accepted.

@@ -129,7 +129,9 @@ local account, so the name people see is correct.
 I deploy a BPMN file and get either a version or a precise error, so I can fix
 mistakes before any run runs.
 
-- Deploying identical content returns the existing version.
+- Deploying the content of the latest version returns that version.
+- Deploying the content of an older version makes it the latest, as a new
+  version.
 - Deploying changed content creates a new version.
 - An element outside the supported subset is rejected, and the error names the
   element and its location.

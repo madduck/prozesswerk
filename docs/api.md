@@ -92,18 +92,19 @@ and `X-Prozesswerk-Request: 1`. The archive and its expanded contents must each
 fit in 5 MiB. Alternatively, send a plain `process.bpmn` file with
 `Content-Type: application/bpmn+xml` (`application/xml` and `text/xml` also
 work). The engine deploys it as a bundle that holds only that file (ADR-0088),
-and it returns the same version as a ZIP with the same file. The BPMN declares
-the start rule. For example, `pwk definitions deploy draft.zip` reads the rule
-from `process.bpmn`. `pwk definitions deploy draft.bpmn` sends a plain BPMN file
-in the same way.
+and it has the same hash as a ZIP with the same file. The BPMN declares the
+start rule. For example, `pwk definitions deploy draft.zip` reads the rule from
+`process.bpmn`. `pwk definitions deploy draft.bpmn` sends a plain BPMN file in
+the same way.
 
 Deploy and show return `id`, `name`, `version`, `bundle_hash`, `start_kind`,
 `start_ref` (the participant name or null for `any_authenticated`),
 `participants` (participant names mapped to kinds) and `start_form` (the start
 form schema, or null). List returns these records in `items` with `next_cursor`.
-Repacking the same files returns the existing version. Reusing an unexpired key
-for different files returns 409. The server checks `Designers` membership on
-every upload.
+Repacking the files of the latest version returns that version. Deploying the
+files of an older version creates a new version, which restores them (ADR-0014).
+Reusing an unexpired key for different files returns 409. The server checks
+`Designers` membership on every upload.
 
 For an invalid bundle, the 422 problem includes `type` and `path` (null if there
 is no file). BPMN errors include `element`, `line` and `column`. Locations start

@@ -20,7 +20,7 @@ class Definition(SQLModel, table=True):
     id: UUID = Field(default_factory=uuid4, primary_key=True)
     name: str = Field(sa_type=sa.Text)
     version: int
-    bundle_hash: str = Field(sa_type=sa.Text, unique=True)
+    bundle_hash: str = Field(sa_type=sa.Text)
     deployed_by: UUID = Field(foreign_key="user.id")
     deployed_at: datetime = Field(sa_type=sa.DateTime(timezone=True))
 

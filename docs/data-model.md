@@ -31,14 +31,14 @@ Conventions:
 
 Immutable. One row per deployed version (ADR-0014).
 
-| Column        | Type                    | Notes                                                               |
-| ------------- | ----------------------- | ------------------------------------------------------------------- |
-| `id`          | uuid, primary key       |                                                                     |
-| `name`        | text                    | Human name of the process.                                          |
-| `version`     | integer                 | Starts at 1 per name.                                               |
-| `bundle_hash` | text, unique            | SHA-256 over the bundle. Identical bundles return the existing row. |
-| `deployed_by` | uuid, references `user` | Member of `Designers` at deployment.                                |
-| `deployed_at` | timestamptz             |                                                                     |
+| Column        | Type                    | Notes                                                                                     |
+| ------------- | ----------------------- | ----------------------------------------------------------------------------------------- |
+| `id`          | uuid, primary key       |                                                                                           |
+| `name`        | text                    | Human name of the process.                                                                |
+| `version`     | integer                 | Starts at 1 per name.                                                                     |
+| `bundle_hash` | text                    | SHA-256 over the bundle. Not unique: a restored version repeats an older hash (ADR-0014). |
+| `deployed_by` | uuid, references `user` | Member of `Designers` at deployment.                                                      |
+| `deployed_at` | timestamptz             |                                                                                           |
 
 Constraints: unique `(name, version)`.
 

@@ -91,6 +91,23 @@ def test_versions(session: Session, designer: GroupMembership) -> None:
     assert last.next_cursor is None
 
 
+@pytest.mark.story("US-DES-01")
+def test_restore_older_content(session: Session, designer: GroupMembership) -> None:
+    actor, key = designer.user_id, uuid4()
+    old, new = _bundle(), _bundle(content=b"Finished")
+    first = deploy(session, actor, old, uuid4(), _AT, _TTL)
+    deploy(session, actor, new, uuid4(), _AT, _TTL)
+    restored = deploy(session, actor, old, key, _AT, _TTL)
+    assert (restored.version, restored.bundle_hash) == (3, first.bundle_hash)
+    assert restored.id != first.id
+    assert deploy(session, actor, old, uuid4(), _AT, _TTL) == restored
+    fourth = deploy(session, actor, new, uuid4(), _AT, _TTL)
+    assert fourth.version == 4
+    # A retry reports its own result and does not restore the content again.
+    assert deploy(session, actor, old, key, _AT, _TTL) == restored
+    assert page(session, 1, None, startable_by=actor).items == [fourth]
+
+
 def test_access(session: Session, designer: GroupMembership) -> None:
     actor, key = designer.user_id, uuid4()
     raw = _bundle(_XML.replace(b' name="Team sign-off"', b""))
