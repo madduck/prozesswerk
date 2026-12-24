@@ -10,7 +10,7 @@ from zipfile import ZipFile
 
 import pytest
 from sqlalchemy import Engine, text
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosedError
 
@@ -79,7 +79,8 @@ async def _lose_listeners(
 def test_notices_reach_participants_and_oversight_only(
     postgres: Engine, app_database: Engine
 ) -> None:
-    names = ("jane", "ben", "joe", "alice", "emily", "admin", "audrey")
+    # Joe, Alice and Emily are declared for steps ahead (ADR-0106); the stranger is not.
+    names = ("jane", "ben", "joe", "alice", "emily", "admin", "audrey", "stranger")
     users = {name: User(display_name=name) for name in names}
     with Session(app_database, expire_on_commit=False) as db, db.begin():
         db.add_all(users.values())
@@ -119,7 +120,7 @@ def test_notices_reach_participants_and_oversight_only(
             _connect(host, users["ben"].id) as ben,
             _connect(host, users["admin"].id) as admin,
             _connect(host, users["audrey"].id) as audrey,
-            _connect(host, users["alice"].id) as alice,
+            _connect(host, users["stranger"].id) as stranger,
         ):
             with Session(app_database, expire_on_commit=False) as db, db.begin():
                 run = execution.start(db, definition.id, jane, NOW)
@@ -127,11 +128,12 @@ def test_notices_reach_participants_and_oversight_only(
             first = json.loads(await starter.recv())
             assert first == {"run_id": str(run_id), "head_seq": 1}
             await _latest(starter, started)
-            await _nothing(ben)
+            # Ben is in Finance, so he is declared for the sign-off step ahead (ADR-0106).
+            await _latest(ben, started)
             # Oversight users get notices for runs they never touched.
             await _latest(admin, started)
             await _latest(audrey, started)
-            await _nothing(alice)
+            await _nothing(stranger)
             submit_draft(commit=False)
             # PostgreSQL sends nothing for a rolled-back transaction.
             await _nothing(starter)
@@ -143,8 +145,8 @@ def test_notices_reach_participants_and_oversight_only(
             await _latest(starter, started + 1)
             await _latest(admin, started + 1)
             await _latest(audrey, started + 1)
-            await _nothing(alice)
-            await _lose_listeners(postgres, (starter, ben, admin, audrey, alice))
+            await _nothing(stranger)
+            await _lose_listeners(postgres, (starter, ben, admin, audrey, stranger))
 
     asyncio.run(exercise())
 
@@ -186,14 +188,27 @@ def test_lost_oversight_ends_notices_for_other_runs(
                 db, task.id, access, task.head_seq, data, NOW
             ).head_seq
 
-    def remove_auditor() -> None:
+    def remove_grants() -> None:
+        """Drop Carol's auditor and Finance grants, so no rule shows her the run."""
         with Session(app_database) as db, db.begin():
-            membership = db.exec(
+            for membership in db.exec(
                 select(GroupMembership)
                 .join(Group)
-                .where(GroupMembership.user_id == carol.id, Group.name == "Auditors")
-            ).one()
-            db.delete(membership)
+                .where(
+                    GroupMembership.user_id == carol.id,
+                    col(Group.name).in_(["Auditors", "Finance"]),
+                )
+            ).all():
+                db.delete(membership)
+
+    def join_finance() -> None:
+        with Session(app_database) as db, db.begin():
+            finance_group = db.exec(select(Group).where(Group.name == "Finance")).one()
+            db.add(
+                GroupMembership(
+                    group_id=finance_group.id, user_id=carol.id, source=Source.local
+                )
+            )
 
     async def exercise() -> None:
         async with (
@@ -208,12 +223,13 @@ def test_lost_oversight_ends_notices_for_other_runs(
             draft_head = act(jane_access, first, {"summary": "x"})
             await _latest(carol_ws, draft_head)
 
-            remove_auditor()
+            remove_grants()
 
             other = start()
-            # Carol is no longer an auditor and takes no part in the second run.
+            # Carol is no longer an auditor or in Finance, so she takes no part in the second run.
             await _nothing(carol_ws)
-            # Her sign-off task in the second run makes her an actor, so she hears it.
+            # Joining Finance before the sign-off opens makes her its actor, so she hears it.
+            join_finance()
             other_head = act(jane_access, other, {"summary": "y"})
             await _latest(carol_ws, other_head)
 
@@ -293,7 +309,8 @@ def test_named_people_hear_about_the_run(
             ):
                 with Session(app_database) as db, db.begin():
                     started = execution.start(db, definition.id, ben, NOW).head_seq
-                await nothing(emily)
+                # Emily is in Finance, so she is declared for the step ahead (ADR-0106).
+                await _latest(emily, started)
                 await nothing(joe)
                 name_people()
                 assert json.loads(await emily.recv())["head_seq"] > started

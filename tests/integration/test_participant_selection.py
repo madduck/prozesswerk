@@ -194,9 +194,10 @@ def test_an_inactive_person_cannot_be_named(
 def test_named_people_see_the_run_and_the_actor_sees_the_pool(
     run: tuple[_Api, str, dict[str, str]],
 ) -> None:
-    """A named person who holds no task sees the run; a stranger does not."""
+    """A Finance member sees the run before naming; a named person does too; a stranger does not."""
     client, run_id, ids = run
-    client("emily", "GET", f"runs/{run_id}", 404)
+    assert client("emily", "GET", f"runs/{run_id}")["id"] == run_id
+    client("joe", "GET", f"runs/{run_id}", 404)
     (task,) = client("ben", "GET", f"tasks?run={run_id}")["items"]
     shown = client("ben", "GET", f"tasks/{task['id']}")
     assert set(shown["candidates"]) == {"people", "lead"}

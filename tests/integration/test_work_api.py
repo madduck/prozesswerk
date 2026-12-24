@@ -30,7 +30,7 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
     reader = create_engine(
         app_database.url.set(username="reader"), hide_parameters=True
     )
-    names = ["jane", "mary", "ben", "joe", "alice", "emily"]
+    names = ["jane", "mary", "ben", "joe", "alice", "emily", "nora"]
     users = {name: User(display_name=name) for name in names}
 
     def person(name: str) -> dict[str, str]:
@@ -145,13 +145,15 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
         assert second["version"] == 2
         superseded = await request("jane", "runs", 409, body=start)
         assert superseded["type"] == problem_type("superseded_definition")
-        await request("joe", run, 404)
+        # Joe is declared for his step ahead, so he sees the run; Mary is not.
+        await request("joe", run)
+        await request("mary", run, 404)
         await request("jane", run + "/replay", 404)
         await request("joe", run + "/replay", 404)
         await request("joe", run + "/deliverables", 404)
         await request("joe", run + "/events", 404)
         for suffix in ("", "/deliverables", "/replay", "/events"):
-            hidden = await request("joe", run + suffix, 404)
+            hidden = await request("mary", run + suffix, 404)
             missing = await request("joe", f"runs/{uuid4()}{suffix}", 404)
             assert hidden == missing
         with Session(app_database) as db, db.begin():
@@ -226,15 +228,15 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
         # Jane started the run, so she sees it in the queue.
         jane_queue = await request("jane", "runs?team=Editors")
         assert [run["id"] for run in jane_queue["items"]] == [initial["id"]]
-        # Alice joins the team after the signoff opened. She takes no part in
-        # the run, so the queue does not show it to her.
+        # Nora joins the team after the signoff opened. She takes no part in the
+        # run, so the queue does not show it to her.
         with Session(app_database) as db, db.begin():
             db.add(
                 GroupMembership(
-                    user_id=users["alice"].id, group_id=team.id, source=Source.local
+                    user_id=users["nora"].id, group_id=team.id, source=Source.local
                 )
             )
-        assert (await request("alice", "runs?team=Editors"))["items"] == []
+        assert (await request("nora", "runs?team=Editors"))["items"] == []
         assert (await request("jane", "runs?team=Nobody"))["items"] == []
         assert await request("jane", "runs", body=start, key=key) == initial
         assert await request("jane", url, body=data, key=submit_key) == signed

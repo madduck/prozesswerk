@@ -94,9 +94,7 @@ def run(api: _Api) -> tuple[_Api, str]:  # noqa: F811
     Finance holds Ben and Joe. Emily is declared for the last step only.
     """
     with Session(api.engine) as db, db.begin():
-        admins = Group(name="Administrators")
-        db.add(admins)
-        db.flush()
+        admins = db.exec(select(Group).where(Group.name == "Administrators")).one()
         db.add(
             GroupMembership(
                 user_id=api.users["ben"].id, group_id=admins.id, source=Source.local
