@@ -1,6 +1,7 @@
 """Authenticated deployment and catalogue routes."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from io import BytesIO
 from typing import Annotated
@@ -33,6 +34,49 @@ from .problems import problem_type, problems
 from .schemas import DefinitionPage, DefinitionView
 
 
+def _archive(request: Request, raw: bytes) -> bytes:
+    try:
+        return archive_for_upload(request.headers.get("content-type", ""), raw)
+    except ValueError:
+        raise HTTPException(415) from None
+
+
+@contextmanager
+def _rejections() -> Iterator[None]:
+    """Report every refusal of an uploaded definition as a problem."""
+    try:
+        yield
+    except PermissionError:
+        raise HTTPException(403) from None
+    except RequestConflict as error:
+        raise HTTPException(409, detail={"type": problem_type(error.problem)}) from None
+    except DefinitionError as error:
+        raise HTTPException(
+            422,
+            detail={
+                "type": problem_type(error.code),
+                "path": "process.bpmn",
+                "element": error.element,
+                "element_id": error.element_id,
+                "line": error.line,
+                "column": error.column,
+            },
+        ) from None
+    except (BundleError, TemplateError) as error:
+        raise HTTPException(
+            422, detail={"type": problem_type(error.code), "path": error.path}
+        ) from None
+    except UnknownParticipant as error:
+        raise HTTPException(
+            422,
+            detail={
+                "type": problem_type("unknown_participant"),
+                "path": "process.bpmn",
+                "participant": error.participant,
+            },
+        ) from None
+
+
 def register_definitions(
     app: FastAPI,
     engine: Engine,
@@ -51,47 +95,26 @@ def register_definitions(
         key: Annotated[UUID, Header(alias="Idempotency-Key")],
         raw: Annotated[bytes, Body(media_type="application/zip")],
     ) -> DefinitionView:
-        try:
-            archive = archive_for_upload(request.headers.get("content-type", ""), raw)
-        except ValueError:
-            raise HTTPException(415) from None
+        archive = _archive(request, raw)
         response.headers["Cache-Control"] = "no-store"
-        try:
-            with Session(engine) as db, db.begin():
-                return deployment.deploy(
-                    db, access.user_id, archive, key, clock(), retention
-                )
-        except PermissionError:
-            raise HTTPException(403) from None
-        except RequestConflict as error:
-            raise HTTPException(
-                409, detail={"type": problem_type(error.problem)}
-            ) from None
-        except DefinitionError as error:
-            raise HTTPException(
-                422,
-                detail={
-                    "type": problem_type(error.code),
-                    "path": "process.bpmn",
-                    "element": error.element,
-                    "element_id": error.element_id,
-                    "line": error.line,
-                    "column": error.column,
-                },
-            ) from None
-        except (BundleError, TemplateError) as error:
-            raise HTTPException(
-                422, detail={"type": problem_type(error.code), "path": error.path}
-            ) from None
-        except UnknownParticipant as error:
-            raise HTTPException(
-                422,
-                detail={
-                    "type": problem_type("unknown_participant"),
-                    "path": "process.bpmn",
-                    "participant": error.participant,
-                },
-            ) from None
+        with _rejections(), Session(engine) as db, db.begin():
+            return deployment.deploy(
+                db, access.user_id, archive, key, clock(), retention
+            )
+
+    @app.post(
+        "/api/v1/definitions/validate",
+        status_code=204,
+        responses=problems(401, 403, 415, 422),
+    )
+    def validate(
+        request: Request,
+        access: Annotated[Access, Depends(current)],
+        raw: Annotated[bytes, Body(media_type="application/zip")],
+    ) -> None:
+        archive = _archive(request, raw)
+        with _rejections(), Session(engine) as db:
+            deployment.validate(db, access.user_id, archive)
 
     @app.get("/api/v1/definitions", responses=problems(401, 422))
     def catalogue(

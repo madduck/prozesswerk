@@ -60,6 +60,8 @@ from .schemas import (
 from .webhooks import register_webhooks
 from .work import register_work
 
+_DEFINITION_UPLOADS = {"/api/v1/definitions", "/api/v1/definitions/validate"}
+
 
 class AuthRoute(APIRoute):
     """Check the custom header and bound input before FastAPI decodes JSON."""
@@ -76,7 +78,7 @@ class AuthRoute(APIRoute):
                 raise HTTPException(403)
             remaining = (
                 BundleConfig().max_bundle_bytes
-                if self.path == "/api/v1/definitions" and request.method == "POST"
+                if self.path in _DEFINITION_UPLOADS and request.method == "POST"
                 else 64 * 1024
             )
 

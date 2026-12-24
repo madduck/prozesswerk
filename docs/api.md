@@ -110,9 +110,9 @@ For an invalid bundle, the 422 problem includes `type` and `path` (null if there
 is no file). BPMN errors include `element`, `element_id`, `line` and `column`.
 `element_id` is the ID of the element, or of the nearest element around it that
 has one. It is null if there is none. Locations start at 1. If a person or group
-cannot be resolved, `participant` names its declaration. `definitions deploy`
-writes these diagnostic fields as JSON to standard error and exits with
-status 1.
+cannot be resolved, `participant` names its declaration. The engine reports the
+first error only. `definitions deploy` and `definitions validate` write these
+diagnostic fields as JSON to standard error and exit with status 1.
 
 | Method and path                 | Purpose                                                                                                                                                  | Who                           | CLI                      |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ------------------------ |

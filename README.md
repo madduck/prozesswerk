@@ -24,7 +24,8 @@ tasks, shared tasks, parallel branches and optional forms.
 
 - Designers and administrators deploy a BPMN process diagram as a plain `.bpmn`
   file, or with its files as a ZIP bundle. A change creates a new version.
-  Existing runs keep their original version.
+  Existing runs keep their original version. `pwk definitions validate` checks a
+  file without deploying it.
 - An authorised starter starts a run from the latest version. A start form can
   collect kickoff values and choose the first actor. Starters can list the
   definitions they may start. Each actor can list their waiting tasks, inspect a

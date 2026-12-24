@@ -127,6 +127,17 @@ def deploy(
     return show(db, row.id)
 
 
+def validate(db: Session, actor: UUID, raw: bytes) -> None:
+    """Check a bundle as `deploy` does, and store nothing.
+
+    Raises:
+        PermissionError: The caller is not a designer or administrator.
+        ValueError: The bundle or an actor binding is invalid.
+    """
+    require_definition_editor(db, actor)
+    bind_participants(db, check_bundle(raw).participants)
+
+
 def _views(db: Session, rows: list[Definition]) -> list[DefinitionView]:
     ids = [row.id for row in rows]
     rules = {

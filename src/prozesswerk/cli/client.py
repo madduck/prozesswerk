@@ -132,6 +132,14 @@ class Deploy:
 
 
 @dataclass(frozen=True)
+class Validate:
+    """Check a definition without deploying it."""
+
+    bundle: bytes
+    media_type: str
+
+
+@dataclass(frozen=True)
 class ListDefinitions:
     """Page through deployed versions, optionally only startable ones."""
 
@@ -259,6 +267,7 @@ Action = (
     | SetBinding
     | RemoveBinding
     | Deploy
+    | Validate
     | ListDefinitions
     | ShowDefinition
     | Watch
@@ -394,21 +403,25 @@ async def _request(
             response = await http.post("auth/logout", headers=headers)
             response.raise_for_status()
             path.unlink()
-        elif isinstance(action, (Deploy, ShowDefinition)):
+        elif isinstance(action, (Deploy, Validate)):
+            headers["Content-Type"] = action.media_type
+            endpoint = "definitions/validate"
             if isinstance(action, Deploy):
-                headers["Content-Type"] = action.media_type
                 headers["Idempotency-Key"] = str(action.key)
-                response = await http.post(
-                    "definitions", content=action.bundle, headers=headers
-                )
-                if response.status_code == 422:
-                    error = DefinitionProblem.model_validate_json(response.content)
-                    typer.echo(error.model_dump_json(exclude_unset=True), err=True)
-                    raise typer.Exit(1)
-            else:
-                response = await http.get(
-                    f"definitions/{action.definition_id}", headers=headers
-                )
+                endpoint = "definitions"
+            response = await http.post(endpoint, content=action.bundle, headers=headers)
+            if response.status_code == 422:
+                error = DefinitionProblem.model_validate_json(response.content)
+                typer.echo(error.model_dump_json(exclude_unset=True), err=True)
+                raise typer.Exit(1)
+            response.raise_for_status()
+            if isinstance(action, Deploy):
+                deployed = DefinitionView.model_validate_json(response.content)
+                typer.echo(deployed.model_dump_json())
+        elif isinstance(action, ShowDefinition):
+            response = await http.get(
+                f"definitions/{action.definition_id}", headers=headers
+            )
             response.raise_for_status()
             typer.echo(
                 DefinitionView.model_validate_json(response.content).model_dump_json()
@@ -469,7 +482,6 @@ async def _request(
                 params["cursor"] = str(action.cursor)
             if isinstance(action, ListDefinitions) and action.startable:
                 params["startable"] = "true"
-            endpoint: str
             page: type[SystemEvents | DefinitionPage | RunPage | TaskPage]
             if isinstance(action, ListWork):
                 endpoint = action.endpoint

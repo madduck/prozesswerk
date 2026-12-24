@@ -181,6 +181,17 @@ def deploy(
     server: Server = None,
 ) -> None:
     """Upload a ZIP bundle, or a .bpmn file as a bundle of that one file."""
+    data, media_type = _read_definition(bundle)
+    client.run(client.Deploy(data, idempotency_key or uuid4(), media_type), server)
+
+
+@definitions.command(help=_("Check a definition without deploying it."))
+def validate(bundle: Path, server: Server = None) -> None:
+    """Print nothing if the definition can be deployed, or the first error."""
+    client.run(client.Validate(*_read_definition(bundle)), server)
+
+
+def _read_definition(bundle: Path) -> tuple[bytes, str]:
     limit = BundleConfig().max_bundle_bytes
     try:
         with bundle.open("rb") as stream:
@@ -189,12 +200,9 @@ def deploy(
         raise typer.BadParameter(_("Cannot read the bundle.")) from None
     if len(data) > limit:
         raise typer.BadParameter(_("The bundle exceeds 5 MiB."))
-    media_type = (
-        "application/bpmn+xml"
-        if bundle.suffix.lower() == ".bpmn"
-        else "application/zip"
-    )
-    client.run(client.Deploy(data, idempotency_key or uuid4(), media_type), server)
+    if bundle.suffix.lower() == ".bpmn":
+        return data, "application/bpmn+xml"
+    return data, "application/zip"
 
 
 @definitions.command("list", help=_("List deployed definitions, newest first."))
