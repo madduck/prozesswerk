@@ -53,9 +53,10 @@ request sequence. The running server lists its routes and request formats at
 
 ## Current limits
 
-Each checklist step needs one submission. Use separate parallel steps when
-several people must each complete their own task. Voting and rules that require
-multiple submissions on one step are planned.
+A step finishes when one of its people submits, or when all of them have. The
+same two rules apply to steps that ask for votes. Majorities, fixed numbers of
+people, abstentions and vetoes are planned. Use separate parallel steps when
+people must do different tasks.
 
 A named person must still be active when the form is submitted. A step's members
 are fixed when the step starts (ADR-0017), so a later group change does not
