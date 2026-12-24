@@ -72,6 +72,15 @@ def archive_for_upload(media_type: str, body: bytes) -> bytes:
     return archive.getvalue()
 
 
+def add_files(archive: bytes, files: Mapping[str, bytes]) -> bytes:
+    """Return the ZIP with more files in it."""
+    data = BytesIO(archive)
+    with ZipFile(data, "a", ZIP_DEFLATED) as zipped:
+        for path, content in files.items():
+            zipped.writestr(path, content)
+    return data.getvalue()
+
+
 def read_bundle(data: bytes, limits: BundleConfig) -> Bundle:
     """Check the layout and bounds, then hash sorted, length-prefixed files.
 

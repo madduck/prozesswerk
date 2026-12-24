@@ -106,13 +106,23 @@ files of an older version creates a new version, which restores them (ADR-0014).
 Reusing an unexpired key for different files returns 409. The server checks
 membership of `Designers` or `Administrators` on every upload.
 
-For an invalid bundle, the 422 problem includes `type` and `path` (null if there
-is no file). BPMN errors include `element`, `element_id`, `line` and `column`.
-`element_id` is the ID of the element, or of the nearest element around it that
-has one. It is null if there is none. Locations start at 1. If a person or group
-cannot be resolved, `participant` names its declaration. The engine reports the
-first error only. `definitions deploy` and `definitions validate` write these
-diagnostic fields as JSON to standard error and exit with status 1.
+Deploy and validate accept an optional `base` query parameter (ADR-0108):
+
+- `base=<definition id>`: the version you edited. Send plain BPMN; the engine
+  takes the other files from that version. A ZIP returns 415. If a newer version
+  exists, the problem is `base_superseded`. If you renamed the process, it is
+  `process_renamed`.
+- `base=none`: you want a new process. If the name is taken, the problem is
+  `process_exists`.
+
+The CLI sends no `base`. For an invalid bundle, the 422 problem includes `type`
+and `path` (null if there is no file). BPMN errors include `element`,
+`element_id`, `line` and `column`. `element_id` is the ID of the element, or of
+the nearest element around it that has one. It is null if there is none.
+Locations start at 1. If a person or group cannot be resolved, `participant`
+names its declaration. The engine reports the first error only.
+`definitions deploy` and `definitions validate` write these diagnostic fields as
+JSON to standard error and exit with status 1.
 
 | Method and path                 | Purpose                                                                                                                                                  | Who                           | CLI                      |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ------------------------ |
@@ -496,24 +506,26 @@ Errors are RFC 9457 problem details (ADR-0073). An error with its own meaning
 has the type `https://prozesswerk.example/problems/<name>`. Other errors use
 `about:blank` and mean only their HTTP status.
 
-| Name                         | Status | Meaning and what to do                                                            |
-| ---------------------------- | ------ | --------------------------------------------------------------------------------- |
-| `idempotency_conflict`       | 409    | The `Idempotency-Key` was used for a different request. Do not resubmit.          |
-| `stale_revision`             | 409    | `head_seq` is outdated. Read the task again and let the person review it.         |
-| `run_not_running`            | 409    | The run is cancelled or completed, so nothing more can be submitted or cancelled. |
-| `run_not_cancelled`          | 409    | Only a cancelled run can be archived. Cancel the run first.                       |
-| `run_already_archived`       | 409    | The run is archived already. Nothing more to do.                                  |
-| `already_submitted`          | 409    | You already submitted this task.                                                  |
-| `activation_closed`          | 409    | The step closed before your submission, for example another member signed off.    |
-| `superseded_definition`      | 409    | A newer version of the definition exists. Start the latest one.                   |
-| `username_taken`             | 409    | An account with this username exists.                                             |
-| `group_taken`                | 409    | A group with this name exists.                                                    |
-| `last_active_administrator`  | 409    | The change would leave no administrator who can log in.                           |
-| `user_has_waiting_tasks`     | 409    | Reassign the account’s waiting tasks, then deactivate it again.                   |
-| `current_password_incorrect` | 403    | The current password is wrong. Repeated failures are limited.                     |
-| `invalid_request`            | 422    | `fields` maps each invalid field to an error code.                                |
-| `webhook_target_refused`     | 422    | The host of the webhook URL does not resolve only to public addresses (ADR-0093). |
-| Definition errors            | 422    | For example `invalid_archive`. See [Definitions](#definitions-processes).         |
+| Name                         | Status | Meaning and what to do                                                                             |
+| ---------------------------- | ------ | -------------------------------------------------------------------------------------------------- |
+| `idempotency_conflict`       | 409    | The `Idempotency-Key` was used for a different request. Do not resubmit.                           |
+| `stale_revision`             | 409    | `head_seq` is outdated. Read the task again and let the person review it.                          |
+| `run_not_running`            | 409    | The run is cancelled or completed, so nothing more can be submitted or cancelled.                  |
+| `run_not_cancelled`          | 409    | Only a cancelled run can be archived. Cancel the run first.                                        |
+| `run_already_archived`       | 409    | The run is archived already. Nothing more to do.                                                   |
+| `already_submitted`          | 409    | You already submitted this task.                                                                   |
+| `activation_closed`          | 409    | The step closed before your submission, for example another member signed off.                     |
+| `superseded_definition`      | 409    | A newer version of the definition exists. Start the latest one.                                    |
+| `base_superseded`            | 409    | Someone deployed a newer version than the one you edited. Compare your changes with it (ADR-0108). |
+| `process_exists`             | 409    | A process with this name exists, and `base=none` asked for a new one (ADR-0108).                   |
+| `username_taken`             | 409    | An account with this username exists.                                                              |
+| `group_taken`                | 409    | A group with this name exists.                                                                     |
+| `last_active_administrator`  | 409    | The change would leave no administrator who can log in.                                            |
+| `user_has_waiting_tasks`     | 409    | Reassign the account’s waiting tasks, then deactivate it again.                                    |
+| `current_password_incorrect` | 403    | The current password is wrong. Repeated failures are limited.                                      |
+| `invalid_request`            | 422    | `fields` maps each invalid field to an error code.                                                 |
+| `webhook_target_refused`     | 422    | The host of the webhook URL does not resolve only to public addresses (ADR-0093).                  |
+| Definition errors            | 422    | For example `invalid_archive`. See [Definitions](#definitions-processes).                          |
 
 ```json
 {

@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta
 from hashlib import sha256
+from typing import Literal
 from uuid import UUID
 
 from sqlalchemy import func, tuple_
@@ -21,28 +22,83 @@ from ..db.definitions import (
     DeploymentReceipt,
 )
 from .bpmn import BPMN, PW, parse_bpmn
-from .checklist import check_bundle
+from .bundle import add_files
+from .checklist import Checklist, check_bundle
 from .execution import startable
 from .forms import start_form
 from .participants import bind_participants
 
+Base = UUID | Literal["none"] | None
+
+
+class UnknownBase(Exception):
+    """The base version of an edit does not exist."""
+
+
+def _checked(db: Session, raw: bytes, base: Base) -> tuple[Checklist, str]:
+    """Check a bundle and return it with its process name.
+
+    Files other than the process come from the base version (ADR-0108).
+    """
+    previous = None
+    if isinstance(base, UUID):
+        previous = db.get(Definition, base)
+        if previous is None:
+            raise UnknownBase(base)
+        files = db.exec(
+            select(DefinitionAsset).where(
+                DefinitionAsset.definition_id == base,
+                DefinitionAsset.path != "process.bpmn",
+            )
+        )
+        raw = add_files(raw, {file.path: file.content for file in files})
+    checked = check_bundle(raw)
+    process = checked.document.process
+    name = process.get("name") or checked.key
+    if previous is not None and previous.name != name:
+        raise checked.document.error("process_renamed", process)
+    return checked, name
+
+
+def _latest(db: Session, name: str, base: Base) -> Definition | None:
+    """Return the latest version, which must be the base if one is given."""
+    latest = db.exec(
+        select(Definition)
+        .where(Definition.name == name)
+        .order_by(col(Definition.version).desc())
+        .limit(1)
+    ).one_or_none()
+    if base == "none" and latest is not None:
+        raise RequestConflict("process_exists")
+    if isinstance(base, UUID) and (latest is None or latest.id != base):
+        raise RequestConflict("base_superseded")
+    return latest
+
 
 def deploy(
-    db: Session, actor: UUID, raw: bytes, key: UUID, at: datetime, retention: timedelta
+    db: Session,
+    actor: UUID,
+    raw: bytes,
+    key: UUID,
+    at: datetime,
+    retention: timedelta,
+    base: Base = None,
 ) -> DefinitionView:
     """Make a checked bundle the latest version of its process.
 
-    If the latest version already has this content, return it (ADR-0014).
+    If the latest version already has this content, return it (ADR-0014). `base`
+    is the version the bundle was edited from, or `none` for a new process.
 
     Raises:
         PermissionError: The caller is not a designer or administrator.
         ValueError: The bundle or an actor binding is invalid.
-        RequestConflict: A live key refers to different content.
+        UnknownBase: The base version does not exist.
+        RequestConflict: A live key refers to different content, or the base is
+            not the latest version.
     """
     require_definition_editor(db, actor)
-    checked = check_bundle(raw)
+    checked, name = _checked(db, raw, base)
     process = checked.document.process
-    name = process.get("name") or checked.key
     bundle = checked.bundle
     # One transaction lock protects both actor-scoped keys and per-name versions.
     db.exec(select(func.pg_advisory_xact_lock(func.hashtext("prozesswerk.deployment"))))
@@ -53,12 +109,7 @@ def deploy(
             raise RequestConflict
         return result
 
-    row = latest = db.exec(
-        select(Definition)
-        .where(Definition.name == name)
-        .order_by(col(Definition.version).desc())
-        .limit(1)
-    ).one_or_none()
+    row = latest = _latest(db, name, base)
     if row is None or row.bundle_hash != bundle.digest:
         bindings = bind_participants(db, checked.participants)
         row = Definition(
@@ -127,15 +178,19 @@ def deploy(
     return show(db, row.id)
 
 
-def validate(db: Session, actor: UUID, raw: bytes) -> None:
+def validate(db: Session, actor: UUID, raw: bytes, base: Base = None) -> None:
     """Check a bundle as `deploy` does, and store nothing.
 
     Raises:
         PermissionError: The caller is not a designer or administrator.
         ValueError: The bundle or an actor binding is invalid.
+        UnknownBase: The base version does not exist.
+        RequestConflict: The base is not the latest version.
     """
     require_definition_editor(db, actor)
-    bind_participants(db, check_bundle(raw).participants)
+    checked, name = _checked(db, raw, base)
+    _latest(db, name, base)
+    bind_participants(db, checked.participants)
 
 
 def _views(db: Session, rows: list[Definition]) -> list[DefinitionView]:

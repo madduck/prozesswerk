@@ -125,3 +125,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0104](0104-callback-from-the-ui.md)                            | OIDC callback sent by the browser                 | Accepted                                                                      |
 | [0105](0105-compose-for-the-database.md)                        | PostgreSQL with Docker Compose                    | Accepted                                                                      |
 | [0107](0107-modeler-output-in-definitions.md)                   | Modeler output in definitions                     | Accepted                                                                      |
+| [0108](0108-editing-from-a-base-version.md)                     | Editing from a base version                       | Accepted                                                                      |

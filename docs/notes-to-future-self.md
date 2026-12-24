@@ -377,9 +377,9 @@ retention rule that requires it.
 
 ## Bridges we will cross later
 
-- **Designer modeler with bpmn-js.** Accepted in principle (ADR-0033). It is a
-  frontend dependency, so it needs approval under AGENTS.md when we get to it.
-  Trigger: the start of UI work.
+- **Designer modeler with bpmn-js.** The engine part is built (ADR-0107,
+  ADR-0108). The modeler in Werkbank is not. Next step: its editor pages
+  (ADR-0033).
 - **Lower-level data model decisions.** Exact table definitions are part of the
   data model spec, not yet written.
 

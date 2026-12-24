@@ -27,16 +27,20 @@ from ..db.definitions import DefinitionAsset
 from ..notifications.templates import TemplateError
 from ..processes import deployment
 from ..processes.bpmn import DefinitionError
-from ..processes.bundle import BundleError, archive_for_upload
+from ..processes.bundle import BPMN_MEDIA_TYPES, BundleError, archive_for_upload
 from ..processes.participants import UnknownParticipant
 from .authentication import Authentication
 from .problems import problem_type, problems
 from .schemas import DefinitionPage, DefinitionView
 
 
-def _archive(request: Request, raw: bytes) -> bytes:
+def _archive(request: Request, raw: bytes, base: deployment.Base) -> bytes:
+    media_type = request.headers.get("content-type", "")
+    # A ZIP already holds every file, so it cannot take any from a base version.
+    if isinstance(base, UUID) and media_type not in BPMN_MEDIA_TYPES:
+        raise HTTPException(415)
     try:
-        return archive_for_upload(request.headers.get("content-type", ""), raw)
+        return archive_for_upload(media_type, raw)
     except ValueError:
         raise HTTPException(415) from None
 
@@ -48,6 +52,8 @@ def _rejections() -> Iterator[None]:
         yield
     except PermissionError:
         raise HTTPException(403) from None
+    except deployment.UnknownBase:
+        raise HTTPException(404) from None
     except RequestConflict as error:
         raise HTTPException(409, detail={"type": problem_type(error.problem)}) from None
     except DefinitionError as error:
@@ -87,34 +93,36 @@ def register_definitions(
     """Register versioned definitions with the same credentials as other endpoints."""
     current = authentication.current_user
 
-    @app.post("/api/v1/definitions", responses=problems(401, 403, 409, 415, 422))
+    @app.post("/api/v1/definitions", responses=problems(401, 403, 404, 409, 415, 422))
     def upload(
         request: Request,
         response: Response,
         access: Annotated[Access, Depends(current)],
         key: Annotated[UUID, Header(alias="Idempotency-Key")],
         raw: Annotated[bytes, Body(media_type="application/zip")],
+        base: deployment.Base = None,
     ) -> DefinitionView:
-        archive = _archive(request, raw)
+        archive = _archive(request, raw, base)
         response.headers["Cache-Control"] = "no-store"
         with _rejections(), Session(engine) as db, db.begin():
             return deployment.deploy(
-                db, access.user_id, archive, key, clock(), retention
+                db, access.user_id, archive, key, clock(), retention, base
             )
 
     @app.post(
         "/api/v1/definitions/validate",
         status_code=204,
-        responses=problems(401, 403, 415, 422),
+        responses=problems(401, 403, 404, 409, 415, 422),
     )
     def validate(
         request: Request,
         access: Annotated[Access, Depends(current)],
         raw: Annotated[bytes, Body(media_type="application/zip")],
+        base: deployment.Base = None,
     ) -> None:
-        archive = _archive(request, raw)
+        archive = _archive(request, raw, base)
         with _rejections(), Session(engine) as db:
-            deployment.validate(db, access.user_id, archive)
+            deployment.validate(db, access.user_id, archive, base)
 
     @app.get("/api/v1/definitions", responses=problems(401, 422))
     def catalogue(
