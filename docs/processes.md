@@ -211,8 +211,9 @@ require both submissions. Neither case is a vote.
 All extensions live in the `pw:` namespace inside `extensionElements`. These
 fragments show a panel voting on a proposal and a service publishing a document.
 The panel, tool and retry policy belong to this example. Several elements shown
-here are planned: `pw:quorum`, `pw:veto`, `pw:close`, `pw:call`, `pw:retry` and
-`pw:onExhausted`. Deployment rejects them today.
+here are planned: `pw:veto`, `pw:close`, `pw:call`, `pw:retry` and
+`pw:onExhausted`. Deployment rejects them today. It accepts `pw:quorum` only
+with `one` or `all`, so it also rejects the `majority` shown here.
 
 ```xml
 <userTask id="review" name="Vote on proposal">
