@@ -154,10 +154,13 @@ Three things are ours regardless of the library:
    a deployment rule, not a limit on the library.
 
 `process.bpmn` contains one `process` inside `definitions`. Use the BPMN model
-namespace. The XML reader rejects document type declarations, including internal
-and external entity definitions. It reports one-based line and column numbers
-for unsupported elements. The structural check is only the first step:
-extensions, references, forms and expressions still need semantic validation.
+namespace. The file may also hold the diagram positions and the `incoming` and
+`outgoing` references that a modeler writes. The engine stores them but does not
+read them (ADR-0107). The XML reader rejects document type declarations,
+including internal and external entity definitions. It reports one-based line
+and column numbers for unsupported elements. The structural check is only the
+first step: extensions, references, forms and expressions still need semantic
+validation.
 
 SpiffWorkflow supports roughly two dozen element types, plus loops, subprocesses
 and events. The parser knows seven node types. Deployment accepts four of them

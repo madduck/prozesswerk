@@ -6,6 +6,9 @@ from xml.parsers import expat
 
 BPMN = "http://www.omg.org/spec/BPMN/20100524/MODEL"
 PW = "https://prozesswerk.example/ns"
+BPMNDI = "http://www.omg.org/spec/BPMN/20100524/DI"
+DC = "http://www.omg.org/spec/DD/20100524/DC"
+DD = "http://www.omg.org/spec/DD/20100524/DI"
 _NODES = {
     "startEvent",
     "endEvent",
@@ -24,6 +27,8 @@ _CHILDREN = {
     "timerEventDefinition": {"timeDate", "timeDuration"},
 }
 _CHILDREN["boundaryEvent"].add("timerEventDefinition")
+# A modeler writes these. They repeat or draw the graph, so nothing here reads them.
+_SKIPPED = {"diagram", "incoming", "outgoing"}
 
 
 class DefinitionError(ValueError):
@@ -59,6 +64,7 @@ def _expanded(name: str) -> str:
 def parse_bpmn(data: bytes) -> Document:
     """Read one process without DTDs or entity resolution.
 
+    Diagram positions and flow references are left out of the document (ADR-0107).
     This checks XML structure only. It does not authorise execution or validate
     extension semantics, references, forms, expressions or graph connectivity.
     """
@@ -79,7 +85,12 @@ def parse_bpmn(data: bytes) -> Document:
     def start(name: str, attrs: dict[str, str]) -> None:
         namespace, _, local = name.rpartition("}")
         parent = parents[-1] if parents else ""
-        if parent in ("extensionElements", "pw"):
+        diagram = parent == "diagram" or (
+            parent == "definitions" and (namespace, local) == (BPMNDI, "BPMNDiagram")
+        )
+        if diagram:
+            allowed = namespace in (BPMNDI, DC, DD)
+        elif parent in ("extensionElements", "pw"):
             allowed = namespace == PW
         else:
             allowed = namespace == BPMN and local in _CHILDREN.get(parent, set())
@@ -90,7 +101,9 @@ def parse_bpmn(data: bytes) -> Document:
                 parser.CurrentLineNumber,
                 parser.CurrentColumnNumber + 1,
             )
-        parents.append("pw" if namespace == PW else local)
+        parents.append("diagram" if diagram else "pw" if namespace == PW else local)
+        if parents[-1] in _SKIPPED:
+            return
         node = builder.start(
             _expanded(name), {_expanded(k): v for k, v in attrs.items()}
         )
@@ -98,13 +111,17 @@ def parse_bpmn(data: bytes) -> Document:
         columns[node] = parser.CurrentColumnNumber + 1
 
     def end(name: str) -> None:
-        builder.end(_expanded(name))
-        parents.pop()
+        if parents.pop() not in _SKIPPED:
+            builder.end(_expanded(name))
+
+    def text(data: str) -> None:
+        if parents[-1] not in _SKIPPED:
+            builder.data(data)
 
     parser.StartDoctypeDeclHandler = reject_doctype
     parser.StartElementHandler = start
     parser.EndElementHandler = end
-    parser.CharacterDataHandler = builder.data
+    parser.CharacterDataHandler = text
     try:
         parser.Parse(data, True)
     except DefinitionError:

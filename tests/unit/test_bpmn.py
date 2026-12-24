@@ -1,10 +1,19 @@
 """T-15: reject dangerous XML before sending anything to a workflow parser."""
 
 from pathlib import Path
+from xml.etree.ElementTree import canonicalize, tostring
 
 import pytest
 
-from prozesswerk.processes.bpmn import BPMN, PW, DefinitionError, parse_bpmn
+from prozesswerk.processes.bpmn import (
+    BPMN,
+    BPMNDI,
+    DC,
+    DD,
+    PW,
+    DefinitionError,
+    parse_bpmn,
+)
 
 
 def _document(body: str) -> bytes:
@@ -85,6 +94,49 @@ def test_unsupported_element_names_location(tag: str) -> None:
 def test_namespace_or_parent_cannot_bypass_subset(body: str) -> None:
     with pytest.raises(DefinitionError, match="unsupported_element"):
         parse_bpmn(_document(body))
+
+
+_DIAGRAM = f"""<di:BPMNDiagram xmlns:di="{BPMNDI}" xmlns:dc="{DC}" xmlns:dd="{DD}" id="d">
+  <di:BPMNPlane id="p" bpmnElement="test">
+    <di:BPMNShape id="s" bpmnElement="start"><dc:Bounds x="1" y="2"/></di:BPMNShape>
+    <di:BPMNEdge id="e" bpmnElement="f"><dd:waypoint x="1" y="2"/></di:BPMNEdge>
+  </di:BPMNPlane>
+</di:BPMNDiagram>"""
+
+
+def test_modeler_output_leaves_no_trace_in_the_document() -> None:
+    """Positions and flow references are for the modeler only (ADR-0107)."""
+    task = '<userTask id="t">{}</userTask>'
+    plain = parse_bpmn(_document(task.format("")))
+    drawn = _document(
+        task.format("<incoming>f</incoming><outgoing>g</outgoing>")
+    ).replace(b"</definitions>", f"{_DIAGRAM}</definitions>".encode())
+    doc = parse_bpmn(drawn)
+    assert canonicalize(tostring(doc.process)) == canonicalize(tostring(plain.process))
+    assert len(doc.lines) == len(plain.lines)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        f'<di:BPMNDiagram xmlns:di="{BPMNDI}"/>',
+        "<userTask><incoming><scriptTask/></incoming></userTask>",
+    ],
+)
+def test_modeler_elements_only_where_the_modeler_writes_them(body: str) -> None:
+    with pytest.raises(DefinitionError, match="unsupported_element"):
+        parse_bpmn(_document(body))
+
+
+@pytest.mark.parametrize(
+    "content",
+    ["<process/>", '<x xmlns="https://example.org/x"/>', f'<a xmlns="{PW}"/>'],
+)
+def test_diagram_holds_only_diagram_elements(content: str) -> None:
+    diagram = f'<di:BPMNDiagram xmlns:di="{BPMNDI}">{content}</di:BPMNDiagram>'
+    xml = _document("").replace(b"</definitions>", f"{diagram}</definitions>".encode())
+    with pytest.raises(DefinitionError, match="unsupported_element"):
+        parse_bpmn(xml)
 
 
 @pytest.mark.parametrize("encoding", ["unknown", "utf-7", "utf-32"])

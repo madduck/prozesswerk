@@ -36,6 +36,19 @@ def test_team_signoff(completion: str) -> None:
     assert result.forms["draft"]["required"] == ["summary"]
 
 
+def test_modeler_output_deploys() -> None:
+    """A file saved by bpmn-js passes the same checks (ADR-0107)."""
+    xml = _EXAMPLE.replace(
+        '<endEvent id="end"/>', '<endEvent id="end"><incoming>f</incoming></endEvent>'
+    ).replace(
+        "</definitions>",
+        '<BPMNDiagram xmlns="http://www.omg.org/spec/BPMN/20100524/DI"/></definitions>',
+    )
+    assert xml.count("<incoming>") == 1
+    result = check_bundle(_archive(xml))
+    assert result.bundle.files["process.bpmn"] == xml.encode()
+
+
 @pytest.mark.parametrize("completion", ["all", "one"])
 def test_ordinary_step_accepts_all_and_one(completion: str) -> None:
     """Ordinary work may require every actor or one (ADR-0062)."""
