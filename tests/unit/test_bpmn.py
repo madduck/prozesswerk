@@ -154,8 +154,7 @@ def test_unsupported_encoding(encoding: str) -> None:
         ('<userTask id="t"><loop/></userTask>', "t"),
         ("<scriptTask/>", "test"),
         (
-            '<userTask id="t"><extensionElements><pw:actor id="x"><task/></pw:actor>'
-            "</extensionElements></userTask>",
+            '<userTask id="t"><extensionElements><pw:actor id="x"><task/></pw:actor></extensionElements></userTask>',
             "t",
         ),
     ],
