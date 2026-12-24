@@ -334,7 +334,8 @@ def test_unreadable_secret_is_recorded_as_a_failure(app_database: Engine) -> Non
     row_id = _queue_row(app_database)
     with Session(app_database) as db, db.begin():
         binding = db.get_one(WebhookBinding, ("Draft", "finance"))
-        binding.secret_ciphertext = binding.secret_ciphertext[:-1] + b"\x00"
+        sealed = binding.secret_ciphertext
+        binding.secret_ciphertext = sealed[:-1] + bytes([sealed[-1] ^ 1])
     seen: list[httpx2.Request] = []
     resolve = _resolver({"example.org": [_PUBLIC]})
     with pytest.raises(DeliveryFailed) as failure:
