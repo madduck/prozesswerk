@@ -34,6 +34,7 @@ is no conversion step.
 
 ## History
 
+- 2026-12-24: Built in Werkbank.
 - 2026-12-24: The `bpmn-js` modeler is approved. Own panel instead of
   `bpmn-js-properties-panel`. No server drafts.
 - 2026-12-13: Accepted.
