@@ -50,7 +50,7 @@ receives. It is bound to an endpoint per deployment (ADR-0049, ADR-0093).
 run pins the definition it started with (ADR-0014).
 
 **Deployment privilege.** The right to deploy definitions. Held by members of
-`Designers` (ADR-0035).
+`Designers` and `Administrators` (ADR-0035).
 
 **Designer.** A member of `Designers`. Writes and deploys definitions.
 

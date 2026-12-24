@@ -45,8 +45,8 @@ administrator:
 1. Create the group: `pwk groups create Finance`.
 2. Find the user IDs: `pwk users list`. Add each member with
    `pwk groups add USER_ID Finance`.
-3. Deploying needs membership of `Designers` (ADR-0035). Add the designer with
-   `pwk groups add USER_ID Designers` if needed.
+3. Deploying needs membership of `Designers` or `Administrators` (ADR-0035). Add
+   the designer with `pwk groups add USER_ID Designers` if needed.
 4. Zip the bundle from its folder:
 
    ```sh

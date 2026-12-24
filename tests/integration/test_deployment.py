@@ -14,7 +14,7 @@ from prozesswerk.auth.sessions import RequestConflict
 from prozesswerk.db.audit import SystemEvent, SystemEventType
 from prozesswerk.db.definitions import DefinitionAsset, DefinitionParticipant
 from prozesswerk.db.identity import Group, GroupMembership, Identity, Source, User
-from prozesswerk.processes.deployment import deploy, page, show
+from prozesswerk.processes.deployment import bundle_files, deploy, page, show
 
 _AT = datetime(2026, 1, 1, tzinfo=UTC)
 _TTL = timedelta(hours=1)
@@ -106,6 +106,31 @@ def test_restore_older_content(session: Session, designer: GroupMembership) -> N
     # A retry reports its own result and does not restore the content again.
     assert deploy(session, actor, old, key, _AT, _TTL) == restored
     assert page(session, 1, None, startable_by=actor).items == [fourth]
+
+
+@pytest.mark.story("US-DIS-07")
+@pytest.mark.parametrize("group", ["Designers", "Administrators"])
+def test_t19_editors(session: Session, designer: GroupMembership, group: str) -> None:
+    """Active designers and administrators deploy and read files; nobody else does."""
+    definition = deploy(session, designer.user_id, _bundle(), uuid4(), _AT, _TTL).id
+    user = User(display_name="Pat")
+    session.add(user)
+    session.flush()
+    with pytest.raises(PermissionError):
+        deploy(session, user.id, _bundle(), uuid4(), _AT, _TTL)
+    with pytest.raises(PermissionError):
+        bundle_files(session, user.id, definition)
+    role = session.exec(select(Group).where(Group.name == group)).one()
+    session.add(GroupMembership(user_id=user.id, group_id=role.id, source=Source.local))
+    session.flush()
+    assert deploy(session, user.id, _bundle(), uuid4(), _AT, _TTL).id == definition
+    assert len(bundle_files(session, user.id, definition)) == 2
+    user.is_active = False
+    session.flush()
+    with pytest.raises(PermissionError):
+        deploy(session, user.id, _bundle(), uuid4(), _AT, _TTL)
+    with pytest.raises(PermissionError):
+        bundle_files(session, user.id, definition)
 
 
 def test_access(session: Session, designer: GroupMembership) -> None:

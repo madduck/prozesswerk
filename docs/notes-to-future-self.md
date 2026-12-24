@@ -80,7 +80,7 @@ retention rule that requires it.
 
 ## Resolved while walking stories
 
-- Deployment group is `Designers` (ADR-0035).
+- Deployment groups are `Designers` and `Administrators` (ADR-0035).
 - A first step always has an actor, so a first step never parks (ADR-0036).
 
 ## Resolved while walking stories

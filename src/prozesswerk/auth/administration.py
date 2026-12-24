@@ -31,16 +31,27 @@ _REACTIVATION_OPERATION = "reactivate_user"
 _DISPLAY_NAME_OPERATION = "set_display_name"
 
 
-def require_admin(db: Session, actor_id: UUID) -> None:
-    """Require a current grant on an active account."""
+def _require_group(db: Session, actor_id: UUID, *names: str, error: str) -> None:
     grant = (
         select(User.id)
         .join(GroupMembership)
         .join(Group)
-        .where(User.id == actor_id, User.is_active, Group.name == "Administrators")
+        .where(User.id == actor_id, User.is_active, col(Group.name).in_(names))
     )
     if db.exec(grant).first() is None:
-        raise PermissionError("administrator_required")
+        raise PermissionError(error)
+
+
+def require_admin(db: Session, actor_id: UUID) -> None:
+    """Require a current grant on an active account."""
+    _require_group(db, actor_id, "Administrators", error="administrator_required")
+
+
+def require_definition_editor(db: Session, actor_id: UUID) -> None:
+    """Require an active designer or administrator (ADR-0035)."""
+    _require_group(
+        db, actor_id, "Administrators", "Designers", error="definition_editor_required"
+    )
 
 
 def _audit(

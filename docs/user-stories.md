@@ -628,9 +628,9 @@ summary, so I can check it before any run starts.
 - Given a run, the preview highlights the steps that are active, waiting, parked
   or completed for that run.
 
-**US-DIS-03. Authoring a definition in the browser.** As a designer, I draw a
-process in a modeler in the app, see validation errors as I work, and deploy it,
-so I never hand-edit XML.
+**US-DIS-03. Authoring a definition in the browser.** As a designer or
+administrator, I draw a process in a modeler in the app, see validation errors
+as I work, and deploy it, so I never hand-edit XML.
 
 - The modeler accepts only the supported subset and shows an unsupported element
   as an error on the diagram.
@@ -673,9 +673,9 @@ is needed.
   binding counts, not the current members.
 - An unknown team name gives an empty list.
 
-**US-DIS-07. Downloading a deployed definition.** As an administrator, I read
-the BPMN of a deployed version, and download its bundle, so I can check what
-runs.
+**US-DIS-07. Downloading a deployed definition.** As a designer or
+administrator, I read the BPMN of a deployed version, and download its bundle,
+so I can check what runs.
 
 - The BPMN is served as XML and never as HTML.
 - The bundle is a ZIP of every stored file, including templates and assets.

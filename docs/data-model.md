@@ -37,7 +37,7 @@ Immutable. One row per deployed version (ADR-0014).
 | `name`        | text                    | Human name of the process.                                                                |
 | `version`     | integer                 | Starts at 1 per name.                                                                     |
 | `bundle_hash` | text                    | SHA-256 over the bundle. Not unique: a restored version repeats an older hash (ADR-0014). |
-| `deployed_by` | uuid, references `user` | Member of `Designers` at deployment.                                                      |
+| `deployed_by` | uuid, references `user` | Member of `Designers` or `Administrators` at deployment.                                  |
 | `deployed_at` | timestamptz             |                                                                                           |
 
 Constraints: unique `(name, version)`.
@@ -140,7 +140,7 @@ command gets the same result.
 
 ### deployment_receipt
 
-The version returned for a designer's deployment key.
+The version returned for a deployment key.
 
 | Column          | Type                                            | Notes |
 | --------------- | ----------------------------------------------- | ----- |

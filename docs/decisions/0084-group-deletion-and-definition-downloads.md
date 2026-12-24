@@ -24,8 +24,8 @@ cannot be hard-deleted: events, tasks and sessions refer to them.
 - `GET /api/v1/definitions/{id}/xml` returns the deployed `process.bpmn` as
   `application/xml` with `X-Content-Type-Options: nosniff`.
 - `GET /api/v1/definitions/{id}/bundle` returns the stored files as a ZIP.
-- Both download routes are for administrators only. The list and summary stay
-  open to every authenticated user, as before.
+- Both download routes are for designers and administrators (ADR-0035). The list
+  and summary stay open to every authenticated user, as before.
 
 A bundle is a ZIP because a definition is a folder: `process.bpmn`, a
 `templates/` folder of plain-text email wording (ADR-0048), and an `assets/`
@@ -43,6 +43,8 @@ them as exemptions. A CLI command is a small follow-up.
 
 ## History
 
+- 2026-12-24: Designers may download too. The modeler needs the BPMN of the
+  version it edits.
 - 2026-12-21: Uploads may also be a plain `process.bpmn` (ADR-0088). The ZIP
   stays the stored and downloaded form.
 - 2026-12-21: Accepted.

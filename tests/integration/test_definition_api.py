@@ -36,16 +36,13 @@ def test_deployment_boundaries(app_database: Engine) -> None:
             base_url="https://example.org/api/v1/",
             headers=headers,
         ) as client:
-            assert (await client.post("definitions", content=b"x")).status_code == 403
-            with Session(app_database) as db, db.begin():
-                designers = Group(name="Designers")
-                db.add(designers)
-                db.flush()
-                db.add(
-                    GroupMembership(
-                        group_id=designers.id, user_id=actor, source=Source.local
-                    )
-                )
+            outsider = issue_access(SESSIONS, uuid4(), uuid4(), at=NOW)
+            refused = await client.post(
+                "definitions",
+                content=b"x",
+                headers={"Authorization": f"Bearer {outsider}"},
+            )
+            assert refused.status_code == 403
             assert (
                 await client.post(
                     "definitions", content=b"x", headers={"Content-Type": "text/plain"}

@@ -82,7 +82,7 @@ class DefinitionAsset(SQLModel, table=True):
 
 
 class DeploymentReceipt(SQLModel, table=True):
-    """The version returned for a designer’s deployment key."""
+    """The version returned for a deployment key."""
 
     __tablename__ = "deployment_receipt"
     actor_id: UUID = Field(foreign_key="user.id", primary_key=True)

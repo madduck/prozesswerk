@@ -133,8 +133,8 @@ only a deployer's binding does (ADR-0049). _Test:_ a bundle containing a URL is
 refused.
 
 **T-19. Designer escalates through start rules.** _Control:_ only `Designers`
-may deploy (ADR-0035), and start rules are fixed per version. _Test:_ a
-non-designer cannot deploy.
+and `Administrators` may deploy (ADR-0035), and start rules are fixed per
+version. _Test:_ anyone else, and a deactivated designer, cannot deploy.
 
 **T-20. Starter routes work to someone who should not act.** _Control:_ a
 process can involve only its declared participants (ADR-0052). A kickoff chooses

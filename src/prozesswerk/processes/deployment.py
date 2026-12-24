@@ -9,8 +9,7 @@ from sqlalchemy.orm import aliased
 from sqlmodel import Session, col, select
 
 from ..api.schemas import DefinitionPage, DefinitionView
-from ..auth.administration import require_admin
-from ..auth.groups import effective_groups
+from ..auth.administration import require_definition_editor
 from ..auth.sessions import RequestConflict
 from ..db.audit import SystemEvent, SystemEventType
 from ..db.definitions import (
@@ -36,12 +35,11 @@ def deploy(
     If the latest version already has this content, return it (ADR-0014).
 
     Raises:
-        PermissionError: The caller is not a designer.
+        PermissionError: The caller is not a designer or administrator.
         ValueError: The bundle or an actor binding is invalid.
         RequestConflict: A live key refers to different content.
     """
-    if "Designers" not in effective_groups(db, actor):
-        raise PermissionError
+    require_definition_editor(db, actor)
     checked = check_bundle(raw)
     process = checked.document.process
     name = process.get("name") or checked.key
@@ -208,13 +206,13 @@ def page(
 def bundle_files(
     db: Session, actor_id: UUID, definition_id: UUID
 ) -> list[DefinitionAsset]:
-    """Return every stored file of one version, for administrators (ADR-0084).
+    """Return every stored file of one version, for its editors (ADR-0084).
 
     Raises:
-        PermissionError: The actor is not an administrator.
+        PermissionError: The actor is not a designer or administrator.
         LookupError: The version does not exist.
     """
-    require_admin(db, actor_id)
+    require_definition_editor(db, actor_id)
     if db.get(Definition, definition_id) is None:
         raise LookupError(definition_id)
     return list(

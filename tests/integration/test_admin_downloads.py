@@ -1,4 +1,4 @@
-"""Administrators download deployed bundles and delete unused groups (ADR-0084)."""
+"""Editors download deployed bundles; administrators delete groups (ADR-0084)."""
 
 import asyncio
 from io import BytesIO
@@ -105,6 +105,9 @@ def test_downloads_and_group_deletion(app_database: Engine) -> None:
         assert process.headers["content-type"].startswith("application/xml")
         assert process.headers["x-content-type-options"] == "nosniff"
         assert process.content == (BUNDLE / "process.bpmn").read_bytes()
+        assert (
+            await request("jane", "get", f"definitions/{definition}/xml")
+        ).content == process.content
         assert (
             await request("mary", "get", f"definitions/{definition}/xml")
         ).status_code == 403
