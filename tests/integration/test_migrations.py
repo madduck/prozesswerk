@@ -541,6 +541,12 @@ _GUARDS = [
     ),
     pytest.param("0036", _webhook, "Cannot drop webhooks", id="0037-webhooks"),
     pytest.param(
+        "0037",
+        lambda db: _activation(db, date_defaults={"day": "2026-01-01"}),
+        "Cannot drop activation date defaults",
+        id="0038-date-defaults",
+    ),
+    pytest.param(
         "0029",
         _notification,
         "Cannot drop notification history",
@@ -685,7 +691,7 @@ def test_downgrade_refuses_stored_data(
     with pytest.raises(DBAPIError, match=message), session.begin_nested():
         _downgrade(session, target)
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0037"
+    assert _revision(session.connection()) == "0038"
 
 
 _CHECKED_TABLE = re.compile(r'FROM\s+"?(\w+)"?')
@@ -749,7 +755,7 @@ def test_downgrade_refuses_rows_breaking_constraint(
         _downgrade(session, target)
     assert error.value.orig.diag.constraint_name == constraint
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0037"
+    assert _revision(session.connection()) == "0038"
 
 
 @pytest.mark.parametrize("target", _TARGETS)

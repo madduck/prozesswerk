@@ -9,7 +9,7 @@ from ..config.bundle import BundleConfig
 from ..notifications.templates import compile_template
 from .bpmn import BPMN, PW, Document, parse_bpmn
 from .bundle import Bundle, read_bundle
-from .forms import PERSON, POOL, people_problem, start_form, task_forms
+from .forms import PERSON, POOL, check_dates, people_problem, start_form, task_forms
 from .graph import validate_graph
 from .participants import Participant, declared_participants
 from .webhooks import declared_webhooks
@@ -20,7 +20,7 @@ _EXT = _B + "extensionElements"
 _NODE = {"id", "name"}
 _ATTRIBUTES = {
     _B + "definitions": {"id", "name", "targetNamespace"},
-    _B + "process": _NODE | {"isExecutable"},
+    _B + "process": _NODE | {"isExecutable", _P + "timeZone"},
     _B + "startEvent": _NODE,
     _B + "endEvent": _NODE,
     _B + "parallelGateway": _NODE,
@@ -168,6 +168,7 @@ def check_bundle(raw: bytes) -> Checklist:
     # Later steps may use the start form as if the start event were a step.
     sources = forms | ({start.attrib["id"]: kickoff[1]} if kickoff else {})
 
+    check_dates(doc, sources)
     for node in doc.lines:
         if node.tag not in _ATTRIBUTES or node.attrib.keys() - _ATTRIBUTES[node.tag]:
             raise doc.error("unsupported_element", node)

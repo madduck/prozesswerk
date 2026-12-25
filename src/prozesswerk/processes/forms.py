@@ -2,7 +2,10 @@
 
 import json
 from collections.abc import Collection, Mapping
+from datetime import datetime, timedelta
+from functools import cache
 from xml.etree.ElementTree import Element
+from zoneinfo import ZoneInfo, available_timezones
 
 from jsonschema import Draft202012Validator, FormatChecker, SchemaError  # type: ignore[import-untyped]
 from referencing import Registry
@@ -13,6 +16,99 @@ from .bpmn import BPMN, PW, Document
 _DIALECT = Draft202012Validator.META_SCHEMA["$id"]
 POOL = "x-pw-people"
 PERSON = "x-pw-person"
+
+
+_DATE = "x-pw-default-date"
+_ZONE = f"{{{PW}}}timeZone"
+_WEEK = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+_zones = cache(available_timezones)
+
+
+def check_dates(doc: Document, forms: Mapping[str, dict[str, object]]) -> None:
+    """Check date suggestions at deployment, not when reading old definitions."""
+    zone = doc.process.get(_ZONE)
+    if zone is not None and zone not in _zones():
+        raise doc.error("invalid_time_zone", doc.process)
+    for node in doc.process:
+        fields = forms.get(node.get("id", ""), {}).get("properties")
+        if not isinstance(fields, dict):
+            continue
+        code = (
+            "invalid_form"
+            if node.tag == f"{{{BPMN}}}userTask"
+            else "invalid_start_form"
+        )
+        for field in fields.values():
+            if not isinstance(field, dict):
+                continue
+            if _DATE not in field:
+                if (
+                    field.get("format") == "date"
+                    and "default" in field
+                    and (
+                        not isinstance(field["default"], str)
+                        or not FormatChecker().conforms(field["default"], "date")
+                    )
+                ):
+                    raise doc.error(code, node)
+                continue
+            if zone is None:
+                raise doc.error("invalid_time_zone", doc.process)
+            rule = field[_DATE]
+            if (
+                field.get("type") != "string"
+                or field.get("format") != "date"
+                or field["maxLength"] < 10
+                or field.keys() & {"default", "enum", PERSON, "$ref"}
+                or not isinstance(rule, dict)
+                or len(rule) != 1
+            ):
+                raise doc.error(code, node)
+            key, value = next(iter(rule.items()))
+            if not (
+                (
+                    key == "days_from_activation"
+                    and type(value) is int
+                    and abs(value) <= 365000
+                )
+                or (key == "next_weekday" and value in _WEEK)
+            ):
+                raise doc.error(code, node)
+
+
+def date_defaults(
+    doc: Document, form: dict[str, object] | None, at: datetime
+) -> dict[str, str] | None:
+    """Resolve calendar offsets once per activation or start-form request."""
+    zone = doc.process.get(_ZONE)
+    fields = form.get("properties") if form else None
+    if not zone or not isinstance(fields, dict):
+        return None
+    anchor = at.astimezone(ZoneInfo(zone)).date()
+    result = {}
+    for name, field in fields.items():
+        if isinstance(field, dict) and _DATE in field:
+            rule = field[_DATE]
+            if "next_weekday" in rule:
+                days = (_WEEK.index(rule["next_weekday"]) - anchor.weekday()) % 7 or 7
+            else:
+                days = rule["days_from_activation"]
+            result[name] = (anchor + timedelta(days=days)).isoformat()
+    return result or None
+
+
+def with_defaults(
+    form: dict[str, object] | None, defaults: dict[str, str] | None
+) -> dict[str, object] | None:
+    """Replace rules with literals without changing a shared task schema."""
+    if not defaults:
+        return form
+    assert form and isinstance(form["properties"], dict)
+    fields = form["properties"].copy()
+    for name, day in defaults.items():
+        fields[name] = {**fields[name], "default": day}
+        del fields[name][_DATE]
+    return {**form, "properties": fields}
 
 
 def _check(

@@ -35,6 +35,12 @@ retention rule that requires it.
 
 ## Deferred on purpose
 
+- **Deadline-relative dates (ADR-0113).** When ADR-0103 sets a deadline at
+  activation, allow `{"days_before_deadline": 2}` on tasks with a deadline.
+  Subtract a non-negative number of calendar days from the original local
+  deadline date. Zero means the deadline date. Reject this rule on start forms
+  and steps without a deadline.
+
 - **Early visibility per step (ADR-0106).** The declared participant of a step
   is stored per participant, not per step. A participant reused by a later step
   stops making the run visible once its first step opens. Trigger: a process

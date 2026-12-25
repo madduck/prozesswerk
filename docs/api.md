@@ -109,6 +109,12 @@ creates a new version, which restores them (ADR-0014). Reusing an unexpired key
 for different files returns 409. The server checks membership of `Designers` or
 `Administrators` on every upload.
 
+For date fields, `start_form` and task `form` return a suggested date as a JSON
+Schema `default` in `YYYY-MM-DD` form (ADR-0113). A definition GET uses the
+request date. The deployment response uses the version’s deployment date. Tasks
+use the stored suggestions for that activation. The XML and bundle keep the
+original rules. A missing answer stays missing.
+
 Deploy and validate accept an optional `base` query parameter (ADR-0108):
 
 - `base=<definition id>`: the version you edited. Send plain BPMN; the engine

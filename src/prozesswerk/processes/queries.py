@@ -17,7 +17,7 @@ from ..db.runs import Activation, Event, Run, RunAppointee, Task
 from . import cursors
 from .bpmn import BPMN, PW, parse_bpmn
 from .execution import active_members
-from .forms import PERSON, POOL, task_forms
+from .forms import PERSON, POOL, task_forms, with_defaults
 from .verification import compare
 
 _RUN_KEY = TypeAdapter(tuple[AwareDatetime, UUID])
@@ -332,7 +332,10 @@ def _task_views(
                 status=task.status,
                 deadline_at=activation.deadline_at,
                 head_seq=run.head_seq,
-                form=forms[run.definition_id].get(activation.step_id),
+                form=with_defaults(
+                    forms[run.definition_id].get(activation.step_id),
+                    activation.date_defaults,
+                ),
                 inputs=inputs,
             )
         )

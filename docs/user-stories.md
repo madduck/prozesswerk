@@ -146,6 +146,9 @@ submits in JSON Schema, so the form and its validation come from one source.
 - A task without a form can finish without input. Reject unexpected form fields.
 - A submission that fails the schema is rejected, naming the failing field.
 - The UI renders the form from the schema, with no process-specific code.
+- I can suggest a fixed date, a calendar offset or the next weekday. Everyone
+  sees the same suggestion for one activation. A start form uses the request
+  date. The actor can change or clear the suggestion.
 
 **US-DES-03. Changing a process.** As a designer, I deploy a changed process
 without affecting runs already running.

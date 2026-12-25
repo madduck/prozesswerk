@@ -33,6 +33,9 @@ tasks, shared tasks, parallel branches and optional forms.
   collect kickoff values and choose the first actor. Starters can list the
   definitions they may start. Each actor can list their waiting tasks, inspect a
   form and submit work.
+- A date field can suggest a fixed date, a number of days from the start of a
+  step or the next weekday. See
+  [date suggestions](docs/processes.md#date-suggestions-adr-0113).
 - A starter can name people from a group in the start form or in a task form,
   and a later step can go to one of them. The people named can see the run and
   get its notices.

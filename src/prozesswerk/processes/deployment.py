@@ -26,7 +26,7 @@ from .bpmn import BPMN, PW, parse_bpmn
 from .bundle import add_files
 from .checklist import Checklist, check_bundle
 from .execution import startable
-from .forms import start_form
+from .forms import date_defaults, start_form, with_defaults
 from .participants import bind_participants
 from .queries import candidates
 
@@ -207,8 +207,11 @@ def validate(db: Session, actor: UUID, raw: bytes, base: Base = None) -> None:
     bind_participants(db, checked.participants)
 
 
-def _views(db: Session, rows: list[Definition]) -> list[DefinitionView]:
-    ids = [row.id for row in rows]
+def _views(
+    db: Session, rows: list[Definition], at: datetime | None
+) -> list[DefinitionView]:
+    anchors = {row.id: at or row.deployed_at for row in rows}
+    ids = list(anchors)
     rules = {
         rule.definition_id: rule
         for rule in db.exec(
@@ -231,8 +234,12 @@ def _views(db: Session, rows: list[Definition]) -> list[DefinitionView]:
             DefinitionAsset.path == "process.bpmn",
         )
     ):
-        form = start_form(parse_bpmn(content))
-        forms[definition_id] = form[1] if form else None
+        doc = parse_bpmn(content)
+        kickoff = start_form(doc)
+        form = kickoff[1] if kickoff else None
+        forms[definition_id] = with_defaults(
+            form, date_defaults(doc, form, anchors[definition_id])
+        )
     return [
         DefinitionView.model_validate(
             {
@@ -255,7 +262,12 @@ def _may_start(user_id: UUID) -> ColumnElement[bool]:
 
 
 def page(
-    db: Session, limit: int, cursor: UUID | None, startable_by: UUID | None = None
+    db: Session,
+    limit: int,
+    cursor: UUID | None,
+    startable_by: UUID | None = None,
+    *,
+    at: datetime | None = None,
 ) -> DefinitionPage:
     """List newest versions first, rejecting invalid limits and cursors.
 
@@ -279,7 +291,7 @@ def page(
         col(Definition.deployed_at).desc(), col(Definition.id).desc()
     ).limit(limit + 1)
     rows = list(db.exec(query))
-    views = _views(db, rows[:limit])
+    views = _views(db, rows[:limit], at)
     if startable_by is not None:
         for view in views:
             view.candidates = candidates(db, view.id, view.start_form)
@@ -311,7 +323,11 @@ def bundle_files(
 
 
 def show(
-    db: Session, definition_id: UUID, reader: UUID | None = None
+    db: Session,
+    definition_id: UUID,
+    reader: UUID | None = None,
+    *,
+    at: datetime | None = None,
 ) -> DefinitionView:
     """Return one immutable version or raise LookupError if it does not exist.
 
@@ -320,7 +336,7 @@ def show(
     row = db.get(Definition, definition_id)
     if row is None:
         raise LookupError(definition_id)
-    (view,) = _views(db, [row])
+    (view,) = _views(db, [row], at)
     if reader is not None:
         admitted = select(Definition.id).where(
             Definition.id == definition_id, _may_start(reader)

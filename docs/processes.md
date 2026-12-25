@@ -442,6 +442,24 @@ The server treats null, empty strings and empty lists in top-level fields as
 unanswered. Zero and false are answers. Validation errors identify fields
 without returning their values (ADR-0032).
 
+### Date suggestions (ADR-0113)
+
+For a top-level string with `format: "date"` and `maxLength` of at least 10, use
+`"default": "2028-02-29"` for a fixed date. For a relative date, set
+`pw:timeZone="Europe/Berlin"` or another IANA zone on the process and use one of
+these rules instead:
+
+- `"x-pw-default-date": {"days_from_activation": 5}` adds five calendar days.
+  Zero means the same day. Negative values subtract days. Use an integer between
+  −365000 and 365000.
+- `"x-pw-default-date": {"next_weekday": "thursday"}` selects the first Thursday
+  strictly after that day. Use the full English weekday in lower case.
+
+Task forms use the date when the step starts. Start forms use the request date.
+The actor can edit or clear the suggestion. It never counts as a submitted
+answer unless the client sends it. The engine rejects `days_before_deadline`
+until tasks can declare deadlines.
+
 ### Naming people (ADR-0092)
 
 A top-level array of strings may draw its values from a declared participant

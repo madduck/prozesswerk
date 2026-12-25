@@ -23,6 +23,7 @@ from .bpmn import BPMN, PW, Document, completion_rule, parse_bpmn
 from .director import replay
 from .forms import (
     chosen_people,
+    date_defaults,
     form_errors,
     people_errors,
     pool_names,
@@ -222,6 +223,9 @@ def _advance(
     cause = run.head_seq
     assignments: list[tuple[Activation, UUID]] = []
     document = parse_bpmn(xml)
+    forms = (
+        task_forms(document) if f"{{{PW}}}timeZone" in document.process.attrib else {}
+    )
     for node in document.process.findall(f"{{{BPMN}}}userTask"):
         step = node.attrib["id"]
         if step not in pending:
@@ -262,6 +266,7 @@ def _advance(
             completion_expr=expr,
             completion_result=result,
             activated_at=at,
+            date_defaults=date_defaults(document, forms.get(step), at),
             caused_by_seq=cause,
             parent_activation_id=parent,
         )

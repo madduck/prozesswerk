@@ -136,7 +136,7 @@ def register_definitions(
         with Session(engine) as db:
             try:
                 return deployment.page(
-                    db, limit, cursor, access.user_id if startable else None
+                    db, limit, cursor, access.user_id if startable else None, at=clock()
                 )
             except ValueError:
                 raise HTTPException(422) from None
@@ -148,7 +148,7 @@ def register_definitions(
         response.headers["Cache-Control"] = "no-store"
         with Session(engine) as db:
             try:
-                return deployment.show(db, id, access.user_id)
+                return deployment.show(db, id, access.user_id, at=clock())
             except LookupError:
                 raise HTTPException(404) from None
 

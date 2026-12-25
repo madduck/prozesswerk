@@ -177,6 +177,9 @@ class Activation(SQLModel, table=True):
     completion_result: int
     count_total: int = 0
     activated_at: datetime = Field(sa_type=sa.DateTime(timezone=True))
+    date_defaults: dict[str, str] | None = Field(
+        default=None, sa_type=JSONB(none_as_null=True)
+    )
     closed_at: datetime | None = Field(default=None, sa_type=sa.DateTime(timezone=True))
     deadline_at: datetime | None = Field(
         default=None, sa_type=sa.DateTime(timezone=True)
