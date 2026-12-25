@@ -15,7 +15,8 @@ list below says what is missing and why.
    The named people can see the run and get its notices.
 3. **Submit link.** The lead submits one `url`. The form accepts only an `https`
    link with a host. It refuses user names and passwords in the link, spaces and
-   control characters. The schema's `pattern` does this check.
+   control characters. The engine does this check for `format: "uri"`
+   (ADR-0082).
 4. **Vote.** Each person named in `people` gives a thumbs-up. The step is a
    voting step with `pw:quorum expr="all"` (ADR-0062). Each person counts once.
    The round stays open until everyone named has counted. Then it closes as
@@ -30,11 +31,6 @@ features to work around them.
 - **Majority, veto, notes, proxy votes, manual close and deadlines.** Not built.
   The vote in this bundle uses only `count` and `all` (ADR-0040). The spec's
   other voting rules stay planned.
-- **Link checks from ADR-0082.** ADR-0082 requires the engine to check `https`,
-  user information and the host at deploy and at submission. The code has none
-  of these checks, and `format: "uri"` is not enforced (no `rfc3987` package is
-  installed). Until the engine checks links, only the schema `pattern` guards
-  the URL field.
 
 ## Create the group and run the sample
 

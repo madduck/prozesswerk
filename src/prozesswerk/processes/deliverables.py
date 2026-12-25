@@ -12,7 +12,7 @@ from ..db.definitions import DefinitionAsset
 from ..db.runs import Activation, DataRecord, Run, Task
 from .bpmn import BPMN, PW, parse_bpmn
 from .execution import active_members
-from .forms import start_form, task_forms
+from .forms import link_fields, start_form, task_forms
 from .queries import visible
 
 
@@ -87,7 +87,7 @@ def deliverables(
         records[run.kickoff_ref, 1] = (start.attrib["id"], False)
     if not records:
         return schemas.Deliverables(
-            steps={}, names={}, labels={}, head_seq=run.head_seq
+            steps={}, names={}, labels={}, links={}, head_seq=run.head_seq
         )
     if reader is None:
         raise ReaderUnavailable
@@ -118,6 +118,10 @@ def deliverables(
         names={step: names[step] for step in result},
         labels={
             step: _titles(forms[step], fields or {}) for step, fields in result.items()
+        },
+        links={
+            step: link_fields(forms[step], fields or {})
+            for step, fields in result.items()
         },
         head_seq=run.head_seq,
     )

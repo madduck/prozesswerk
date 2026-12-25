@@ -56,6 +56,8 @@ class Deliverables(BaseModel):
     names: dict[str, str | None]
     # The form's title of each field in ``steps`` that has one.
     labels: dict[str, dict[str, str]]
+    # The fields of each step in ``steps`` that hold a checked link (ADR-0082).
+    links: dict[str, list[str]]
     head_seq: int
 
 

@@ -9,7 +9,15 @@ from ..config.bundle import BundleConfig
 from ..notifications.templates import compile_template
 from .bpmn import BPMN, PW, Document, parse_bpmn
 from .bundle import Bundle, read_bundle
-from .forms import PERSON, POOL, check_dates, people_problem, start_form, task_forms
+from .forms import (
+    PERSON,
+    POOL,
+    check_dates,
+    check_links,
+    people_problem,
+    start_form,
+    task_forms,
+)
 from .graph import validate_graph
 from .participants import Participant, declared_participants
 from .webhooks import declared_webhooks
@@ -172,6 +180,7 @@ def check_bundle(raw: bytes) -> Checklist:
     sources = forms | ({start.attrib["id"]: kickoff[1]} if kickoff else {})
 
     check_dates(doc, sources)
+    check_links(doc, sources)
     for node in doc.lines:
         if node.tag not in _ATTRIBUTES or node.attrib.keys() - _ATTRIBUTES[node.tag]:
             raise doc.error("unsupported_element", node)

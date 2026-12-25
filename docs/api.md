@@ -216,17 +216,18 @@ Use `GET /runs/{id}/deliverables` or `pwk runs deliverables RUN_ID` to read your
 own submissions, the inputs to your waiting tasks and completed outputs shared
 with you (ADR-0066). Start form values shared with your step appear under the
 start event's ID (ADR-0111). The response groups fields by step, for example
-`{"steps":{"joe_task":{"result":"Draft"}},"names":{"joe_task":"Joe's task"},"labels":{"joe_task":{"result":"Your result"}},"head_seq":5}`.
+`{"steps":{"joe_task":{"result":"Draft"}},"names":{"joe_task":"Joe's task"},"labels":{"joe_task":{"result":"Your result"}},"links":{"joe_task":[]},"head_seq":5}`.
 The keys of `steps` are the step IDs from the definition, which are unique
 within it. `names` gives the label of each of those steps, or null if the
 definition sets none (ADR-0101). `labels` gives the `title` that the form sets
-for each field returned. A field without a title is left out. `head_seq` is the
-run revision the fields were read at. Compare it with the run on screen. An
-empty `steps` object means you have access but there are no records to read. A
-null step means the referenced record is missing. A run you cannot see, and an
-unknown run, both give 404 (ADR-0074). A run you can see but have no grant for
-gives 200 with an empty `steps` object. Expect 503 if a required reader is
-unavailable. Do not cache these responses.
+for each field returned. A field without a title is left out. `links` names the
+fields that hold a checked `https` link (ADR-0082). Show other values as text.
+`head_seq` is the run revision the fields were read at. Compare it with the run
+on screen. An empty `steps` object means you have access but there are no
+records to read. A null step means the referenced record is missing. A run you
+cannot see, and an unknown run, both give 404 (ADR-0074). A run you can see but
+have no grant for gives 200 with an empty `steps` object. Expect 503 if a
+required reader is unavailable. Do not cache these responses.
 
 Auditors and administrators can call `GET /runs/{id}/replay` or use
 `runs replay RUN_ID`. The response contains `run_id`, `head_seq` (the number of

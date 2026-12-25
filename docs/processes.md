@@ -473,6 +473,14 @@ The actor can edit or clear the suggestion. It never counts as a submitted
 answer unless the client sends it. The engine rejects `days_before_deadline`
 until tasks can declare deadlines.
 
+### Links to external documents (ADR-0082)
+
+For a link, use a string with `format: "uri"`. The engine accepts only an
+`https` URL with a host. It refuses user names, passwords, backslashes, spaces
+and control characters, and reports the field with the code `format`. The same
+rule applies to `default`, `const` and `enum` values when you deploy. The engine
+stores the URL as text and never opens it.
+
 ### Naming people (ADR-0092)
 
 A top-level array of strings may draw its values from a declared participant

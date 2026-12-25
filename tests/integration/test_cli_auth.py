@@ -263,6 +263,7 @@ def test_t14_cli_covers_api_and_rotates(
         "steps": {},
         "names": {},
         "labels": {},
+        "links": {},
         "head_seq": done["head_seq"],
     }
     assert command("runs", "replay", run_id)["mismatches"] == []

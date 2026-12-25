@@ -64,4 +64,4 @@ def test_url_field_accepts_https_links(url: str) -> None:
 def test_url_field_refuses_other_links(url: str) -> None:
     """Other schemes, userinfo, a missing host and control characters fail."""
     schema = check_bundle(_archive()).forms["submit_link"]
-    assert form_errors(schema, {"url": url}) == {"url": "pattern"}
+    assert form_errors(schema, {"url": url}) == {"url": "format"}

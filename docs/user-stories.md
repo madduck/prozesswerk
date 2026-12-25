@@ -455,6 +455,16 @@ finished, so the run page loads for the starter at once.
 - A person declared for a step ahead (ADR-0106) and a past actor can see the
   run.
 
+**US-RUN-25. Linking an external document.** As an actor, I submit a link to a
+document in another system, and later readers can open it, so the document stays
+where it is.
+
+- Only an `https` link with a host and without credentials is accepted.
+  Otherwise the answer names the field.
+- Readers of the value learn which fields are links. A value that was stored
+  before the check and does not pass it is not reported as one.
+- The engine never opens the link (ADR-0082).
+
 **US-RUN-21. Naming a run.** As a starter, I give a run a name when I start it,
 and I change the name later, so I can tell it apart from other runs of the same
 process.

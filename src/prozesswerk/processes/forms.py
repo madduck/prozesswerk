@@ -4,6 +4,7 @@ import json
 from collections.abc import Collection, Mapping
 from datetime import datetime, timedelta
 from functools import cache
+from urllib.parse import urlsplit
 from xml.etree.ElementTree import Element
 from zoneinfo import ZoneInfo, available_timezones
 
@@ -22,6 +23,76 @@ _DATE = "x-pw-default-date"
 _ZONE = f"{{{PW}}}timeZone"
 _WEEK = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 _zones = cache(available_timezones)
+_formats = FormatChecker()
+
+
+def _is_link(value: object) -> bool:
+    """Accept an `https` URL with a host and no credentials (ADR-0082).
+
+    The library ignores `uri` without an extra package. A value that is not text
+    passes, because its type is a separate error.
+    """
+    if not isinstance(value, str):
+        return True
+    try:
+        parts = urlsplit(value)
+        port = parts.port
+    except ValueError:
+        return False
+    return (
+        parts.scheme == "https"
+        and bool(parts.hostname)
+        and port != 0
+        and parts.username is None
+        and parts.password is None
+        and "\\" not in value  # Browsers read it as a slash.
+        and all(c.isprintable() and not c.isspace() for c in value)
+    )
+
+
+_formats.checks("uri")(_is_link)
+
+
+def check_links(doc: Document, forms: Mapping[str, dict[str, object]]) -> None:
+    """Check link fields at deployment, not when reading old definitions."""
+    for node in doc.process:
+        pending: list[object] = [forms.get(node.get("id", ""), {})]
+        while pending:
+            schema = pending.pop()
+            if not isinstance(schema, dict):
+                continue
+            pending.extend(DRAFT202012.subresources_of(schema))
+            if schema.get("format") != "uri":
+                continue
+            offered = [schema[key] for key in ("const", "default") if key in schema]
+            if schema.get("type") != "string" or not all(
+                isinstance(value, str) and _is_link(value)
+                for value in [*offered, *schema.get("enum", [])]
+            ):
+                raise doc.error(_form_code(node), node)
+
+
+def link_fields(
+    schema: Mapping[str, object], values: Mapping[str, object]
+) -> list[str]:
+    """Return the top-level link fields whose value is a link.
+
+    Values are checked again, because older ones predate the check.
+    """
+    properties = schema.get("properties", {})
+    assert isinstance(properties, dict)  # Deployment checked the schema.
+    return [
+        name
+        for name, field in properties.items()
+        if isinstance(field, dict)
+        and field.get("format") == "uri"
+        and isinstance(values.get(name), str)
+        and _is_link(values[name])
+    ]
+
+
+def _form_code(node: Element) -> str:
+    return "invalid_form" if node.tag == f"{{{BPMN}}}userTask" else "invalid_start_form"
 
 
 def check_dates(doc: Document, forms: Mapping[str, dict[str, object]]) -> None:
@@ -33,11 +104,7 @@ def check_dates(doc: Document, forms: Mapping[str, dict[str, object]]) -> None:
         fields = forms.get(node.get("id", ""), {}).get("properties")
         if not isinstance(fields, dict):
             continue
-        code = (
-            "invalid_form"
-            if node.tag == f"{{{BPMN}}}userTask"
-            else "invalid_start_form"
-        )
+        code = _form_code(node)
         for field in fields.values():
             if not isinstance(field, dict):
                 continue
@@ -294,7 +361,7 @@ def form_errors(
         return {key: "unexpected" for key in data}
     answered = {k: v for k, v in data.items() if v not in (None, "", [])}
     validator = Draft202012Validator(
-        schema, registry=Registry(), format_checker=FormatChecker()
+        schema, registry=Registry(), format_checker=_formats
     )
     errors = {}
     for error in validator.iter_errors(answered):

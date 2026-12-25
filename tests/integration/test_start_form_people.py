@@ -151,6 +151,7 @@ def test_only_a_starter_sees_whom_they_can_pick(
 
 
 @pytest.mark.story("US-RUN-23")
+@pytest.mark.story("US-RUN-25")
 def test_a_step_reads_only_the_start_values_it_declares(
     board: tuple[_Api, dict[str, str]],
 ) -> None:
@@ -158,7 +159,7 @@ def test_a_step_reads_only_the_start_values_it_declares(
     client, ids = board
     xml = _EXAMPLE.replace(
         '<startEvent id="start">', '<startEvent id="start" name="Request">'
-    )
+    ).replace('"title": "What to do",', '"title": "What to do", "format": "uri",')
     definition = client("jane", "POST", "definitions", upload=_bundle(xml))["id"]
 
     def start(**values: object) -> str:
@@ -174,16 +175,17 @@ def test_a_step_reads_only_the_start_values_it_declares(
         with Session(client.engine) as db:
             return deliverables(db, reader, UUID(ids[name]), UUID(run))
 
-    run = start(note="Confidential")
+    run = start(note="https://example.org/brief")
     (task,) = client("emily", "GET", f"tasks?run={run}")["items"]
     assert task["inputs"] == [{"step": "start", "field": "note"}]
     try:
         # `responsible` is not declared as an input, so it stays out.
         shown = read("emily", run)
-        assert shown.steps == {"start": {"note": "Confidential"}}
+        assert shown.steps == {"start": {"note": "https://example.org/brief"}}
         assert shown.names == {"start": "Request"}
         # The title of `responsible` stays out with its value.
         assert shown.labels == {"start": {"note": "What to do"}}
+        assert shown.links == {"start": ["note"]}
         # The starter and an auditor see the run, with no records to read.
         assert read("ben", run).steps == {}
         assert read("alice", run).steps == {}

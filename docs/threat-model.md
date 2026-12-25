@@ -71,6 +71,13 @@ token or credential of the assigned person is issued (ADR-0083). _Test:_ a proxy
 on an undeclared step is refused, a non-administrator is refused, and a recorded
 proxy names both people (`test_proxy_submissions.py`).
 
+**T-41. Submitted link runs a script or hides its target.** An actor submits a
+`javascript:` URL, or one whose user name looks like a trusted host. _Control:_
+a link field accepts only `https` with a host and without credentials, and only
+values that pass are reported as links (ADR-0082). The interface shows the host.
+An `https` link can still lead to a phishing page. _Test:_ each refused form of
+link gives a field error (`test_forms.py`).
+
 ### Authentication and sessions
 
 **T-08. Credential stuffing on local accounts.** _Control:_ rate limits per

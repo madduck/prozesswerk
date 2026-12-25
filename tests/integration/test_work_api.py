@@ -221,6 +221,7 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
                 "steps": draft_values,
                 "names": {"draft": "Draft"},
                 "labels": {"draft": {}},
+                "links": {"draft": []},
                 "head_seq": signed["head_seq"],
             }
         # Emily is declared for the finalise step ahead, so she sees the run.

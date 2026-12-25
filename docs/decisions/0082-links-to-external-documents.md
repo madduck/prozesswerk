@@ -43,6 +43,15 @@ and must not rely on `format` alone.
 
 A field that is not a link is not affected.
 
+At deploy, a link field must have the type `string`, and any `default`, `const`
+and `enum` values must pass the checks. Definitions deployed earlier are not
+checked again when they are read.
+
+**Reading.** `GET /runs/{id}/deliverables` returns `links`, which names, for
+each step, the top-level fields returned that hold a link. It repeats the checks
+on the value, because values stored before the checks existed may not pass. A
+client therefore needs neither the form nor its own rule to decide.
+
 **Access.** Links are form data. The same field grants apply as for text
 (ADR-0066). The engine does not check whether the recipient can open the target.
 That depends on the external system.
@@ -83,6 +92,8 @@ show the host, and the process owner must trust the designer’s link fields.
 
 ## History
 
+- 2026-12-25: Built. Deliverables name the link fields. A backslash is refused
+  too, because browsers read it as a slash.
 - 2026-12-20: Accepted. Supersedes ADR-0081. The store, scanner and config from
   `9416357` on branch `docs/attachments-adr` are removed from the tree.
 - 2026-12-20: The owner chose the standard `format: "uri"` over a custom marker.

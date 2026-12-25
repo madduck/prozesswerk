@@ -6,7 +6,9 @@ import pytest
 
 from prozesswerk.processes.bpmn import BPMN, PW, DefinitionError, parse_bpmn
 from prozesswerk.processes.forms import (
+    check_links,
     form_errors,
+    link_fields,
     people_errors,
     people_problem,
     task_forms,
@@ -159,3 +161,86 @@ def test_people_keywords_are_refused_outside_task_fields() -> None:
             )
         )
     assert error.value.code == "invalid_form"
+
+
+_LINK: dict[str, object] = {
+    "type": "object",
+    "properties": {
+        "url": {"type": "string", "format": "uri", "maxLength": 100},
+        "note": {"type": "string", "maxLength": 100},
+    },
+}
+
+
+@pytest.mark.story("US-RUN-25")
+@pytest.mark.parametrize(
+    ("url", "valid"),
+    [
+        ("https://example.org", True),
+        ("https://example.org:8443/a?b=c#d", True),
+        ("HTTPS://example.org/", True),
+        ("http://example.org/", False),
+        ("javascript:alert(1)", False),
+        ("//example.org/", False),
+        ("https://", False),
+        ("https://[", False),
+        ("https://example.org:port/", False),
+        ("https://user@example.org/", False),
+        ("https://user:secret@example.org/", False),
+        ("https://example.org/a b", False),
+        ("https://example.org/\n", False),
+        ("https://example.org/\x01", False),
+    ],
+)
+def test_links_must_be_https_without_credentials(url: str, valid: bool) -> None:
+    """The same rule decides what is accepted and what is reported as a link."""
+    assert form_errors(_LINK, {"url": url}) == ({} if valid else {"url": "format"})
+    assert link_fields(_LINK, {"url": url, "note": url}) == (["url"] if valid else [])
+
+
+def test_only_text_in_a_link_field_is_a_link() -> None:
+    """A wrong type is reported as such, and old values cannot become links."""
+    assert form_errors(_LINK, {"url": 1}) == {"url": "type"}
+    assert link_fields(_LINK, {"url": 1}) == []
+    assert link_fields({"type": "object"}, {"url": "https://example.org"}) == []
+
+
+@pytest.mark.parametrize(
+    ("field", "valid"),
+    [
+        ('{"type":"string","format":"uri","maxLength":99}', True),
+        (
+            '{"type":"string","format":"uri","maxLength":99,"enum":["https://a.example"]}',
+            True,
+        ),
+        ('{"format":"uri"}', False),
+        ('{"type":["string","null"],"format":"uri","maxLength":99}', False),
+        *[
+            (f'{{"type":"string","format":"uri","maxLength":99,{values}}}', False)
+            for values in (
+                '"enum":["http://example.org"]',
+                '"const":"javascript:alert(1)"',
+                '"default":"example.org"',
+                '"default":1',
+            )
+        ],
+        (
+            '{"type":"array","maxItems":2,"items":{"format":"uri"}}',
+            False,
+        ),
+    ],
+)
+def test_link_fields_are_checked_at_deployment(field: str, valid: bool) -> None:
+    """A link is a string, and the values that a form offers are valid links."""
+    doc = parse_bpmn(
+        f'''<definitions xmlns="{BPMN}" xmlns:pw="{PW}"><process>
+    <startEvent id="s"/><userTask id="a"><extensionElements>
+    <pw:form>{{"type":"object","properties":{{"url":{field}}}}}</pw:form>
+    </extensionElements></userTask></process></definitions>'''.encode()
+    )
+    forms = task_forms(doc)  # Reading an old definition does not check links.
+    if valid:
+        check_links(doc, forms)
+        return
+    with pytest.raises(DefinitionError, match="invalid_form"):
+        check_links(doc, forms)

@@ -34,8 +34,7 @@
         <pw:label action="Submit link" done="Link submitted"/>
         <pw:completion expr="one"/>
         <pw:form>{"type": "object", "required": ["url"],
-          "properties": {"url": {"type": "string", "format": "uri", "maxLength": 2048,
-            "pattern": "^https://[^/\\s@\\x00-\\x1f\\x7f]+(/[^\\s\\x00-\\x1f\\x7f]*)?$"}}}</pw:form>
+          "properties": {"url": {"type": "string", "format": "uri", "maxLength": 2048}}}</pw:form>
       </extensionElements>
     </userTask>
     <sequenceFlow id="f2" sourceRef="submit_link" targetRef="vote"/>

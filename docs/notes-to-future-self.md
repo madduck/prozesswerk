@@ -378,10 +378,6 @@ retention rule that requires it.
   thumbs-up) is left out. Quorum and `pw:quorum` are not built (ADR-0040).
   Trigger: voting is built. The vote then uses `count`, and the example README
   lists it.
-- **Link checks (ADR-0082).** The https, user information and host checks are
-  not implemented, and `format: "uri"` is not enforced. Trigger: the first
-  process that stores links. The finance example guards its URL with a schema
-  `pattern` until then.
 - **Several bundles for human UI testing.** Load more than one process
   definition so people can click through different processes. Not a priority. No
   design yet.
