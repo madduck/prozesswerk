@@ -265,3 +265,33 @@ def test_request_without_a_client_address_is_refused(
             assert response.status_code == 400
 
     asyncio.run(exercise())
+
+
+def test_me_reports_whether_the_account_has_a_local_password(
+    app_database: Engine, people: dict[str, UUID]
+) -> None:
+    app = create_app(
+        app_database,
+        AuthConfig(),
+        SESSIONS,
+        clock=lambda: NOW,
+        federation=Federation(provider=CONFIG, keys=KEYS),
+    )
+
+    async def has_local_password(http: httpx2.AsyncClient, user: UUID) -> bool:
+        token = issue_access(SESSIONS, user, uuid4(), at=NOW)
+        response = await http.get(
+            "auth/me", headers={"Authorization": f"Bearer {token}"}
+        )
+        assert response.status_code == 200, response.text
+        return response.json()["has_local_password"]
+
+    async def exercise() -> None:
+        async with _client(app_database) as http:
+            assert await has_local_password(http, people["joe"]) is True
+            assert await has_local_password(http, people["oidc"]) is False
+        transport = httpx2.ASGITransport(app=app)
+        async with httpx2.AsyncClient(transport=transport, base_url=URL) as http:
+            assert await has_local_password(http, people["joe"]) is False
+
+    asyncio.run(exercise())

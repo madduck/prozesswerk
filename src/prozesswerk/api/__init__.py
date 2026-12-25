@@ -36,7 +36,7 @@ from ..config.cleanup import CleanupConfig
 from ..config.session import SessionConfig
 from ..db.audit import system_events
 from ..db.engine import database_ready
-from ..db.identity import User
+from ..db.identity import LocalCredential, User
 from ..notifications.targets import Resolver, system_resolver
 from .administration import register_administration
 from .authentication import ACCESS_COOKIE, Authentication
@@ -373,12 +373,16 @@ def create_app(
             if user is None:
                 raise HTTPException(401)
             groups = effective_groups(db, user.id)
+            has_local = login is not None and (
+                db.get(LocalCredential, user.id) is not None
+            )
             return CurrentUser(
                 id=user.id,
                 display_name=user.display_name,
                 email=user.email,
                 groups=sorted(groups),
                 is_admin="Administrators" in groups,
+                has_local_password=has_local,
             )
 
     @app.post("/api/v1/auth/logout", status_code=204, responses=problems(401))

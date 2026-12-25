@@ -479,6 +479,7 @@ class CurrentUser(BaseModel):
     email: str | None
     groups: list[str]
     is_admin: bool
+    has_local_password: bool
 
 
 class DirectoryPerson(BaseModel):
