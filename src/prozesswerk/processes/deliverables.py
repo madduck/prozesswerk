@@ -12,10 +12,22 @@ from ..db.definitions import DefinitionAsset
 from ..db.runs import Activation, DataRecord, Run, Task
 from .bpmn import BPMN, PW, parse_bpmn
 from .execution import active_members
+from .forms import start_form, task_forms
 
 
 class ReaderUnavailable(Exception):
     """The deployment has no separate reader for submitted values."""
+
+
+def _titles(schema: dict[str, object], fields: dict[str, object]) -> dict[str, str]:
+    """Return the titles that a form gives to the fields shown, and no others."""
+    properties = schema.get("properties", {})
+    assert isinstance(properties, dict)  # Deployment checked the schema.
+    return {
+        name: str(prop["title"])
+        for name, prop in properties.items()
+        if name in fields and isinstance(prop, dict) and "title" in prop
+    }
 
 
 def deliverables(
@@ -41,7 +53,8 @@ def deliverables(
     xml = db.get_one(DefinitionAsset, (run.definition_id, "process.bpmn")).content
     grants: dict[str, set[str]] = defaultdict(set)
     names: dict[str, str | None] = {}
-    process = parse_bpmn(xml).process
+    document = parse_bpmn(xml)
+    process = document.process
     (start,) = process.findall(f"{{{BPMN}}}startEvent")
     names[start.attrib["id"]] = start.get("name")
     for node in process.findall(f"{{{BPMN}}}userTask"):
@@ -72,7 +85,9 @@ def deliverables(
         # `start` always records kickoff values with the first event (ADR-0111).
         records[run.kickoff_ref, 1] = (start.attrib["id"], False)
     if not records:
-        return schemas.Deliverables(steps={}, names={}, head_seq=run.head_seq)
+        return schemas.Deliverables(
+            steps={}, names={}, labels={}, head_seq=run.head_seq
+        )
     if reader is None:
         raise ReaderUnavailable
     result: dict[str, dict[str, object] | None] = dict.fromkeys(
@@ -93,8 +108,15 @@ def deliverables(
                 }
     except SQLAlchemyError:
         raise ReaderUnavailable from None
+    forms = task_forms(document)
+    kickoff = start_form(document)
+    if kickoff is not None:
+        forms[start.attrib["id"]] = kickoff[1]
     return schemas.Deliverables(
         steps=result,
         names={step: names[step] for step in result},
+        labels={
+            step: _titles(forms[step], fields or {}) for step, fields in result.items()
+        },
         head_seq=run.head_seq,
     )

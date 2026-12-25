@@ -402,6 +402,7 @@ person.
 values that the designer shared with my step, so I know what to do.
 
 - I see only the fields that my step declares, and only while my task waits.
+- Each field shows the title that the form gives it (ADR-0101).
 - Nobody else gains access to the values (ADR-0111).
 
 **US-RUN-21. Naming a run.** As a starter, I give a run a name when I start it,

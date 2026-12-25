@@ -182,6 +182,8 @@ def test_a_step_reads_only_the_start_values_it_declares(
         shown = read("emily", run)
         assert shown.steps == {"start": {"note": "Confidential"}}
         assert shown.names == {"start": "Request"}
+        # The title of `responsible` stays out with its value.
+        assert shown.labels == {"start": {"note": "What to do"}}
         for name in ("ben", "alice", "joe"):
             with pytest.raises(LookupError):
                 read(name, run)

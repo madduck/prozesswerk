@@ -45,6 +45,8 @@ class Deliverables(BaseModel):
     steps: dict[str, dict[str, object] | None]
     # The label of each step in ``steps``, or null if the definition sets none.
     names: dict[str, str | None]
+    # The form's title of each field in ``steps`` that has one.
+    labels: dict[str, dict[str, str]]
     head_seq: int
 
 

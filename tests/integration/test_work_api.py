@@ -217,6 +217,7 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
             assert await request(actor, values) == {
                 "steps": draft_values,
                 "names": {"draft": "Draft"},
+                "labels": {"draft": {}},
                 "head_seq": signed["head_seq"],
             }
         await request("emily", values, 404)
