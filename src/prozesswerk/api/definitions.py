@@ -29,9 +29,9 @@ from ..processes import deployment
 from ..processes.bpmn import DefinitionError
 from ..processes.bundle import BPMN_MEDIA_TYPES, BundleError, archive_for_upload
 from ..processes.participants import UnknownParticipant
+from ..schemas import DefinitionPage, DefinitionView
 from .authentication import Authentication
 from .problems import problem_type, problems
-from .schemas import DefinitionPage, DefinitionView
 
 
 def _archive(request: Request, raw: bytes, base: deployment.Base) -> bytes:

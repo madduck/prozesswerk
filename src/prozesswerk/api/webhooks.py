@@ -14,9 +14,7 @@ from ..auth.sessions import RequestConflict
 from ..auth.tokens import Access
 from ..notifications import registry
 from ..notifications.targets import Resolver, UnsafeTarget
-from .authentication import Authentication
-from .problems import problem_type, problems
-from .schemas import (
+from ..schemas import (
     WebhookChange,
     WebhookDeclarationList,
     WebhookList,
@@ -24,6 +22,8 @@ from .schemas import (
     WebhookResult,
     WebhookView,
 )
+from .authentication import Authentication
+from .problems import problem_type, problems
 
 Limit = Annotated[int, Query(ge=1, le=200)]
 

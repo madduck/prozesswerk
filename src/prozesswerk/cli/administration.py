@@ -15,7 +15,7 @@ from ..api.admin_schemas import (
     PasswordChange,
     UserPage,
 )
-from ..api.schemas import LocalCredentials
+from ..schemas import LocalCredentials
 from . import client
 
 users = typer.Typer(no_args_is_help=True, help=_("Manage local user accounts."))

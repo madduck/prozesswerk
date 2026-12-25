@@ -9,7 +9,6 @@ from sqlalchemy import ColumnElement, and_, func, tuple_
 from sqlalchemy.orm import aliased
 from sqlmodel import Session, col, select
 
-from ..api.schemas import DefinitionPage, DefinitionView
 from ..auth.administration import require_definition_editor
 from ..auth.sessions import RequestConflict
 from ..db.audit import SystemEvent, SystemEventType
@@ -23,6 +22,7 @@ from ..db.definitions import (
     DeploymentReceipt,
 )
 from ..db.notifications import usable_webhook
+from ..schemas import DefinitionPage, DefinitionView
 from .bpmn import BPMN, PW, parse_bpmn
 from .bundle import add_files
 from .checklist import Checklist, check_bundle

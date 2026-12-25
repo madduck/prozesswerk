@@ -214,8 +214,8 @@ bound. Changing it requires updating `docs/auth.md` and this file together.
   variables and then flags.
 - The CLI calls the API over HTTP with `httpx2`. It has no direct database
   access, with two exceptions: `pwk admin bootstrap` and migrations.
-- Request and response models live in `prozesswerk.api.schemas`, shared by
-  routes and the CLI client. Do not duplicate them.
+- Request and response models live in `prozesswerk/schemas.py`, shared by
+  routes and the CLI client. Do not duplicate them (ADR-0117).
 - Every API route has a CLI command, or appears in the exemption list in the
   test suite with a stated reason. The test fails otherwise.
 - Admin-only routes and commands require membership of the `Administrators`

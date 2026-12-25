@@ -404,7 +404,7 @@ command prints the ID only after commit. It does not change `local_enabled`.
 
 ### Keeping the CLI and API in sync
 
-- Routes and CLI commands share schemas from `prozesswerk.api.schemas`.
+- Routes and CLI commands share schemas from `prozesswerk.schemas` (ADR-0117).
 - A test lists every route. Each must map to a CLI command or to an exemption
   with a reason. A new route without either fails the build.
 - CLI tests run against the real application through the API test transport, not

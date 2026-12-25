@@ -7,9 +7,9 @@ from uuid import UUID
 import pytest
 from pydantic import ValidationError
 
-from prozesswerk.api.schemas import CancelRun
 from prozesswerk.db.runs import Activation, Event, Run, Task
 from prozesswerk.processes.verification import compare
+from prozesswerk.schemas import CancelRun
 
 XML = Path("examples/team-signoff/bundle/process.bpmn").read_bytes()
 NOW = datetime(2026, 1, 1, tzinfo=UTC)

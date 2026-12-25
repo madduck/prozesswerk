@@ -9,9 +9,9 @@ from sqlmodel import Session
 from ..auth.directory import list_directory
 from ..auth.tokens import Access
 from ..db.identity import Identity, User
+from ..schemas import Directory, DirectoryGroup, DirectoryPerson
 from .authentication import Authentication
 from .problems import problems
-from .schemas import Directory, DirectoryGroup, DirectoryPerson
 
 
 def register_directory(

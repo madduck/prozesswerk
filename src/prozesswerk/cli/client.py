@@ -45,7 +45,7 @@ from ..api.admin_schemas import (
     UserView,
 )
 from ..api.problems import BASE, Problem
-from ..api.schemas import (
+from ..schemas import (
     CancelRun,
     CurrentUser,
     DefinitionPage,

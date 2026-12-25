@@ -9,10 +9,10 @@ import pytest
 from sqlalchemy import create_engine
 from sqlmodel import Session, select
 
-from prozesswerk.api.schemas import Deliverables
 from prozesswerk.db.identity import Group, GroupMembership, Source, User
 from prozesswerk.db.runs import Event, Run, RunAppointee
 from prozesswerk.processes.deliverables import deliverables
+from prozesswerk.schemas import Deliverables
 
 from .test_kickoff import _Api, api  # noqa: F401
 

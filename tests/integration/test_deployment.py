@@ -10,12 +10,12 @@ from zipfile import ZipFile
 import pytest
 from sqlmodel import Session, select
 
-from prozesswerk.api.schemas import DefinitionView
 from prozesswerk.auth.sessions import RequestConflict
 from prozesswerk.db.audit import SystemEvent, SystemEventType
 from prozesswerk.db.definitions import DefinitionAsset, DefinitionParticipant
 from prozesswerk.db.identity import Group, GroupMembership, Identity, Source, User
 from prozesswerk.processes.deployment import bundle_files, deploy, page, show
+from prozesswerk.schemas import DefinitionView
 
 _AT = datetime(2026, 1, 1, tzinfo=UTC)
 _TTL = timedelta(hours=1)

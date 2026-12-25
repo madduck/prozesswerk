@@ -11,7 +11,7 @@ import psycopg
 from sqlalchemy import Engine, func
 from sqlmodel import Session, select
 
-from ..api.schemas import RunNotice
+from ..schemas import RunNotice
 
 CHANNEL = "pw_run"
 

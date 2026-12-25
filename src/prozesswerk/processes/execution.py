@@ -6,7 +6,6 @@ from uuid import UUID, uuid4
 from sqlalchemy import ColumnElement, and_, exists, func, insert, or_
 from sqlmodel import Session, col, select
 
-from ..api.schemas import RunNotice
 from ..auth.administration import require_admin
 from ..auth.sessions import RequestConflict
 from ..auth.tokens import Access
@@ -19,6 +18,7 @@ from ..db.definitions import (
 )
 from ..db.identity import GroupMembership, User
 from ..db.runs import Activation, DataRecord, Event, Run, RunAppointee, Task
+from ..schemas import RunNotice
 from . import notices
 from .bpmn import BPMN, PW, Document, completion_rule, parse_bpmn
 from .director import replay

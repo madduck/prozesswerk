@@ -9,7 +9,7 @@ from sqlalchemy import ColumnElement, and_, exists, func, or_, tuple_
 from sqlmodel import Session, col, select
 from sqlmodel.sql.expression import SelectOfScalar
 
-from ..api import schemas
+from .. import schemas
 from ..auth.groups import effective_groups
 from ..db.definitions import (
     Definition,

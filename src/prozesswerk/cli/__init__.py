@@ -15,7 +15,11 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session
 from typer import _completion_shared  # Typer has no public completion API.
 
-from ..api.schemas import (
+from ..auth.bootstrap import AdministratorExists, UsernameTaken, bootstrap
+from ..config.auth import AuthSettings
+from ..config.bundle import BundleConfig
+from ..db.engine import database_engine
+from ..schemas import (
     CancelRun,
     Deliverables,
     Directory,
@@ -32,10 +36,6 @@ from ..api.schemas import (
     WebhookList,
     WebhookView,
 )
-from ..auth.bootstrap import AdministratorExists, UsernameTaken, bootstrap
-from ..config.auth import AuthSettings
-from ..config.bundle import BundleConfig
-from ..db.engine import database_engine
 from . import administration, client
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)

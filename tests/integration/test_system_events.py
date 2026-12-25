@@ -8,11 +8,11 @@ import httpx2
 from sqlalchemy import Engine
 from sqlmodel import Session, select
 
-from prozesswerk.api.schemas import AuditEntry
 from prozesswerk.auth.bootstrap import bootstrap
 from prozesswerk.auth.tokens import issue_access
 from prozesswerk.db.audit import SystemEvent, SystemEventType
 from prozesswerk.db.identity import GroupMembership, User
+from prozesswerk.schemas import AuditEntry
 
 from .test_api import NOW, SESSIONS, _transport
 

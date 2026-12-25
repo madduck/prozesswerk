@@ -16,9 +16,9 @@ from pydantic import (
     model_validator,
 )
 
-from ..auth.fields import StoredText
-from ..config.auth import PASSWORD_MAX_LENGTH
-from ..config.oidc import Endpoint
+from .auth.fields import StoredText
+from .config.auth import PASSWORD_MAX_LENGTH
+from .config.oidc import Endpoint
 
 StartKind = Literal["any_authenticated", "group", "people", "person"]
 

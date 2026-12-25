@@ -7,7 +7,7 @@ from sqlalchemy import Engine, tuple_
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session, col, select
 
-from ..api import schemas
+from .. import schemas
 from ..db.definitions import DefinitionAsset
 from ..db.runs import Activation, DataRecord, Run, Task
 from .bpmn import BPMN, PW, parse_bpmn

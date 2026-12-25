@@ -38,13 +38,7 @@ from ..db.audit import system_events
 from ..db.engine import database_ready
 from ..db.identity import LocalCredential, User
 from ..notifications.targets import Resolver, system_resolver
-from .administration import register_administration
-from .authentication import ACCESS_COOKIE, Authentication
-from .browser import BrowserCORS, register_browser
-from .definitions import register_definitions
-from .directory import register_directory
-from .problems import problem_type, problems
-from .schemas import (
+from ..schemas import (
     AuditEntry,
     CurrentUser,
     DevicePoll,
@@ -58,6 +52,12 @@ from .schemas import (
     SystemEvents,
     TokenPair,
 )
+from .administration import register_administration
+from .authentication import ACCESS_COOKIE, Authentication
+from .browser import BrowserCORS, register_browser
+from .definitions import register_definitions
+from .directory import register_directory
+from .problems import problem_type, problems
 from .webhooks import register_webhooks
 from .work import register_work
 

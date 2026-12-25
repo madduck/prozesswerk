@@ -12,7 +12,14 @@ from sqlalchemy import ColumnElement, exists, func, or_, tuple_
 from sqlalchemy.orm import aliased
 from sqlmodel import Session, col, select
 
-from ..api.schemas import (
+from ..auth.administration import require_definition_editor
+from ..auth.credentials import CredentialKeys
+from ..auth.sessions import RequestConflict
+from ..db.audit import SystemEvent, SystemEventType
+from ..db.definitions import Definition, DefinitionDeclaredWebhook
+from ..db.notifications import Webhook, WebhookValue
+from ..db.runs import Run
+from ..schemas import (
     WebhookBearer,
     WebhookChange,
     WebhookDeclaration,
@@ -21,13 +28,6 @@ from ..api.schemas import (
     WebhookParameter,
     WebhookView,
 )
-from ..auth.administration import require_definition_editor
-from ..auth.credentials import CredentialKeys
-from ..auth.sessions import RequestConflict
-from ..db.audit import SystemEvent, SystemEventType
-from ..db.definitions import Definition, DefinitionDeclaredWebhook
-from ..db.notifications import Webhook, WebhookValue
-from ..db.runs import Run
 from .targets import Resolver, public_addresses
 
 SECRET_PREFIX = "whsec_"

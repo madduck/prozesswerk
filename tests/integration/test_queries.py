@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 import pytest
 from sqlmodel import Session, select
 
-from prozesswerk.api import schemas
+from prozesswerk import schemas
 from prozesswerk.db.definitions import Definition, DefinitionAsset
 from prozesswerk.db.identity import Group, GroupMembership, Source, User
 from prozesswerk.db.runs import Activation, Event, Run, Task

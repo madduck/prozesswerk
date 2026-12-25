@@ -25,6 +25,7 @@ from ..auth.tokens import Access
 from ..db.identity import Group, LocalCredential, User
 from ..db.runs import CommandReceipt
 from ..processes import cursors
+from ..schemas import LocalCredentials
 from .admin_schemas import (
     CreateGroup,
     DeactivateRequest,
@@ -42,7 +43,6 @@ from .admin_schemas import (
 )
 from .authentication import Authentication
 from .problems import problem_type, problems
-from .schemas import LocalCredentials
 
 Limit = Annotated[int, Query(ge=1, le=200)]
 Key = Annotated[UUID, Header(alias="Idempotency-Key")]
