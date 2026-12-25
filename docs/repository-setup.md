@@ -2,8 +2,9 @@
 
 Install `uv`. The engine supports Python 3.11 or later. Development uses the
 version in `.python-version`, which `uv` picks up, because branch coverage
-differs between Python versions. After that file changes, run the first command
-again and restart a running API. From the repository root, run:
+differs between Python versions. Keep `Containerfile` on the same version, so
+that the tests run on what is deployed. After that file changes, run the first
+command again and restart a running API. From the repository root, run:
 
 ```sh
 uv sync --locked

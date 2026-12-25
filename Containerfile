@@ -1,11 +1,11 @@
-FROM ghcr.io/astral-sh/uv:0.13.0-python3.13-trixie-slim AS build
+FROM ghcr.io/astral-sh/uv:0.13.0-python3.14-trixie-slim AS build
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md ./
 COPY src src
 RUN uv sync --locked --no-dev --no-editable
 
-FROM docker.io/library/python:3.13-slim-trixie
+FROM docker.io/library/python:3.14-slim-trixie
 WORKDIR /app
 COPY --from=build /app/.venv .venv
 # The checkout's umask must not decide what the unprivileged user can read.

@@ -44,3 +44,4 @@ avoid the login limit for each address.
 
 - 2026-12-25: Accepted.
 - 2026-12-25: Added `PWK_DB_HOST` for a server outside the stack.
+- 2026-12-25: The image uses Python 3.14, the version that development uses.
