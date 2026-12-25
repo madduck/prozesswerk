@@ -144,9 +144,9 @@ credentials or fragment.
 ## PostgreSQL roles
 
 A reference service, `compose.yaml`, runs PostgreSQL 17 with Docker Compose. Set
-`PWK_DB_NAME` and `PWK_DB_PASSWORD_FILE`. It publishes no port. To run the
-engine with it, see [Run in containers](#run-in-containers). The development
-override is `compose.dev.yaml` (ADR-0105).
+`PWK_DB_NAME` and `PWK_DB_PASSWORD`. It publishes no port. To run the engine
+with it, see [Run in containers](#run-in-containers). The development override
+is `compose.dev.yaml` (ADR-0105).
 
 Use a dedicated database and two separate login accounts. In the example,
 `migrator` and `runtime` are existing login accounts. Neither account needs
@@ -187,36 +187,55 @@ pass the URL as a command argument or put it in `alembic.ini`.
 
 ## Run in containers
 
-`compose.engine.yaml` adds the engine to `compose.yaml` (ADR-0120). It creates
-the PostgreSQL roles, runs the migrations once, and starts the API as `api:8000`
-on the Compose network. It publishes no port. A deployment includes both files
-and adds a reverse proxy. For a complete stack with Werkbank, see
-`docs/deployment.md` in the Werkbank repository.
+`compose.yaml` and `compose.engine.yaml` run PostgreSQL, the roles, the
+migrations and the API (ADR-0120). The API is `api:8000` on the Compose network.
+It publishes no port. A deployment adds a reverse proxy. For a complete stack
+with Werkbank, see `docs/deployment.md` in the Werkbank repository.
 
-The image has not been built and tested in a container yet.
+Put every setting in a file named `.env` beside the Compose files. Compose reads
+it from there, so no paths are needed. Keep it private (mode 0600), because it
+holds passwords and keys.
 
-By default, the engine uses the PostgreSQL container from `compose.yaml`. To use
-another server, set `PWK_DB_HOST` to it and `PWK_DB_CONTAINERS` to `0`.
-
-Set these variables for Compose:
+Set these:
 
 - `PWK_DB_NAME`: the database.
-- `PWK_DB_PASSWORD_FILE`: a file with the superuser password, for the container
-  only.
-- `PWK_DB_HOST`: another PostgreSQL server, as `host` or `host:port`. Optional.
-- `PWK_DB_CONTAINERS`: `0` to leave the PostgreSQL container out. Optional, and
-  `1` by default.
-- `PWK_DB_OPTIONS`: options for the connection URL, for example
-  `?sslmode=require`. Optional. Set it for a server on another machine, because
-  the default permits an unencrypted connection.
+- `PWK_DB_PASSWORD`: the PostgreSQL superuser password. Only the container uses
+  it.
 - `PWK_MIGRATOR_PASSWORD`, `PWK_RUNTIME_PASSWORD` and `PWK_READER_PASSWORD`: one
   password for each login. Use only letters and digits, because they go into
   URLs and SQL.
 - `PWK_ORIGIN`: the exact public origin, for example `https://example.org`.
   Without the right origin, the engine refuses live updates.
-- `PWK_ENGINE_ENV_FILE`: the absolute path of a file with the other engine
-  settings, one `NAME=value` on each line, without quotes. It must set
-  `PROZESSWERK_SESSION__SIGNING_KEY`. OIDC and webhook settings go here too.
+- `PROZESSWERK_SESSION__SIGNING_KEY`: a random key of at least 32 characters,
+  for example from `openssl rand -hex 32`.
+
+Set these only when you use them:
+
+- `PWK_DB_HOST`: another PostgreSQL server, as `host` or `host:port`.
+- `PWK_DB_CONTAINERS`: `0` to leave the PostgreSQL container out. The default is
+  `1`.
+- `PWK_DB_OPTIONS`: options for the connection URL, for example
+  `?sslmode=require`. Set it for a server on another machine, because the
+  default permits an unencrypted connection.
+- `PROZESSWERK_FEDERATION__PROVIDER__ISSUER`,
+  `PROZESSWERK_FEDERATION__PROVIDER__CLIENT_ID`,
+  `PROZESSWERK_FEDERATION__PROVIDER__CLIENT_SECRET`,
+  `PROZESSWERK_FEDERATION__KEYS__ACTIVE` and
+  `PROZESSWERK_FEDERATION__KEYS__KEYS`: single sign-on, as in
+  [Browser login](#browser-login-bearer-api-and-cli).
+- `PROZESSWERK_SECRETS__ACTIVE` and `PROZESSWERK_SECRETS__KEYS`: webhooks (see
+  [Encryption keys](#encryption-keys)).
+- `PROZESSWERK_DEV_ALLOW_HTTP_LOCALHOST=1`: development only. It allows
+  `PWK_ORIGIN` to be `http://localhost` with a port. Do not set it where anyone
+  outside your machine can reach the server (see the
+  [development flag](#development-flag)).
+
+Write JSON values in single quotes, for example
+`PROZESSWERK_FEDERATION__KEYS__KEYS='{"k1":"…"}'`. Generate each key with
+`openssl rand -base64 32`.
+
+A shell variable with the same name overrides `.env`. Unset any `PWK_*` and
+`PROZESSWERK_*` variables in your shell before you start.
 
 Local login is on, with the example limits from
 [Browser login](#browser-login-bearer-api-and-cli).
@@ -230,7 +249,9 @@ In a container, `localhost` is the container itself, so use a name or address
 that containers can reach. A change of server does not move any data.
 
 The container creates the roles only when its data volume is empty. To change a
-password later, run `ALTER ROLE` in the database and change the variable.
+role's password later, run `ALTER ROLE` in the database and change the variable.
+The superuser password cannot be changed this way: change it in the database and
+in `.env` together.
 
 To create the first administrator, run `pwk admin bootstrap NAME` in the `api`
 container. To upgrade, take a backup, then rebuild and start the stack. The

@@ -1,6 +1,9 @@
 # The engine in containers: roles, migrations and the API. Use with compose.yaml.
+# Settings come from .env beside the Compose file. A key that is not set there
+# is left out, so an optional setting is on only when you set it. A shell
+# variable with the same name overrides .env, so unset those first.
 # It publishes no port. Put a reverse proxy on the same network, in front of
-# api:8000. Variables and first start: docs/operations.md, "Run in containers".
+# api:8000. Docs: docs/operations.md, "Run in containers".
 services:
   postgres:
     # Set 0 when PWK_DB_HOST names another server.
@@ -25,17 +28,22 @@ services:
     build: *build
     image: *image
     restart: unless-stopped
-    # Keys and sign-in settings come from a file, because variables in the
-    # operator's shell would override values taken from .env.
-    env_file:
-      - path: ${PWK_ENGINE_ENV_FILE:?set PWK_ENGINE_ENV_FILE}
-        format: raw
     environment:
       PROZESSWERK_DATABASE_URL: postgresql+psycopg://runtime:${PWK_RUNTIME_PASSWORD:?set PWK_RUNTIME_PASSWORD}@${PWK_DB_HOST:-postgres}/${PWK_DB_NAME}${PWK_DB_OPTIONS:-}
       PROZESSWERK_DATA_DATABASE_URL: postgresql+psycopg://reader:${PWK_READER_PASSWORD:?set PWK_READER_PASSWORD}@${PWK_DB_HOST:-postgres}/${PWK_DB_NAME}${PWK_DB_OPTIONS:-}
+      PROZESSWERK_SESSION__SIGNING_KEY: ${PROZESSWERK_SESSION__SIGNING_KEY:?set PROZESSWERK_SESSION__SIGNING_KEY}
       PROZESSWERK_AUTH__WEBSOCKET_ORIGINS: '["${PWK_ORIGIN:?set PWK_ORIGIN}"]'
       PROZESSWERK_AUTH__LOCAL_ENABLED: "true"
       PROZESSWERK_AUTH__LIMITS: '{"per_username":5,"per_ip":30,"window":"PT5M"}'
+      # Optional: set in .env only when used. Unset keys are not passed on.
+      PROZESSWERK_DEV_ALLOW_HTTP_LOCALHOST:
+      PROZESSWERK_FEDERATION__PROVIDER__ISSUER:
+      PROZESSWERK_FEDERATION__PROVIDER__CLIENT_ID:
+      PROZESSWERK_FEDERATION__PROVIDER__CLIENT_SECRET:
+      PROZESSWERK_FEDERATION__KEYS__ACTIVE:
+      PROZESSWERK_FEDERATION__KEYS__KEYS:
+      PROZESSWERK_SECRETS__ACTIVE:
+      PROZESSWERK_SECRETS__KEYS:
     healthcheck:
       test:
         - CMD

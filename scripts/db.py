@@ -139,7 +139,7 @@ def _compose(*args: str, sql: str | None = None) -> str:
     environment = {
         **os.environ,
         "PWK_DB_NAME": DB_NAME,
-        "PWK_DB_PASSWORD_FILE": str((STATE / "postgres").resolve()),
+        "PWK_DB_PASSWORD": (STATE / "postgres").read_text().strip(),
     }
     return subprocess.run(
         [*COMPOSE, *args],

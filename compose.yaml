@@ -1,7 +1,8 @@
-# PostgreSQL 17 for Prozesswerk. Set these variables before you run it:
+# PostgreSQL 17 for Prozesswerk. Set these variables in .env beside this file
+# before you run it (docs/operations.md, "Run in containers"):
 #
-#   PWK_DB_NAME           the database to create on first start
-#   PWK_DB_PASSWORD_FILE  a file holding the superuser password
+#   PWK_DB_NAME      the database to create on first start
+#   PWK_DB_PASSWORD  the superuser password
 #
 # The service publishes no port. compose.dev.yaml adds a loopback port for
 # development. Any Compose v2 engine works. Point DOCKER_HOST at its socket if
@@ -29,9 +30,8 @@ services:
 
 secrets:
   postgres_password:
-    # Optional here, because compose.engine.yaml can use another server. Without
-    # it, PostgreSQL refuses to create the database.
-    file: ${PWK_DB_PASSWORD_FILE:-/dev/null}
+    # Compose mounts the value as a file in the container. It is read from .env.
+    environment: PWK_DB_PASSWORD
 
 volumes:
   data:

@@ -15,17 +15,18 @@ file, and no published port.
 ## Decision
 
 `compose.yaml` defines the PostgreSQL 17 service. Its parameters come from the
-environment: `PWK_DB_NAME` names the database, and `PWK_DB_PASSWORD_FILE` points
-at a file that holds the superuser password. The service publishes no port.
-`compose.dev.yaml` publishes port 15433 on the loopback interface for
-development. `scripts.db` runs `docker compose` with both files and the project
-name `prozesswerk-dev`. Any Compose v2 engine works, selected by `DOCKER_HOST`.
+`.env` beside the file: `PWK_DB_NAME` names the database, and `PWK_DB_PASSWORD`
+holds the superuser password. Compose passes the password to the container as a
+file. The service publishes no port. `compose.dev.yaml` publishes port 15433 on
+the loopback interface for development. `scripts.db` runs `docker compose` with
+both files and the project name `prozesswerk-dev`. Any Compose v2 engine works,
+selected by `DOCKER_HOST`.
 
 ## Consequences
 
 Development and production use one definition. Production adds the variables and
-its own network, and it never sees the development port. Passwords reach the
-container as files, not as environment values.
+its own network, and it never sees the development port. The superuser password
+reaches the container as a file (ADR-0120).
 
 The operator needs Compose v2. The launcher no longer checks that the engine
 runs rootless. A container from the old launcher is not managed by Compose, so
@@ -33,4 +34,7 @@ the operator removes it with the engine before `init`.
 
 ## History
 
+- 2026-12-25: `PWK_DB_PASSWORD_FILE` is replaced by `PWK_DB_PASSWORD` in `.env`,
+  because a file path in a shared Compose file breaks when the file is included
+  from another directory (ADR-0120).
 - 2026-12-23: Accepted.

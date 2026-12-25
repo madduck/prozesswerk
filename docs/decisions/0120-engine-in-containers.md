@@ -18,10 +18,11 @@ which adds the roles, a one-shot migration and the API to `compose.yaml`. It
 publishes no port and names no interface. The interface's repository includes
 both files and adds the reverse proxy. Images are built from the checkouts.
 
-The engine's own settings come from an environment file, named by
-`PWK_ENGINE_ENV_FILE`. Compose lets variables in the operator's shell override
-its `.env` file, so a shell with development settings could put them into a
-deployment. It does not override values in an environment file.
+All settings come from a `.env` file beside the Compose files. Compose reads it
+from there, so no file path is set anywhere. The engine's Compose file passes
+each setting it supports to the API by name, and leaves out those not set. A
+shell variable with the same name overrides `.env`, so the operator unsets those
+first.
 
 The PostgreSQL container is the default. Setting `PWK_DB_HOST` points the engine
 at another server, and `PWK_DB_CONTAINERS=0` leaves the container out. The
@@ -33,9 +34,10 @@ network can reach it. The proxy must replace the header with one address.
 ## Consequences
 
 One command starts a complete installation, and a second interface can reuse the
-engine's files. The three role passwords reach containers as environment values
-and as SQL, so they must be letters and digits. PostgreSQL creates the roles
-only on an empty volume. An existing database needs them created by hand.
+engine's files, and an operator has one file to protect. Role passwords go into
+URLs and SQL, so they must be letters and digits. The shell can override `.env`,
+which a separate settings file avoided. PostgreSQL creates the roles only on an
+empty volume. An existing database needs them created by hand.
 
 Publishing the API port directly would let clients choose their own address and
 avoid the login limit for each address.
@@ -45,3 +47,5 @@ avoid the login limit for each address.
 - 2026-12-25: Accepted.
 - 2026-12-25: Added `PWK_DB_HOST` for a server outside the stack.
 - 2026-12-25: The image uses Python 3.14, the version that development uses.
+- 2026-12-25: Settings move from a separate environment file into `.env` beside
+  the Compose files. The superuser password becomes `PWK_DB_PASSWORD`.
