@@ -42,6 +42,10 @@ events and does not delete runs.
   An archived run returns 409 `run_already_archived`.
 - `GET /api/v1/runs` leaves out archived runs. `?archived=true` lists only
   archived runs, and the usual visibility rules still apply.
+- `GET /api/v1/runs?status=` keeps only runs that are `running`, `completed` or
+  `cancelled`, and can be repeated. Filtering in the client leaves short or
+  empty pages. `archived` stays a separate switch, so `status=archived`
+  returns 422.
 - **No delete.** Archived runs keep their events. Deleting them conflicts with
   ADR-0013 and is an open question in `docs/notes-to-future-self.md`.
 - Both commands use command receipts, as checklist starts and submissions do. A
@@ -67,4 +71,5 @@ Keep the administrator group small. An administrator can now stop any run.
 
 ## History
 
+- 2026-12-25: `status` filter on the run list.
 - 2026-12-21: Accepted.

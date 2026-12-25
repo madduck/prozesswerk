@@ -110,6 +110,44 @@ def test_run_cursor_survives_archiving(
     assert len(rest.items) == 1
 
 
+@pytest.mark.story("US-DIS-01")
+def test_runs_filtered_by_status_page_without_gaps(
+    session: Session, work: tuple[Run, Task, Task]
+) -> None:
+    """Each page is full of matching runs, whatever lies between them."""
+    run, _, _ = work
+    states = ["completed", "cancelled", "completed", "archived"]
+    added = [
+        Run(
+            definition_id=run.definition_id,
+            starter_id=run.starter_id,
+            status=status,
+            head_seq=0,
+            started_at=NOW + timedelta(hours=hour),
+            completed_at=NOW if status == "completed" else None,
+        )
+        for hour, status in enumerate(states, 1)
+    ]
+    session.add_all(added)
+    session.flush()
+
+    def listed(status: schemas.RunStatus, cursor: str | None = None) -> schemas.RunPage:
+        return queries.runs(session, run.starter_id, 1, cursor, status=[status])
+
+    first = listed(schemas.RunStatus.COMPLETED)
+    second = listed(schemas.RunStatus.COMPLETED, first.next_cursor)
+    assert [first.items[0].id, second.items[0].id] == [added[2].id, added[0].id]
+    assert second.next_cursor is None
+    current = queries.runs(
+        session,
+        run.starter_id,
+        50,
+        None,
+        status=[schemas.RunStatus.RUNNING, schemas.RunStatus.CANCELLED],
+    )
+    assert [view.status for view in current.items] == ["cancelled"] + ["running"] * 2
+
+
 @pytest.mark.story("US-RUN-14")
 def test_run_visibility_and_paging(
     session: Session, work: tuple[Run, Task, Task]

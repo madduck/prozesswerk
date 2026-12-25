@@ -35,6 +35,7 @@ from ..schemas import (
     RenameRun,
     ReplayReport,
     RunPage,
+    RunStatus,
     RunTaskList,
     RunView,
     StartRun,
@@ -203,9 +204,12 @@ def register_work(
         cursor: str | None = None,
         team: str | None = None,
         archived: bool = False,
+        status: Annotated[list[RunStatus] | None, Query()] = None,
     ) -> RunPage:
         try:
-            return queries.runs(db, access.user_id, limit, cursor, team, archived)
+            return queries.runs(
+                db, access.user_id, limit, cursor, team, archived, status or ()
+            )
         except ValueError:
             raise HTTPException(422) from None
 

@@ -3,6 +3,7 @@
 import json
 import re
 from datetime import UTC, datetime
+from enum import StrEnum
 from typing import Annotated, Literal, Self
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -155,6 +156,14 @@ class ActiveStep(BaseModel):
     id: str
     name: str | None
     waiting_on: list[Person]
+
+
+class RunStatus(StrEnum):
+    """States to filter runs by. Archived runs are listed apart (ADR-0087)."""
+
+    RUNNING = "running"
+    COMPLETED = "completed"
+    CANCELLED = "cancelled"
 
 
 class RunView(BaseModel):

@@ -210,6 +210,12 @@ def test_administrator_archives_a_cancelled_run(app_database: Engine) -> None:
         # The default list hides archived runs, and the filter shows only them.
         listed = (await request("jane", "get", "runs", 200))["items"]
         assert [run["id"] for run in listed] == [running["id"]]
+        either = "runs?status=running&status=cancelled"
+        assert (await request("jane", "get", either, 200))["items"] == listed
+        assert (await request("jane", "get", "runs?status=cancelled", 200))[
+            "items"
+        ] == []
+        await request("jane", "get", "runs?status=archived", 422)
         shown = (await request("ops", "get", "runs?archived=true", 200))["items"]
         assert [run["id"] for run in shown] == [cancelled["id"]]
         report = await request("ops", "get", f"runs/{cancelled['id']}/replay", 200)

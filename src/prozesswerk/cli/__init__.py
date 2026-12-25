@@ -29,6 +29,7 @@ from ..schemas import (
     Preferences,
     RenameRun,
     ReplayReport,
+    RunStatus,
     RunTaskList,
     RunView,
     StartRun,
@@ -359,11 +360,18 @@ def list_runs(
     archived: Annotated[
         bool, typer.Option(help=_("Show archived runs instead of the others."))
     ] = False,
+    status: Annotated[
+        list[RunStatus] | None,
+        typer.Option(help=_("Only runs in this state. Repeat it for several.")),
+    ] = None,
     server: Server = None,
 ) -> None:
     """Show one page of runs."""
     client.run(
-        client.ListWork("runs", limit, cursor, team=team, archived=archived), server
+        client.ListWork(
+            "runs", limit, cursor, team=team, archived=archived, status=status or ()
+        ),
+        server,
     )
 
 

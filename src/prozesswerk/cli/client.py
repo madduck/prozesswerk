@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 from asyncio import sleep
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from gettext import gettext as _
 from hashlib import sha256
@@ -67,6 +68,7 @@ from ..schemas import (
     RevokeResult,
     RunNotice,
     RunPage,
+    RunStatus,
     RunTaskList,
     RunView,
     StartRun,
@@ -218,6 +220,7 @@ class ListWork:
     run: UUID | None = None
     team: str | None = None
     archived: bool = False
+    status: Sequence[RunStatus] = ()
 
 
 @dataclass(frozen=True)
@@ -510,7 +513,7 @@ async def _request(
             response.raise_for_status()
             typer.echo(RunView.model_validate_json(response.content).model_dump_json())
         elif isinstance(action, (ListEvents, ListDefinitions, ListWork)):
-            params = {"limit": str(action.limit)}
+            params: dict[str, str | list[str]] = {"limit": str(action.limit)}
             if action.cursor is not None:
                 params["cursor"] = str(action.cursor)
             if isinstance(action, ListDefinitions) and action.startable:
@@ -524,6 +527,8 @@ async def _request(
                     params["team"] = action.team
                 if action.archived:
                     params["archived"] = "true"
+                if action.status:
+                    params["status"] = list(action.status)
                 page = RunPage if endpoint == "runs" else TaskPage
             elif isinstance(action, ListEvents):
                 endpoint, page = "system-events", SystemEvents

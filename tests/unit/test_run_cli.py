@@ -113,6 +113,12 @@ def test_start_rejects_malformed_kickoff(data: str) -> None:
             RUN,
         ),
         (
+            ["runs", "list", "--status", "running", "--status", "cancelled"],
+            "runs?limit=50&status=running&status=cancelled",
+            None,
+            {"items": [RUN], "next_cursor": None},
+        ),
+        (
             ["runs", "list", "--archived"],
             "runs?limit=50&archived=true",
             None,
