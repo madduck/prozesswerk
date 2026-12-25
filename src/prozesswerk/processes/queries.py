@@ -429,14 +429,12 @@ def tasks(
 def _pool_people(
     db: Session, definition_id: UUID, participant: str
 ) -> list[schemas.Person]:
-    """Name the active members of one declared pool, in ID order."""
+    """Name the active members of one declared pool, in the order of their names."""
     ids = active_members(db, definition_id, participant)
-    named = {
-        user.id: user for user in db.exec(select(User).where(col(User.id).in_(ids)))
-    }
+    people = select(User).where(col(User.id).in_(ids))
     return [
-        schemas.Person(id=user_id, display_name=named[user_id].display_name)
-        for user_id in ids
+        schemas.Person(id=user.id, display_name=user.display_name)
+        for user in db.exec(people.order_by(col(User.display_name), col(User.id)))
     ]
 
 
