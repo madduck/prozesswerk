@@ -125,3 +125,5 @@ provider, so a deployment can bind webhooks without one.
   is pinned by `test_envelope_is_a_cloudevent_without_extra_fields`.
 - 2026-12-22: Decisions 3, 9 and 10 use the secrets ring of ADR-0096 instead of
   `federation.keys`. The binding routes no longer need an identity provider.
+- 2026-12-25: ADR-0112 extends decision 1 with step filters and replaces
+  decisions 2 and 3 with shared webhooks.

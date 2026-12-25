@@ -1,6 +1,6 @@
 # ADR-0112: Shared webhooks and step filters
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Specs:** `docs/processes.md`, `docs/data-model.md`, `docs/api.md`,
   `docs/operations.md`, `docs/threat-model.md`, `docs/user-stories.md`
 - **Date:** 2026-12-25
@@ -134,9 +134,10 @@ webhook again and give the receiver its new secret. Declarations without a step
 keep their meaning.
 
 This decision replaces parts of ADR-0023 (auth modes), ADR-0049 (binding key)
-and ADR-0093 (declaration syntax, bindings, and who manages them). Their History
-is updated when this record is accepted.
+and ADR-0093 (declaration syntax, bindings, and who manages them). Until each
+part is built, the specs describe the earlier behaviour.
 
 ## History
 
 - 2026-12-25: Proposed.
+- 2026-12-25: Accepted.

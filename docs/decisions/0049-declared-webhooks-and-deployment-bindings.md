@@ -44,3 +44,5 @@ designer and deployer.
   slice are recorded in ADR-0093.
 - 2026-12-22: Binding routes need the secrets ring (ADR-0096), not the identity
   provider settings.
+- 2026-12-25: ADR-0112 replaces the binding with a webhook that definitions can
+  share. The rule that a bundle holds no address still stands.

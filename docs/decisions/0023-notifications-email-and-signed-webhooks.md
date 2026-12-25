@@ -54,3 +54,5 @@ Other channels are out of scope until recorded here.
 - 2026-12-22: Development exception. With `PROZESSWERK_DEV_ALLOW_HTTP_LOCALHOST`
   on, loopback webhook targets (`localhost`, `127.0.0.1`, `::1`) are allowed.
   Private and link-local addresses stay refused (ADR-0095).
+- 2026-12-25: ADR-0112 replaces the choice between `hmac` and `bearer`. Every
+  delivery is signed, and a bearer token is optional.
