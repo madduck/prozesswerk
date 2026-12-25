@@ -1,36 +1,44 @@
-"""Serve the engine with a mock identity provider, for browser tests only.
+"""Serve the engine with a mock identity provider, for development only.
 
 Run from the repository root, with the settings of the development database:
 
     set -a; . ./.dev/server.env; set +a
     export PROZESSWERK_DEV_ALLOW_HTTP_LOCALHOST=1
-    uv run --locked python -m scripts.sso --port 8003
+    uv run --locked python -m scripts.sso
 
-Anyone who can reach the port can sign in as anybody the mock knows, so it
-listens on 127.0.0.1 only. Never use it with real data.
+The engine listens on port 8003 and the provider's sign-in page on port 8004.
+That page signs in as anybody without a password, so both listen on 127.0.0.1
+only. Never use this with real data.
 
-The issuer is `https://id.example.org/mock`, which does not exist. The engine's
-requests to it are answered in this process. The browser's visit to its
-`/authorize` page is not: the browser test answers that, and sends the browser
-back to `redirect_uri` with a `code` from `make_code`. The code holds everything
-that the mock needs to know, so the mock keeps no state.
+The engine needs an HTTPS issuer, so the provider makes its own certificate at
+each start. A browser warns about it once. The engine itself asks the provider
+within this process. The code and the refresh token hold everything that the
+provider needs to know, so it keeps no state.
 """
 
 import argparse
 import json
 from base64 import b64encode, urlsafe_b64decode, urlsafe_b64encode
 from contextlib import AbstractContextManager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
+from html import escape
+from pathlib import Path
 from secrets import token_bytes
+from tempfile import TemporaryDirectory
+from threading import Thread
 from unittest.mock import patch
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlencode
 
 import httpx2
 import jwt
 import uvicorn
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from fastapi import FastAPI
+from cryptography.x509.oid import NameOID
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import SecretStr
 from sqlalchemy import Engine
 
@@ -41,7 +49,8 @@ from prozesswerk.auth.provider import Federation
 from prozesswerk.config.oidc import ProviderConfig
 from prozesswerk.db.engine import database_engine
 
-ISSUER = "https://id.example.org/mock"
+_PORT = 8004
+ISSUER = f"https://localhost:{_PORT}"
 CLIENT = "prozesswerk"
 _KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 _JWKS = {
@@ -55,24 +64,62 @@ _JWKS = {
 }
 
 
-def make_code(
-    claims: dict[str, object],
-    *,
-    nonce: str,
-    challenge: str,
-    renewed: dict[str, object] | None,
-) -> str:
-    """Return a code that signs in with ``claims``.
+_PAGE = """<!doctype html><html lang="en"><meta charset="utf-8">
+<title>Mock identity provider</title><h1>Mock identity provider</h1>
+<form action="/finish">{hidden}
+<p><label>Account <input name="sub" value="ada" required></label>
+<p><label>Name <input name="name" value="Ada" required></label>
+<p><label>Groups, separated by commas <input name="groups"></label>
+<p><label>Groups after a refresh <input name="later_groups"></label>
+<p><label><input type="checkbox" name="disabled"> Refuse a refresh, as for a
+disabled account</label>
+<p><button name="decision" value="allow">Sign in</button>
+<button name="decision" value="deny" formnovalidate>Cancel</button>
+</form></html>"""
 
-    ``renewed`` holds the claims for every later refresh. With None, the provider
-    refuses the refresh, as it does for a disabled account.
-    """
-    grant = {
-        "claims": claims,
-        "nonce": nonce,
-        "challenge": challenge,
-        "renewed": renewed,
-    }
+
+def provider_app() -> FastAPI:
+    """Build the provider's sign-in page."""
+    app = FastAPI(openapi_url=None)
+
+    @app.get("/authorize")
+    def authorize(request: Request) -> HTMLResponse:
+        hidden = "".join(
+            f'<input type="hidden" name="{name}" value="{escape(value)}">'
+            for name in ("redirect_uri", "state", "nonce", "code_challenge")
+            if (value := request.query_params[name])
+        )
+        return HTMLResponse(_PAGE.format(hidden=hidden))
+
+    @app.get("/finish")
+    def finish(request: Request) -> RedirectResponse:
+        form = request.query_params
+        answer = {"state": form["state"]}
+        if form["decision"] == "allow":
+            person = {"sub": form["sub"], "name": form["name"]}
+            later = person | {"groups": _names(form["later_groups"])}
+            answer["code"] = _pack(
+                {
+                    "claims": person | {"groups": _names(form["groups"])},
+                    "nonce": form["nonce"],
+                    "challenge": form["code_challenge"],
+                    "renewed": None if "disabled" in form else later,
+                }
+            )
+        else:
+            answer["error"] = "access_denied"
+        return RedirectResponse(
+            f"{form['redirect_uri']}?{urlencode(answer)}", status_code=303
+        )
+
+    return app
+
+
+def _names(text: str) -> list[str]:
+    return [name.strip() for name in text.split(",") if name.strip()]
+
+
+def _pack(grant: dict[str, object]) -> str:
     return urlsafe_b64encode(json.dumps(grant).encode()).decode()
 
 
@@ -157,14 +204,62 @@ def mock_app(engine: Engine, reader: Engine | None = None) -> FastAPI:
     )
 
 
+def _certificate(folder: Path) -> tuple[Path, Path]:
+    """Write a certificate for localhost and its key, valid for one day."""
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")])
+    now = datetime.now(UTC)
+    certificate = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(_KEY.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now)
+        .not_valid_after(now + timedelta(days=1))
+        .add_extension(
+            x509.SubjectAlternativeName([x509.DNSName("localhost")]), critical=False
+        )
+        .sign(_KEY, hashes.SHA256())
+    )
+    pem = serialization.Encoding.PEM
+    certificate_file, key_file = folder / "certificate.pem", folder / "key.pem"
+    certificate_file.write_bytes(certificate.public_bytes(pem))
+    key_file.write_bytes(
+        _KEY.private_bytes(
+            pem,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+    )
+    return certificate_file, key_file
+
+
 def _main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--port", type=int, default=8003)
+    parser.add_argument("--port", type=int, default=8003, help="port of the engine")
     port = parser.parse_args().port
     data_url = ServerSettings().data_database_url
     reader = database_engine(data_url) if data_url else None
-    with mock_keys():
-        uvicorn.run(mock_app(database_engine(), reader), host="127.0.0.1", port=port)
+    with TemporaryDirectory() as folder, mock_keys():
+        certificate, key = _certificate(Path(folder))
+        provider = uvicorn.Server(
+            uvicorn.Config(
+                provider_app(),
+                host="127.0.0.1",
+                port=_PORT,
+                ssl_certfile=certificate,
+                ssl_keyfile=key,
+                access_log=False,
+            )
+        )
+        Thread(target=provider.run, daemon=True).start()
+        # Callbacks carry a code in the query, so requests are not logged.
+        uvicorn.run(
+            mock_app(database_engine(), reader),
+            host="127.0.0.1",
+            port=port,
+            access_log=False,
+        )
 
 
 if __name__ == "__main__":

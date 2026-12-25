@@ -1,13 +1,13 @@
 """The mock identity provider for browser tests behaves as a provider does."""
 
 import asyncio
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 import httpx2
 import pytest
 from sqlalchemy import Engine
 
-from scripts.sso import ISSUER, make_code, mock_app, mock_keys
+from scripts.sso import ISSUER, mock_app, mock_keys, provider_app
 from tests.contract.test_app import SERVER_ENV
 
 from .test_api import HEADERS, URL
@@ -20,41 +20,47 @@ def test_mock_sign_in_renewal_and_refusal(
 ) -> None:
     for name, value in SERVER_ENV.items():
         monkeypatch.setenv(name, value)
-    app = mock_app(app_database)
-
-    async def sign_in(
-        client: httpx2.AsyncClient, renewed: dict[str, object] | None
-    ) -> None:
-        start = await client.get("login", params={"callback": _CALLBACK})
-        assert start.headers["location"].startswith(f"{ISSUER}/authorize?")
-        query = {
-            name: value[0]
-            for name, value in parse_qs(
-                urlsplit(start.headers["location"]).query
-            ).items()
-        }
-        code = make_code(
-            {"sub": "ada", "name": "Ada"},
-            nonce=query["nonce"],
-            challenge=query["code_challenge"],
-            renewed=renewed,
-        )
-        done = await client.get(
-            "callback", params={"state": query["state"], "code": code}
-        )
-        assert done.status_code == 303
+    engine = httpx2.ASGITransport(app=mock_app(app_database))
+    provider = httpx2.ASGITransport(app=provider_app())
 
     async def exercise() -> None:
-        async with httpx2.AsyncClient(
-            transport=httpx2.ASGITransport(app=app), base_url=URL
-        ) as client:
-            cookie = {**HEADERS, "X-Prozesswerk-Session": "cookie"}
-            await sign_in(client, {"sub": "ada", "name": "Ada Married"})
-            assert (await client.get("me")).json()["display_name"] == "Ada"
-            assert (await client.post("refresh", headers=cookie)).status_code == 204
-            assert (await client.get("me")).json()["display_name"] == "Ada Married"
-            await sign_in(client, None)
-            assert (await client.post("refresh", headers=cookie)).status_code == 401
+        async with (
+            httpx2.AsyncClient(transport=engine, base_url=URL) as client,
+            httpx2.AsyncClient(transport=provider, base_url=ISSUER) as idp,
+        ):
+
+            async def refresh() -> int:
+                headers = {**HEADERS, "X-Prozesswerk-Session": "cookie"}
+                return (await client.post("refresh", headers=headers)).status_code
+
+            async def answer(**form: str) -> dict[str, str]:
+                """Fill in the provider's page, and return what it sends back."""
+                start = await client.get("login", params={"callback": _CALLBACK})
+                assert start.headers["location"].startswith(f"{ISSUER}/authorize?")
+                page = await idp.get(start.headers["location"])
+                asked = dict(parse_qsl(urlsplit(start.headers["location"]).query))
+                assert asked["state"] in page.text
+                done = await idp.get(
+                    "/finish",
+                    params=asked
+                    | {"sub": "ada", "name": "Ada", "groups": "", "later_groups": ""}
+                    | form,
+                )
+                assert done.headers["location"].startswith(f"{_CALLBACK}?")
+                return dict(parse_qsl(urlsplit(done.headers["location"]).query))
+
+            back = await answer(decision="allow", groups="Administrators, Unknown")
+            assert (await client.get("callback", params=back)).status_code == 303
+            me = (await client.get("me")).json()
+            assert (me["display_name"], me["groups"]) == ("Ada", ["Administrators"])
+            assert await refresh() == 204
+            assert (await client.get("me")).json()["groups"] == []
+
+            back = await answer(decision="allow", disabled="on")
+            assert (await client.get("callback", params=back)).status_code == 303
+            assert await refresh() == 401
+
+            assert (await answer(decision="deny"))["error"] == "access_denied"
 
     with mock_keys():
         asyncio.run(exercise())

@@ -546,6 +546,14 @@ API, then open the UI at `http://localhost:5174`. Use `localhost`, not
 `127.0.0.1` and use its port in the URLs. The
 [development flag](#development-flag) must be on for the HTTP callback.
 
+### Local development with a mock provider
+
+To try single sign-on without an identity provider, run
+`uv run --locked python -m scripts.sso` with the settings of the development
+database. The script serves the engine on port 8003 with a mock provider, whose
+sign-in page signs in as anybody. The start of `scripts/sso.py` has the
+commands. Never use it with real data.
+
 ## Development flag
 
 `PROZESSWERK_DEV_ALLOW_HTTP_LOCALHOST` is a development-only switch (ADR-0095).
