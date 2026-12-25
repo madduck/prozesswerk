@@ -144,8 +144,9 @@ credentials or fragment.
 ## PostgreSQL roles
 
 A reference service, `compose.yaml`, runs PostgreSQL 17 with Docker Compose. Set
-`PWK_DB_NAME` and `PWK_DB_PASSWORD_FILE`, and add your own network for the API.
-It publishes no port. The development override is `compose.dev.yaml` (ADR-0105).
+`PWK_DB_NAME` and `PWK_DB_PASSWORD_FILE`. It publishes no port. To run the
+engine with it, see [Run in containers](#run-in-containers). The development
+override is `compose.dev.yaml` (ADR-0105).
 
 Use a dedicated database and two separate login accounts. In the example,
 `migrator` and `runtime` are existing login accounts. Neither account needs
@@ -189,7 +190,10 @@ pass the URL as a command argument or put it in `alembic.ini`.
 `compose.engine.yaml` adds the engine to `compose.yaml` (ADR-0120). It creates
 the PostgreSQL roles, runs the migrations once, and starts the API as `api:8000`
 on the Compose network. It publishes no port. A deployment includes both files
-and adds a reverse proxy.
+and adds a reverse proxy. For a complete stack with Werkbank, see
+`docs/deployment.md` in the Werkbank repository.
+
+The image has not been built and tested in a container yet.
 
 By default, the engine uses the PostgreSQL container from `compose.yaml`. To use
 another server, set `PWK_DB_HOST` to it and `PWK_DB_CONTAINERS` to `0`.
@@ -223,7 +227,7 @@ API believes this header from any peer, so never publish its port.
 On another server, first create the database, the roles and the logins
 `migrator`, `runtime` and `reader`, as in [PostgreSQL roles](#postgresql-roles).
 In a container, `localhost` is the container itself, so use a name or address
-that containers can reach.
+that containers can reach. A change of server does not move any data.
 
 The container creates the roles only when its data volume is empty. To change a
 password later, run `ALTER ROLE` in the database and change the variable.

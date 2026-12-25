@@ -105,8 +105,9 @@ bootstrapped Jane herself, skip creating her account.
 
 - [Operations](docs/operations.md) covers database roles, migrations, server
   configuration and login.
-- To run the engine and PostgreSQL in containers, see
-  [Run in containers](docs/operations.md#run-in-containers).
+- [Run in containers](docs/operations.md#run-in-containers) covers the engine
+  and its database with Docker Compose. Werkbank’s repository adds the browser
+  interface and a proxy, so one command starts everything.
 - [Repository setup](docs/repository-setup.md) explains how to prepare a
   checkout and run the tests. For a disposable team, follow the
   [development database instructions](docs/repository-setup.md#run-the-example-team).
