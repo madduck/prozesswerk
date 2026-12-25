@@ -141,6 +141,24 @@ webhook, and its answer lists the missing names in `unbound_webhooks`. Until the
 webhook exists, each matching event is recorded as an `unbound` notification and
 nothing is sent. See Notifications.
 
+## Process icon
+
+A definition may name an icon for the interface (ADR-0121):
+
+```xml
+<extensionElements>
+  <pw:icon name="clipboard-check"/>
+</extensionElements>
+```
+
+- `name` is a Lucide icon name in kebab-case. It matches `[a-z][a-z0-9-]{0,62}`.
+  The engine does not check that Lucide has the icon.
+- A process declares at most one icon. Without one, the process has none.
+- Deployment refuses a malformed name with `invalid_icon`.
+- The definition view returns `icon`, the name or null. The interface shows a
+  default icon for a name it does not know.
+- Changing the icon creates a new version, because the icon is part of the BPMN.
+
 ## BPMN approach
 
 Decided: we build on SpiffWorkflow for BPMN parsing, the process graph and token

@@ -91,6 +91,8 @@ class DefinitionView(BaseModel):
     start_ref: str | None
     participants: dict[str, str]
     start_form: dict[str, object] | None
+    # The Lucide name the process declares, or null (ADR-0121).
+    icon: str | None
     # Filled only for a caller who may start this version (ADR-0110).
     candidates: dict[str, list[Person]] = Field(default_factory=dict)
     # Declared webhooks it cannot use. Only the answer to a deployment has them.

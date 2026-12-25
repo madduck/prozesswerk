@@ -1,5 +1,6 @@
 """Check ordinary, participant-assigned checklists before binding their participants."""
 
+import re
 from collections import Counter, defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -23,6 +24,7 @@ from .participants import Participant, declared_participants
 from .webhooks import declared_webhooks
 
 _B = f"{{{BPMN}}}"
+_ICON = re.compile(r"[a-z][a-z0-9-]{0,62}")
 _P = f"{{{PW}}}"
 _EXT = _B + "extensionElements"
 # The only child element each Power element may have; others have none.
@@ -51,6 +53,7 @@ _ATTRIBUTES = {
     _P + "input": {"step", "field"},
     _P + "deliverable": {"field", "recipient"},
     _P + "webhook": {"name", "events"},
+    _P + "icon": {"name"},
 }
 
 
@@ -215,7 +218,7 @@ def check_bundle(raw: bytes) -> Checklist:
         ):
             raise doc.error("unsupported_extensions", node)
         allowed = (
-            {"participants", "startRule", "webhook"}
+            {"participants", "startRule", "webhook", "icon"}
             if node is process
             else {"startForm"}
             if node.tag == _B + "startEvent"
@@ -267,6 +270,8 @@ def check_bundle(raw: bytes) -> Checklist:
                     raise doc.error(f"duplicate_{name}", child)
                 seen.add(grant)
                 continue
+            if name == "icon" and _ICON.fullmatch(child.get("name", "")) is None:
+                raise doc.error("invalid_icon", child)
             if name == "webhook":
                 continue
             allowed.remove(name)

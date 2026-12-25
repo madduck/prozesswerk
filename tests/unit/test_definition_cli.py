@@ -22,6 +22,7 @@ VIEW = {
     "start_ref": "Editors",
     "participants": {"reviewer": "person"},
     "start_form": None,
+    "icon": None,
     "candidates": {"responsible": [{"id": ID, "display_name": "Emily"}]},
     "unbound_webhooks": None,
 }

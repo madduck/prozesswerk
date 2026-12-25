@@ -26,6 +26,8 @@ tasks, shared tasks, parallel branches and optional forms.
   file, or with its files as a ZIP bundle. A change creates a new version.
   Existing runs keep their original version. `pwk definitions validate` checks a
   file without deploying it.
+- A process can name a Lucide icon with `<pw:icon name="clipboard-check"/>`. The
+  definition returns it as `icon`. Werkbank does not show it yet.
 - In Werkbank, the separate browser interface, designers and administrators can
   draw a process, set its participants, steps and forms, and deploy it. Forms
   are edited as JSON Schema text. Templates and assets still need a ZIP bundle.

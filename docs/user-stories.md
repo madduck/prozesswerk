@@ -244,6 +244,13 @@ people.
   run if the list is the start rule.
 - The list does not follow later changes to any group (ADR-0115).
 
+**US-DES-11. Naming a process icon.** As a designer, I name an icon for my
+process, so that people recognise it in the interface.
+
+- A process may name one icon by a Lucide name. Without a name, it has no icon.
+- A malformed icon name fails the deployment with `invalid_icon`.
+- The definition shows the icon name, so the interface can draw it (ADR-0121).
+
 ## Running processes
 
 **US-RUN-01. Starting a run.** As a starter, I start a run of a definition and

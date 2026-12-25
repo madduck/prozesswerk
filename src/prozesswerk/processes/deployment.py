@@ -244,6 +244,7 @@ def _views(
     ):
         participants[participant.definition_id][participant.name] = participant.kind
     forms: dict[UUID, dict[str, object] | None] = {}
+    icons: dict[UUID, str | None] = {}
     for definition_id, content in db.exec(
         select(DefinitionAsset.definition_id, DefinitionAsset.content).where(
             col(DefinitionAsset.definition_id).in_(ids),
@@ -256,6 +257,8 @@ def _views(
         forms[definition_id] = with_defaults(
             form, date_defaults(doc, form, anchors[definition_id])
         )
+        icon = doc.process.find(f"{{{BPMN}}}extensionElements/{{{PW}}}icon")
+        icons[definition_id] = icon.get("name") if icon is not None else None
     return [
         DefinitionView.model_validate(
             {
@@ -264,6 +267,7 @@ def _views(
                 "start_ref": rules[row.id].ref,
                 "participants": participants[row.id],
                 "start_form": forms[row.id],
+                "icon": icons[row.id],
             }
         )
         for row in rows

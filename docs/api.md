@@ -110,14 +110,15 @@ the same way.
 
 Deploy and show return `id`, `name`, `version`, `bundle_hash`, `start_kind`,
 `start_ref` (the participant name or null for `any_authenticated`),
-`participants` (participant names mapped to kinds) and `start_form` (the start
-form schema, or null). `candidates` lists the active members that each people
-field of the start form offers. It is filled with `startable=true`, and when you
-show one version that you may start. Otherwise it is empty (ADR-0110). List
-returns these records in `items` with `next_cursor`. Repacking the files of the
-latest version returns that version. Deploying the files of an older version
-creates a new version, which restores them (ADR-0014). Reusing an unexpired key
-for different files returns 409. The server checks membership of `Designers` or
+`participants` (participant names mapped to kinds), `start_form` (the start form
+schema, or null) and `icon` (the Lucide name from the process, or null;
+ADR-0121). `candidates` lists the active members that each people field of the
+start form offers. It is filled with `startable=true`, and when you show one
+version that you may start. Otherwise it is empty (ADR-0110). List returns these
+records in `items` with `next_cursor`. Repacking the files of the latest version
+returns that version. Deploying the files of an older version creates a new
+version, which restores them (ADR-0014). Reusing an unexpired key for different
+files returns 409. The server checks membership of `Designers` or
 `Administrators` on every upload.
 
 For date fields, `start_form` and task `form` return a suggested date as a JSON
