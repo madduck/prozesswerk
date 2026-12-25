@@ -209,6 +209,14 @@ before any run starts.
 - A form may draw people from a declared participant pool, and a later step may
   take its actor from a required field of an earlier step (ADR-0092).
 
+**US-DES-09. Choosing participants from a list.** As a designer, I pick a
+participant from the people and groups that exist, by typing to filter a list,
+so that I do not mistype a username or group name.
+
+- The list shows active accounts only, unless the request asks for deactivated
+  accounts too.
+- The list shows no sign-in or session data.
+
 ## Running processes
 
 **US-RUN-01. Starting a run.** As a starter, I start a run of a definition and

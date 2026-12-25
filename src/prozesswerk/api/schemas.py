@@ -479,3 +479,25 @@ class CurrentUser(BaseModel):
     email: str | None
     groups: list[str]
     is_admin: bool
+
+
+class DirectoryPerson(BaseModel):
+    """A login a process can name, with the display name of its account."""
+
+    provider: str
+    subject: str
+    display_name: str
+    is_active: bool
+
+
+class DirectoryGroup(BaseModel):
+    """A group a process can name."""
+
+    name: str
+
+
+class Directory(BaseModel):
+    """The logins and groups a designer can name in a process (ADR-0112)."""
+
+    people: list[DirectoryPerson]
+    groups: list[DirectoryGroup]

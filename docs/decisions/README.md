@@ -132,3 +132,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0111](0111-start-values-as-inputs.md)                          | Later steps read declared start values            | Accepted                                                                      |
 | [0112](0112-shared-webhooks-and-step-filters.md)                | Shared webhooks and step filters                  | Accepted                                                                      |
 | [0113](0113-date-defaults.md)                                   | Date defaults on forms                            | Accepted                                                                      |
+| [0112](0112-participant-directory.md)                           | Designers read a directory of logins and groups   | Accepted                                                                      |

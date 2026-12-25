@@ -42,6 +42,7 @@ from .administration import register_administration
 from .authentication import ACCESS_COOKIE, Authentication
 from .browser import BrowserCORS, register_browser
 from .definitions import register_definitions
+from .directory import register_directory
 from .problems import problem_type, problems
 from .schemas import (
     AuditEntry,
@@ -231,6 +232,7 @@ def create_app(
         auth.password_min_length,
     )
     register_definitions(app, engine, authentication, clock, retention)
+    register_directory(app, engine, authentication)
     register_work(app, engine, authentication, clock, retention, data_engine)
     if secrets is not None:
         register_webhooks(
