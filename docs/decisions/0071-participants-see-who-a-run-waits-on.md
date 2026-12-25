@@ -38,3 +38,5 @@ the display names of the other actors on the run's open steps. Clients that read
 - 2026-12-22: Amended by ADR-0092. The assigned actor of a task also sees the
   active members of each pool that the task's form draws from, as `candidates`.
   Group memberships stay hidden from everyone else.
+- 2026-12-25: Amended by ADR-0110. A person who may start a definition also sees
+  the active members of each pool that its start form draws from.

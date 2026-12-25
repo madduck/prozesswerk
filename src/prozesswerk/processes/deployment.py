@@ -27,6 +27,7 @@ from .checklist import Checklist, check_bundle
 from .execution import startable
 from .forms import start_form
 from .participants import bind_participants
+from .queries import candidates
 
 Base = UUID | Literal["none"] | None
 
@@ -239,7 +240,7 @@ def page(
     """List newest versions first, rejecting invalid limits and cursors.
 
     With `startable_by`, list only the latest version of each name that the
-    user may start (ADR-0079).
+    user may start (ADR-0079), with the people its start form offers (ADR-0110).
     """
     if not 1 <= limit <= 200:
         raise ValueError("invalid_limit")
@@ -263,8 +264,12 @@ def page(
         col(Definition.deployed_at).desc(), col(Definition.id).desc()
     ).limit(limit + 1)
     rows = list(db.exec(query))
+    views = _views(db, rows[:limit])
+    if startable_by is not None:
+        for view in views:
+            view.candidates = candidates(db, view.id, view.start_form)
     return DefinitionPage(
-        items=_views(db, rows[:limit]),
+        items=views,
         next_cursor=rows[limit - 1].id if len(rows) > limit else None,
     )
 

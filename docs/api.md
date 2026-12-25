@@ -100,11 +100,13 @@ the same way.
 Deploy and show return `id`, `name`, `version`, `bundle_hash`, `start_kind`,
 `start_ref` (the participant name or null for `any_authenticated`),
 `participants` (participant names mapped to kinds) and `start_form` (the start
-form schema, or null). List returns these records in `items` with `next_cursor`.
-Repacking the files of the latest version returns that version. Deploying the
-files of an older version creates a new version, which restores them (ADR-0014).
-Reusing an unexpired key for different files returns 409. The server checks
-membership of `Designers` or `Administrators` on every upload.
+form schema, or null). `candidates` lists the active members that each people
+field of the start form offers. It is filled only with `startable=true` and is
+otherwise empty (ADR-0110). List returns these records in `items` with
+`next_cursor`. Repacking the files of the latest version returns that version.
+Deploying the files of an older version creates a new version, which restores
+them (ADR-0014). Reusing an unexpired key for different files returns 409. The
+server checks membership of `Designers` or `Administrators` on every upload.
 
 Deploy and validate accept an optional `base` query parameter (ADR-0108):
 
@@ -124,15 +126,15 @@ names its declaration. The engine reports the first error only.
 `definitions deploy` and `definitions validate` write these diagnostic fields as
 JSON to standard error and exit with status 1.
 
-| Method and path                 | Purpose                                                                                                                                                  | Who                           | CLI                      |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ------------------------ |
-| `POST /definitions`             | Deploys a checklist ZIP with BPMN, templates and assets (ADR-0048), or a plain BPMN file (ADR-0088). The BPMN includes the start rule (ADR-0035).        | `Designers`, `Administrators` | `definitions deploy`     |
-| `GET /definitions`              | Lists versions by deployment time, newest first. With `startable=true`, lists only the latest version of each name that the caller may start (ADR-0079). | Any authenticated user        | `definitions list`       |
-| `GET /definitions/{id}`         | One definition, with its start rule and declared participants.                                                                                           | Any authenticated user        | `definitions show`       |
-| `GET /definitions/{id}/summary` | **Planned:** each step with its actor source, form, retry and escalation summary, and any unsupported element (US-DIS-02).                               | Any authenticated user        | `definitions summary`    |
-| `GET /definitions/{id}/xml`     | The deployed `process.bpmn` as XML (ADR-0084).                                                                                                           | `Designers`, `Administrators` | `definitions show --xml` |
-| `GET /definitions/{id}/bundle`  | The deployed bundle as a ZIP, with every stored file (ADR-0084). Browser download; no CLI command yet.                                                   | `Designers`, `Administrators` | —                        |
-| `POST /definitions/validate`    | **Planned:** validates a bundle without deploying: BPMN subset, templates, variables. Used by the modeler (ADR-0033).                                    | `Designers`, `Administrators` | `definitions validate`   |
+| Method and path                 | Purpose                                                                                                                                                                                                   | Who                           | CLI                      |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ------------------------ |
+| `POST /definitions`             | Deploys a checklist ZIP with BPMN, templates and assets (ADR-0048), or a plain BPMN file (ADR-0088). The BPMN includes the start rule (ADR-0035).                                                         | `Designers`, `Administrators` | `definitions deploy`     |
+| `GET /definitions`              | Lists versions by deployment time, newest first. With `startable=true`, lists only the latest version of each name that the caller may start (ADR-0079), with `candidates` for its start form (ADR-0110). | Any authenticated user        | `definitions list`       |
+| `GET /definitions/{id}`         | One definition, with its start rule and declared participants.                                                                                                                                            | Any authenticated user        | `definitions show`       |
+| `GET /definitions/{id}/summary` | **Planned:** each step with its actor source, form, retry and escalation summary, and any unsupported element (US-DIS-02).                                                                                | Any authenticated user        | `definitions summary`    |
+| `GET /definitions/{id}/xml`     | The deployed `process.bpmn` as XML (ADR-0084).                                                                                                                                                            | `Designers`, `Administrators` | `definitions show --xml` |
+| `GET /definitions/{id}/bundle`  | The deployed bundle as a ZIP, with every stored file (ADR-0084). Browser download; no CLI command yet.                                                                                                    | `Designers`, `Administrators` | —                        |
+| `POST /definitions/validate`    | **Planned:** validates a bundle without deploying: BPMN subset, templates, variables. Used by the modeler (ADR-0033).                                                                                     | `Designers`, `Administrators` | `definitions validate`   |
 
 ## Guest tasks (planned)
 
@@ -496,11 +498,12 @@ A definition may declare a start form (`pw:startForm`, ADR-0079). Kickoff values
 are checked against it, as task submissions are. For example,
 `"kickoff": { "note": "Urgent", "first_participant": "finance" }` chooses the
 actor of the first step from the declared participants. A start form can also
-pick people from a group (ADR-0110). Send their user IDs. Anyone who is not an
-active member returns 422 with field code `not_member`. Values are stored, and
-the run records the reference, not the values. Kickoff values for a definition
-with no start form return 422 with field code `unexpected`. Invalid values
-return 422 with `fields`, and no run is created.
+pick people from a group (ADR-0110). Send user IDs from `candidates` in the
+startable list. Anyone who is not an active member returns 422 with field code
+`not_member`. Values are stored, and the run records the reference, not the
+values. Kickoff values for a definition with no start form return 422 with field
+code `unexpected`. Invalid values return 422 with `fields`, and no run is
+created.
 
 ## Problem types
 

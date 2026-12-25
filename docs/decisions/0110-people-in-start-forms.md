@@ -24,12 +24,25 @@ not the members of a group.
 4. `RunStarted` gains `named`, as `TaskSubmitted` has, and then uses schema
    version 2. The people picked become appointees of the run from its first
    event (ADR-0109).
+5. `GET /definitions?startable=true` returns `candidates` for each definition:
+   the active members of each pool that its start form draws from, by user ID
+   and display name. Someone trusted to start a process for a group may see who
+   is in it. The full list and `GET /definitions/{id}` are open to every
+   signed-in user, so their `candidates` are always empty.
+
+Alternative rejected: a separate route for candidates. The startable list
+already applies the start rule, so a second route would repeat the same check
+and add a request.
 
 ## Consequences
 
 One request can start a run and give its first task to the right person. Replay
 reads the people from `RunStarted`, so it does not depend on form values.
 Version 1 events keep their meaning. No migration is needed.
+
+The list can name people for processes that the user never starts, which costs
+time if groups are large. It can also be out of date by the time the user starts
+a run. The engine checks again at the start.
 
 A webhook bound to `RunStarted` now receives the user IDs of the people picked,
 as one bound to `TaskSubmitted` already does.

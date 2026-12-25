@@ -391,6 +391,8 @@ people I named as the actor of a later step, so the right person does the work.
 declared group in the start form, so the first task goes straight to the right
 person.
 
+- The list of processes I can start names the people I can pick. People who may
+  not start the process do not see them.
 - Only active members of the group can be picked. Anyone else is refused with a
   field code, and no run is created.
 - A step can take its actor from the start form, including the first step.

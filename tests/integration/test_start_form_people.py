@@ -117,3 +117,26 @@ def test_a_person_picked_twice_gets_one_task(
     )["id"]
     assert len(client("emily", "GET", f"tasks?run={run}")["items"]) == 1
     assert client("alice", "GET", f"runs/{run}/replay")["mismatches"] == []
+
+
+@pytest.mark.story("US-RUN-22")
+def test_only_a_starter_sees_whom_they_can_pick(
+    board: tuple[_Api, dict[str, str]],
+) -> None:
+    """The startable list offers active members; open listings never name them."""
+    client, ids = board
+    deployed = client("jane", "POST", "definitions", upload=_bundle())
+    with Session(client.engine) as db, db.begin():
+        db.get_one(User, UUID(ids["emily"])).is_active = False
+
+    (offered,) = client("ben", "GET", "definitions?startable=true")["items"]
+    assert offered["candidates"] == {
+        "responsible": [{"id": ids["ben"], "display_name": "ben"}]
+    }
+    assert client("joe", "GET", "definitions?startable=true")["items"] == []
+    assert deployed["candidates"] == {}
+    for name in ("ben", "joe"):
+        (listed,) = client(name, "GET", "definitions")["items"]
+        assert listed["candidates"] == {}
+        shown = client(name, "GET", f"definitions/{deployed['id']}")
+        assert shown["candidates"] == {}

@@ -415,7 +415,7 @@ def _pool_people(
     ]
 
 
-def _candidates(
+def candidates(
     db: Session, definition_id: UUID, form: dict[str, object] | None
 ) -> dict[str, list[schemas.Person]]:
     """Offer each people field the members of its pool (ADR-0092).
@@ -445,5 +445,5 @@ def task_detail(db: Session, user_id: UUID, task_id: UUID) -> schemas.TaskView:
     if row[0].actor_id != user_id:
         raise LookupError
     view = _task_views(db, [row])[0]
-    candidates = _candidates(db, row[2].definition_id, view.form)
-    return view.model_copy(update={"candidates": candidates})
+    offered = candidates(db, row[2].definition_id, view.form)
+    return view.model_copy(update={"candidates": offered})

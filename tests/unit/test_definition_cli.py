@@ -22,6 +22,7 @@ VIEW = {
     "start_ref": "Editors",
     "participants": {"reviewer": "person"},
     "start_form": None,
+    "candidates": {"responsible": [{"id": ID, "display_name": "Emily"}]},
 }
 PAGE = {"items": [VIEW], "next_cursor": ID}
 
