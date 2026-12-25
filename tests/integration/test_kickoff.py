@@ -197,3 +197,29 @@ def test_definitions_without_a_start_form_take_no_kickoff(api: _Api) -> None:
     assert refusal["fields"] == {"note": "unexpected"}
     api("jane", "POST", "runs", body=start)
     assert len(_runs(api.engine)) == 1
+
+
+@pytest.mark.story("US-RUN-01")
+def test_replay_agrees_with_a_run_that_has_kickoff_data(api: _Api) -> None:
+    """Replay rebuilds the kickoff reference from `RunStarted`."""
+    with Session(api.engine) as db, db.begin():
+        auditors = Group(name="Auditors")
+        db.add(auditors)
+        db.flush()
+        db.add(
+            GroupMembership(
+                user_id=api.users["alice"].id,
+                group_id=auditors.id,
+                source=Source.local,
+            )
+        )
+    definition = api(
+        "jane", "POST", "definitions", upload=_bundle(form=_FORM, variant="replay")
+    )
+    run = api(
+        "jane",
+        "POST",
+        "runs",
+        body={"definition_id": definition["id"], "kickoff": {"note": "x"}},
+    )["id"]
+    assert api("alice", "GET", f"runs/{run}/replay")["mismatches"] == []

@@ -71,6 +71,7 @@ def compare(
         if first.payload["version"] != version or first.actor_id is None:
             raise ValueError
         name = None if first.payload.get("name") is None else str(first.payload["name"])
+        kickoff = first.payload.get("kickoff_ref")
         rebuilt = Run(
             id=run.id,
             definition_id=first.definition_id,
@@ -79,6 +80,7 @@ def compare(
             started_at=first.recorded_at,
             head_seq=len(events),
             name=name,
+            kickoff_ref=UUID(str(kickoff)) if kickoff else None,
         )
         cause = first
         parent = None
