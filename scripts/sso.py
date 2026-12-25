@@ -259,6 +259,7 @@ def _main() -> None:
             host="127.0.0.1",
             port=port,
             access_log=False,
+            timeout_graceful_shutdown=1,  # A browser may still be connected.
         )
 
 
