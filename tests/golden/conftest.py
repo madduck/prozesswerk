@@ -96,10 +96,12 @@ class _Run:
         self.definition_id = definition_id
         self.id: UUID
 
-    def start(self, *, by: str, at: str) -> None:
-        """Start the deployed definition at the scenario time."""
+    def start(self, *, by: str, at: str, **kickoff: object) -> None:
+        """Start the deployed definition at the scenario time, with any start values."""
         with _session(self.connection) as db:
-            self.id = execution.start(db, self.definition_id, _access(by), _at(at)).id
+            self.id = execution.start(
+                db, self.definition_id, _access(by), _at(at), kickoff
+            ).id
 
     def task(self, step: str) -> "_Task":
         """Select a step for the next submission."""

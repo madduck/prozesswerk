@@ -47,12 +47,10 @@ def _check(
         _check(child, definitions, path, people)
 
 
-def _schema(
-    doc: Document, node: Element, code: str, *, task: bool = False
-) -> dict[str, object]:
+def _schema(doc: Document, node: Element, code: str) -> dict[str, object]:
     """Read one embedded object schema, rejecting anything the validator cannot check.
 
-    Only a task form's top-level fields may carry `x-pw-*` keywords (ADR-0092).
+    Only a form's top-level fields may carry `x-pw-*` keywords (ADR-0092).
     """
     try:
         if len(node):
@@ -62,7 +60,7 @@ def _schema(
             raise ValueError
         Draft202012Validator.check_schema(schema)
         properties = schema.get("properties")
-        fields = properties.values() if task and isinstance(properties, dict) else ()
+        fields = properties.values() if isinstance(properties, dict) else ()
         people = frozenset(id(prop) for prop in fields if isinstance(prop, dict))
         _check(schema, schema.get("$defs", {}), set(), people)
     except (ValueError, KeyError, TypeError, RecursionError, SchemaError) as error:
@@ -79,7 +77,7 @@ def task_forms(doc: Document) -> dict[str, dict[str, object]]:
             continue
         if len(nodes) > 1:
             raise doc.error("invalid_form", nodes[0])
-        forms[task.attrib["id"]] = _schema(doc, nodes[0], "invalid_form", task=True)
+        forms[task.attrib["id"]] = _schema(doc, nodes[0], "invalid_form")
     return forms
 
 

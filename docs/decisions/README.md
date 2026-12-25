@@ -128,3 +128,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0107](0107-modeler-output-in-definitions.md)                   | Modeler output in definitions                     | Accepted                                                                      |
 | [0108](0108-editing-from-a-base-version.md)                     | Editing from a base version                       | Accepted                                                                      |
 | [0109](0109-appointees.md)                                      | People picked for a run are appointees            | Accepted                                                                      |
+| [0110](0110-people-in-start-forms.md)                           | Picking people in a start form                    | Accepted                                                                      |

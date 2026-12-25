@@ -58,6 +58,8 @@ Processes can still use a start form for other fields.
 
 ## History
 
+- 2026-12-25: Amended by ADR-0110. A start form may pick people, and a step may
+  take its actor from it.
 - 2026-12-20: Accepted. Implements the kickoff part of ADR-0036 for checklists.
   The starter default is not implemented.
 - 2026-12-22: The starter may be a step's actor through `source="starter"`,

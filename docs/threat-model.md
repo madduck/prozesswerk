@@ -139,9 +139,9 @@ version. _Test:_ anyone else, and a deactivated designer, cannot deploy.
 
 **T-20. Starter routes work to someone who should not act.** _Control:_ a
 process can involve only its declared participants (ADR-0052). A kickoff chooses
-only from them, and reassignment cannot add anyone else. _Test:_ a kickoff
-naming an undeclared person is refused, and a reassignment outside the declared
-set is refused.
+only from them and their active members (ADR-0110), and reassignment cannot add
+anyone else. _Test:_ a kickoff naming an undeclared person or an inactive member
+is refused, and a reassignment outside the declared set is refused.
 
 ### Outbound calls
 

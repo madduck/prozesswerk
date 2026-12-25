@@ -184,13 +184,14 @@ ADR-0062).
 ### run_appointee
 
 A person picked in one of a run's forms (ADR-0092, ADR-0109). It is a projection
-of the `named` payload of `TaskSubmitted`, so it can be rebuilt from events.
+of the `named` payload of `RunStarted` and `TaskSubmitted`, so it can be rebuilt
+from events.
 
-| Column      | Type                    | Notes                                                   |
-| ----------- | ----------------------- | ------------------------------------------------------- |
-| `run_id`    | uuid, references `run`  | Part of the primary key.                                |
-| `user_id`   | uuid, references `user` | Part of the primary key.                                |
-| `first_seq` | integer                 | Sequence number of the `TaskSubmitted` that named them. |
+| Column      | Type                    | Notes                                                                   |
+| ----------- | ----------------------- | ----------------------------------------------------------------------- |
+| `run_id`    | uuid, references `run`  | Part of the primary key.                                                |
+| `user_id`   | uuid, references `user` | Part of the primary key.                                                |
+| `first_seq` | integer                 | Sequence number of the `RunStarted` or `TaskSubmitted` that named them. |
 
 ### activation
 

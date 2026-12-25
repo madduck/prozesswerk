@@ -287,12 +287,12 @@ participant name, not the group name or username. For `source="starter"`, omit
 
 A step's actor is one of:
 
-| Source             | Resolves to                                                                                                        |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| A participant name | The person, or the current members of the group.                                                                   |
-| `previous`         | Planned. The actors who completed the previous step, within the declared set.                                      |
-| `starter`          | The person who started the run, if still active.                                                                   |
-| `field`            | The person or people that a required field of an earlier step named (ADR-0092). Set `step` and `field`, not `ref`. |
+| Source             | Resolves to                                                                                                                                       |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A participant name | The person, or the current members of the group.                                                                                                  |
+| `previous`         | Planned. The actors who completed the previous step, within the declared set.                                                                     |
+| `starter`          | The person who started the run, if still active.                                                                                                  |
+| `field`            | The person or people that a required field of an earlier step or of the start form named (ADR-0092, ADR-0110). Set `step` and `field`, not `ref`. |
 
 Rules:
 
@@ -439,15 +439,22 @@ pool with `"x-pw-people": "<participant>"`. The pool is one declared
 participant, a person or a group. Each value is the user ID of an active member
 at submission. A string field may name one of those people with
 `"x-pw-person": "<sibling array>"`. Its value must be in that array. Both
-keywords are allowed only on top-level fields of a task form, not in a start
-form.
+keywords are allowed only on top-level fields of a task form or a start form.
 
 A later step may take its actor from such a required field:
 `<pw:actor source="field" step="name_people" field="lead"/>`. An array field
 gives all its people as actors, and a string field gives one. Anyone not in the
 pool is refused with the field code `not_member`, and so is a lead outside the
-people list. A person named here becomes an appointee (ADR-0109): they see the
-run and get its notices (ADR-0072, ADR-0092).
+people list. To pick one person, use an array with `"maxItems": 1` as the actor
+field; no lead field is needed.
+
+To use a people field of the start form, name the start event as the `step`:
+`<pw:actor source="field" step="start" field="responsible"/>` (ADR-0110). The
+engine checks the people when the run starts, and creates no run if it refuses
+one. See `examples/assign-work/`.
+
+A person named here becomes an appointee (ADR-0109): they see the run and get
+its notices (ADR-0072, ADR-0092).
 
 ## Sharing checklist results
 
@@ -729,7 +736,7 @@ and `RunCompleted`. Rows marked Planned are not written yet.
 | Event                    | Recorded when                                                                                                                                                                        |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `DefinitionDeployed`     | A definition version is stored. It goes to the system log, not to a run.                                                                                                             |
-| `RunStarted`             | A run starts. Records the starter.                                                                                                                                                   |
+| `RunStarted`             | A run starts. Records the starter and the people picked in the start form (`named`, ADR-0110).                                                                                       |
 | `StepActivated`          | A step activates. Records its parent activation, the actor set, and the completion expression and result. Planned: the escalation schedule.                                          |
 | `TaskCreated`            | A user task gets its id.                                                                                                                                                             |
 | `TaskSubmitted`          | An actor submits work (`count`). Records `submitted_by` and `source`. An administrator's proxy submission also records `on_behalf_of` and `reason`. Planned: votes (`note`, `veto`). |

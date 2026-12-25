@@ -33,8 +33,9 @@ tasks, shared tasks, parallel branches and optional forms.
   collect kickoff values and choose the first actor. Starters can list the
   definitions they may start. Each actor can list their waiting tasks, inspect a
   form and submit work.
-- A starter can name people from a group in a form, and a later step can go to
-  one of them. The people named can see the run and get its notices.
+- A starter can name people from a group in the start form or in a task form,
+  and a later step can go to one of them. The people named can see the run and
+  get its notices.
 - A person declared for a step that is still ahead, or a member of a group
   declared for one, sees the running run before that step opens (ADR-0106).
 - Everyone who can see a run sees its open steps and who each step waits on.
@@ -60,9 +61,9 @@ same two rules apply to steps that ask for votes. Majorities, fixed numbers of
 people, abstentions and vetoes are planned. Use separate parallel steps when
 people must do different tasks.
 
-A named person must still be active when the form is submitted. A step's members
-are fixed when the step starts (ADR-0017), so a later group change does not
-reassign it.
+A named person must still be active when the form is submitted or the run
+starts. A step's members are fixed when the step starts (ADR-0017), so a later
+group change does not reassign it.
 
 The engine stores form values separately from the event history. Configure a
 [separate reader](docs/operations.md#postgresql-roles) to retrieve your own

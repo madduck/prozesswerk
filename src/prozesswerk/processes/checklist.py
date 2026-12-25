@@ -55,16 +55,22 @@ class Checklist:
     webhooks: Mapping[str, tuple[str, ...]]
 
 
-def _check_start_form(doc: Document, participants: Mapping[str, Participant]) -> None:
-    """Allow `first_participant` only as one declared participant, before a user task.
+def _check_start_form(
+    doc: Document,
+    form: tuple[Element, dict[str, object]] | None,
+    participants: Mapping[str, Participant],
+) -> None:
+    """Check people fields, and allow `first_participant` only before a user task.
 
     Raises:
         DefinitionError: The start form offers an undeclared or unusable actor.
     """
-    form = start_form(doc)
     if form is None:
         return
     node, schema = form
+    problem = people_problem(schema, participants)
+    if problem:
+        raise doc.error(problem, node)
     properties = schema.get("properties")
     first = (
         properties.get("first_participant") if isinstance(properties, dict) else None
@@ -115,10 +121,12 @@ def _check_field_actor(
     forms: Mapping[str, Mapping[str, object]],
     upstream: set[str],
 ) -> None:
-    """Allow a field actor only for a required people field of an earlier step.
+    """Allow a field actor only for a required people field of an earlier form.
+
+    `forms` includes the start form, under the start event's ID (ADR-0110).
 
     Raises:
-        DefinitionError: The field is not a required pool or lead of an earlier step.
+        DefinitionError: The field is not a required pool or lead of an earlier form.
     """
     step, field = child.get("step", ""), child.get("field", "")
     schema = forms.get(step, {})
@@ -155,6 +163,9 @@ def check_bundle(raw: bytes) -> Checklist:
     participants = declared_participants(doc)
     webhooks = declared_webhooks(doc)
     forms = task_forms(doc)
+    kickoff = start_form(doc)
+    (start,) = process.findall(_B + "startEvent")
+    actor_forms = forms | ({start.attrib["id"]: kickoff[1]} if kickoff else {})
 
     for node in doc.lines:
         if node.tag not in _ATTRIBUTES or node.attrib.keys() - _ATTRIBUTES[node.tag]:
@@ -254,7 +265,10 @@ def check_bundle(raw: bytes) -> Checklist:
                 source = child.get("source")
                 if source == "field":
                     _check_field_actor(
-                        doc, child, forms, _upstream(predecessors, node.attrib["id"])
+                        doc,
+                        child,
+                        actor_forms,
+                        _upstream(predecessors, node.attrib["id"]),
                     )
                 elif source not in ("participant", "starter"):
                     raise doc.error("unsupported_actor", child)
@@ -263,7 +277,7 @@ def check_bundle(raw: bytes) -> Checklist:
         problem = people_problem(forms.get(task.attrib["id"], {}), participants)
         if problem:
             raise doc.error(problem, task)
-    _check_start_form(doc, participants)
+    _check_start_form(doc, kickoff, participants)
     rule = process.find(f"{_EXT}/{_P}startRule")
     if rule is None:
         raise doc.error("missing_start_rule", process)

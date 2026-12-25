@@ -57,5 +57,7 @@ Version 1 events keep their meaning. A missing `actor_source` reads as
 
 ## History
 
+- 2026-12-25: Amended by ADR-0110. A start form may pick people, and a step may
+  take its actor from it.
 - 2026-12-25: Run participants renamed to appointees (ADR-0109).
 - 2026-12-22: Accepted.

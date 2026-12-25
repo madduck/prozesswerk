@@ -387,6 +387,15 @@ people I named as the actor of a later step, so the right person does the work.
 - The later step's task goes to the chosen person, and the activation records
   the field it came from.
 
+**US-RUN-22. Picking people at the start.** As a starter, I pick people from a
+declared group in the start form, so the first task goes straight to the right
+person.
+
+- Only active members of the group can be picked. Anyone else is refused with a
+  field code, and no run is created.
+- A step can take its actor from the start form, including the first step.
+- Each person picked becomes an appointee and sees the run (ADR-0110).
+
 **US-RUN-21. Naming a run.** As a starter, I give a run a name when I start it,
 and I change the name later, so I can tell it apart from other runs of the same
 process.

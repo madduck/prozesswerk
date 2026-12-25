@@ -129,3 +129,34 @@ def test_start_form_is_refused_outside_the_start_event() -> None:
     with pytest.raises(DefinitionError) as error:
         check_bundle(_archive(xml))
     assert error.value.code == "unsupported_extension"
+
+
+_ASSIGN = Path("examples/assign-work/bundle/process.bpmn").read_text(encoding="utf-8")
+
+
+def test_a_start_form_may_name_the_first_actor() -> None:
+    """A step may take its actor from a required people field of the start form."""
+    assert check_bundle(_archive(_ASSIGN)).key == "assign_work"
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "code"),
+    [
+        ('"x-pw-people": "board"', '"x-pw-people": "other"', "invalid_pool"),
+        ('"x-pw-people": "board"', '"x-pw-person": "other"', "invalid_person"),
+        ('"required": ["responsible"]', '"required": []', "invalid_actor"),
+        ('field="responsible"', 'field="other"', "invalid_actor"),
+        ('step="start"', 'step="end"', "invalid_actor"),
+        (
+            '"items": {"type": "string",',
+            '"items": {"x-pw-people": "board", "type": "string",',
+            "invalid_start_form",
+        ),
+    ],
+)
+def test_people_in_start_forms_are_checked(old: str, new: str, code: str) -> None:
+    """Start forms follow the rules that task forms follow for people (ADR-0110)."""
+    assert _ASSIGN.count(old) == 1
+    with pytest.raises(DefinitionError) as error:
+        check_bundle(_archive(_ASSIGN.replace(old, new)))
+    assert error.value.code == code

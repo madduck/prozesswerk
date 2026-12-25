@@ -495,7 +495,9 @@ cannot resolve the first actor, it returns 422 and does not create a run.
 A definition may declare a start form (`pw:startForm`, ADR-0079). Kickoff values
 are checked against it, as task submissions are. For example,
 `"kickoff": { "note": "Urgent", "first_participant": "finance" }` chooses the
-actor of the first step from the declared participants. Values are stored, and
+actor of the first step from the declared participants. A start form can also
+pick people from a group (ADR-0110). Send their user IDs. Anyone who is not an
+active member returns 422 with field code `not_member`. Values are stored, and
 the run records the reference, not the values. Kickoff values for a definition
 with no start form return 422 with field code `unexpected`. Invalid values
 return 422 with `fields`, and no run is created.

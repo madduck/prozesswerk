@@ -46,6 +46,14 @@ def compare(
                 raise ValueError
             name = str(rename.payload["name"])
 
+    def appoint(event: Event) -> None:
+        chosen = event.payload.get("named", {})
+        if not isinstance(chosen, dict):
+            raise TypeError
+        for ids in chosen.values():
+            for user in ids:
+                named.setdefault(UUID(str(user)), event.seq)
+
     def at_end() -> bool:
         skip_renames()
         return seq == len(events)
@@ -67,9 +75,10 @@ def compare(
         return event
 
     try:
-        first = take("RunStarted")
+        first = take("RunStarted", (1, 2))
         if first.payload["version"] != version or first.actor_id is None:
             raise ValueError
+        appoint(first)
         name = None if first.payload.get("name") is None else str(first.payload["name"])
         kickoff = first.payload.get("kickoff_ref")
         rebuilt = Run(
@@ -176,12 +185,7 @@ def compare(
                 break
             event = take("TaskSubmitted", (1, 2))
             p = event.payload
-            chosen = p.get("named", {})
-            if not isinstance(chosen, dict):
-                raise TypeError
-            for ids in chosen.values():
-                for user in ids:
-                    named.setdefault(UUID(str(user)), seq)
+            appoint(event)
             task = assigned[UUID(str(p["task_id"]))]
             parent = task.activation_id
             activation = opened[parent]

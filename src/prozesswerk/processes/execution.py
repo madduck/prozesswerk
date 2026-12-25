@@ -53,27 +53,68 @@ def active_members(db: Session, definition_id: UUID, participant: str) -> list[U
     return list(db.exec(users.order_by(col(User.id))))
 
 
-def _submissions(db: Session, run: Run) -> list[Event]:
-    """Return the run's submission events, in sequence order."""
-    return list(
-        db.exec(
-            select(Event)
-            .where(Event.run_id == run.id, Event.type == "TaskSubmitted")
-            .order_by(col(Event.seq))
-        )
-    )
-
-
-def _chosen(run: Run, submitted: list[Event], step: str, field: str) -> list[UUID]:
-    """Return the people an earlier step's field named, from its submission event.
+def _chosen(db: Session, run: Run, step: str, field: str) -> list[UUID]:
+    """Return the people an earlier form's field named, from the event that recorded it.
 
     Identities come from the event, because the engine cannot read form values
-    (ADR-0024). `people_errors` has already checked that each one is active.
+    (ADR-0024). `_refusals` has already checked that each one is active. Only
+    `RunStarted` has no step: it records the start form (ADR-0110).
     """
-    event = next(event for event in submitted if event.payload["step"] == step)
+    recorded = db.exec(
+        select(Event)
+        .where(
+            Event.run_id == run.id,
+            col(Event.type).in_(("RunStarted", "TaskSubmitted")),
+        )
+        .order_by(col(Event.seq))
+    ).all()
+    event = next(
+        (event for event in recorded if event.payload.get("step") == step), recorded[0]
+    )
     named = event.payload["named"]
     assert isinstance(named, dict)
-    return sorted(UUID(str(person)) for person in named[field])
+    return sorted({UUID(str(person)) for person in named[field]})
+
+
+def _refusals(
+    db: Session,
+    definition_id: UUID,
+    schema: dict[str, object] | None,
+    data: dict[str, object],
+) -> dict[str, str]:
+    """Return field codes for values that break the form or name an outsider."""
+    errors = form_errors(schema, data)
+    if errors:
+        return errors
+    pools = {
+        name: {str(member) for member in active_members(db, definition_id, name)}
+        for name in pool_names(schema)
+    }
+    return people_errors(schema or {}, data, pools)
+
+
+def _naming(
+    schema: dict[str, object] | None, data: dict[str, object]
+) -> dict[str, object]:
+    """Return the event fields that record the people a form names (ADR-0092)."""
+    if not pool_names(schema):
+        return {}
+    return {"named": chosen_people(schema, data), "schema_version": 2}
+
+
+def _appoint(
+    db: Session,
+    run: Run,
+    schema: dict[str, object] | None,
+    data: dict[str, object],
+) -> None:
+    """Add the people a form names to the run's appointees, once each."""
+    known = set(
+        db.exec(select(RunAppointee.user_id).where(RunAppointee.run_id == run.id))
+    )
+    named = {UUID(u) for names in chosen_people(schema, data).values() for u in names}
+    for user in sorted(named - known):
+        db.add(RunAppointee(run_id=run.id, user_id=user, first_seq=run.head_seq))
 
 
 def startable(user_id: UUID) -> ColumnElement[bool]:
@@ -203,12 +244,7 @@ def _advance(
             origin = {
                 "source": {"step": actor.attrib["step"], "field": actor.attrib["field"]}
             }
-            members = _chosen(
-                run,
-                _submissions(db, run),
-                actor.attrib["step"],
-                actor.attrib["field"],
-            )
+            members = _chosen(db, run, actor.attrib["step"], actor.attrib["field"])
         else:
             step_participant = participant or actor.attrib["ref"]
             members = active_members(db, run.definition_id, step_participant)
@@ -297,7 +333,8 @@ def start(
         raise RequestConflict("superseded_definition")
     xml = db.get_one(DefinitionAsset, (definition_id, "process.bpmn")).content
     form = start_form(parse_bpmn(xml))
-    errors = form_errors(form[1] if form else None, kickoff)
+    schema = form[1] if form else None
+    errors = _refusals(db, definition_id, schema, kickoff)
     if errors:
         raise InvalidSubmission(errors)
     run = Run(
@@ -310,7 +347,7 @@ def start(
     )
     db.add(run)
     db.flush()
-    payload: dict[str, object] = {}
+    payload = _naming(schema, kickoff)
     if name is not None:
         payload["name"] = name
     if kickoff:
@@ -327,6 +364,7 @@ def start(
         run.kickoff_ref = record.id
         payload["kickoff_ref"] = str(record.id)
     _event(db, run, at, "RunStarted", access, version=definition.version, **payload)
+    _appoint(db, run, schema, kickoff)
     first = kickoff.get("first_participant")
     _advance(
         db,
@@ -462,15 +500,7 @@ def submit(
     if proxy_reason is not None and activation.step_id not in proxy_steps(document):
         raise PermissionError("proxy_not_allowed")
     schema = task_forms(document).get(activation.step_id)
-    errors = form_errors(schema, data)
-    if not errors:
-        pools = {
-            name: {
-                str(member) for member in active_members(db, run.definition_id, name)
-            }
-            for name in pool_names(schema)
-        }
-        errors = people_errors(schema or {}, data, pools)
+    errors = _refusals(db, run.definition_id, schema, data)
     if errors:
         raise InvalidSubmission(errors)
     if data:
@@ -492,8 +522,6 @@ def submit(
         if proxy_reason is None
         else {"on_behalf_of": str(task.actor_id), "reason": proxy_reason}
     )
-    named = chosen_people(schema, data)
-    people = {"named": named, "schema_version": 2} if pool_names(schema) else {}
     _event(
         db,
         run,
@@ -507,7 +535,7 @@ def submit(
         submitted_by=str(access.user_id),
         source=source,
         **proxy,
-        **people,
+        **_naming(schema, data),
     )
     task.status = "submitted"
     task.submitted_by_id = access.user_id
@@ -515,11 +543,7 @@ def submit(
     task.choice = "count"
     task.source = source
     task.reason = proxy_reason
-    known = set(
-        db.exec(select(RunAppointee.user_id).where(RunAppointee.run_id == run.id))
-    )
-    for user in sorted({UUID(u) for names in named.values() for u in names} - known):
-        db.add(RunAppointee(run_id=run.id, user_id=user, first_seq=run.head_seq))
+    _appoint(db, run, schema, data)
     tasks = list(db.exec(select(Task).where(Task.activation_id == activation.id)))
     counted = sum(other.status == "submitted" for other in tasks)
     if counted < activation.completion_result:
