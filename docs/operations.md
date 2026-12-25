@@ -191,9 +191,20 @@ the PostgreSQL roles, runs the migrations once, and starts the API as `api:8000`
 on the Compose network. It publishes no port. A deployment includes both files
 and adds a reverse proxy.
 
+By default, the engine uses the PostgreSQL container from `compose.yaml`. To use
+another server, set `PWK_DB_HOST` to it and `PWK_DB_CONTAINERS` to `0`.
+
 Set these variables for Compose:
 
-- `PWK_DB_NAME` and `PWK_DB_PASSWORD_FILE`, as for `compose.yaml`.
+- `PWK_DB_NAME`: the database.
+- `PWK_DB_PASSWORD_FILE`: a file with the superuser password, for the container
+  only.
+- `PWK_DB_HOST`: another PostgreSQL server, as `host` or `host:port`. Optional.
+- `PWK_DB_CONTAINERS`: `0` to leave the PostgreSQL container out. Optional, and
+  `1` by default.
+- `PWK_DB_OPTIONS`: options for the connection URL, for example
+  `?sslmode=require`. Optional. Set it for a server on another machine, because
+  the default permits an unencrypted connection.
 - `PWK_MIGRATOR_PASSWORD`, `PWK_RUNTIME_PASSWORD` and `PWK_READER_PASSWORD`: one
   password for each login. Use only letters and digits, because they go into
   URLs and SQL.
@@ -209,7 +220,12 @@ Local login is on, with the example limits from
 The proxy must replace `X-Forwarded-For` with the one address of the client. The
 API believes this header from any peer, so never publish its port.
 
-PostgreSQL creates the roles only when the data volume is empty. To change a
+On another server, first create the database, the roles and the logins
+`migrator`, `runtime` and `reader`, as in [PostgreSQL roles](#postgresql-roles).
+In a container, `localhost` is the container itself, so use a name or address
+that containers can reach.
+
+The container creates the roles only when its data volume is empty. To change a
 password later, run `ALTER ROLE` in the database and change the variable.
 
 To create the first administrator, run `pwk admin bootstrap NAME` in the `api`

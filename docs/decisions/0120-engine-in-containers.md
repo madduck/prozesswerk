@@ -23,6 +23,10 @@ The engine's own settings come from an environment file, named by
 its `.env` file, so a shell with development settings could put them into a
 deployment. It does not override values in an environment file.
 
+The PostgreSQL container is the default. Setting `PWK_DB_HOST` points the engine
+at another server, and `PWK_DB_CONTAINERS=0` leaves the container out. The
+operator then creates the roles there.
+
 The API trusts `X-Forwarded-For` from every peer, because only containers on its
 network can reach it. The proxy must replace the header with one address.
 
@@ -39,3 +43,4 @@ avoid the login limit for each address.
 ## History
 
 - 2026-12-25: Accepted.
+- 2026-12-25: Added `PWK_DB_HOST` for a server outside the stack.

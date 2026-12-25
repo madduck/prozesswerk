@@ -29,7 +29,9 @@ services:
 
 secrets:
   postgres_password:
-    file: ${PWK_DB_PASSWORD_FILE:?set PWK_DB_PASSWORD_FILE}
+    # Optional here, because compose.engine.yaml can use another server. Without
+    # it, PostgreSQL refuses to create the database.
+    file: ${PWK_DB_PASSWORD_FILE:-/dev/null}
 
 volumes:
   data:
