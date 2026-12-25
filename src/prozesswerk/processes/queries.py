@@ -97,12 +97,13 @@ def _declared_ahead(user_id: UUID) -> SelectOfScalar[UUID]:
         )
         .where(
             col(Run.status) == "running",
+            active,
             or_(
                 (col(DefinitionParticipant.kind) == "person")
                 & (col(DefinitionParticipant.ref) == user_id),
                 (col(DefinitionParticipant.kind) == "group")
                 & col(DefinitionParticipant.ref).in_(member_of),
-                and_(col(DefinitionParticipant.kind) == "people", listed, active),
+                and_(col(DefinitionParticipant.kind) == "people", listed),
             ),
             ~opened,
         )

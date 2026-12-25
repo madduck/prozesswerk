@@ -6,7 +6,7 @@ from zipfile import ZipFile
 import pytest
 from sqlmodel import Session, select
 
-from prozesswerk.db.identity import Group, GroupMembership, Source
+from prozesswerk.db.identity import Group, GroupMembership, Source, User
 from prozesswerk.processes import queries
 
 from .test_kickoff import _Api, api  # noqa: F401
@@ -140,3 +140,18 @@ def test_a_cancelled_run_is_no_longer_visible_through_declarations(
     client("ben", "POST", f"runs/{run_id}/cancel", body={"reason": "Superseded"})
     client("emily", "GET", f"runs/{run_id}", 404)
     assert run_id not in _listed(client, "emily")
+
+
+@pytest.mark.story("US-DIS-01")
+def test_deactivated_people_lose_early_visibility(run: tuple[_Api, str]) -> None:
+    """A deactivated person or group member no longer sees the run before their step opens."""
+    client, run_id = run
+    client("emily", "GET", f"runs/{run_id}")
+    client("joe", "GET", f"runs/{run_id}")
+    with Session(client.engine) as db, db.begin():
+        for name in ("emily", "joe"):
+            db.get_one(User, client.users[name].id).is_active = False
+    client("emily", "GET", f"runs/{run_id}", 404)
+    client("joe", "GET", f"runs/{run_id}", 404)
+    assert run_id not in _listed(client, "emily")
+    assert run_id not in _listed(client, "joe")
