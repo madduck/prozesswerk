@@ -138,6 +138,8 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
         values = run + "/deliverables"
         await request("ben", values, 404)
         await request("ben", f"runs/{uuid4()}/deliverables", 404)
+        # The starter sees the open run, so reads have no records, not a 404.
+        assert (await request("jane", values))["steps"] == {}
         revised = BytesIO(archive.getvalue())
         with ZipFile(revised, "a") as new_version:
             new_version.writestr("assets/revision.txt", "second edition")
@@ -150,7 +152,7 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
         await request("mary", run, 404)
         await request("jane", run + "/replay", 404)
         await request("joe", run + "/replay", 404)
-        await request("joe", run + "/deliverables", 404)
+        assert (await request("joe", run + "/deliverables"))["steps"] == {}
         await request("joe", run + "/events", 404)
         for suffix in ("", "/deliverables", "/replay", "/events"):
             hidden = await request("mary", run + suffix, 404)
@@ -220,7 +222,8 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
                 "labels": {"draft": {}},
                 "head_seq": signed["head_seq"],
             }
-        await request("emily", values, 404)
+        # Emily is declared for the finalise step ahead, so she sees the run.
+        assert (await request("emily", values))["steps"] == {}
         await request("jane", values, 503, data_reader=None)
         await request("jane", values, 503, data_reader=app_database)
         assert steps(signed) == ["signoff"]
@@ -308,11 +311,9 @@ def test_restart_and_parallel_work(app_database: Engine) -> None:
         assert (await request("joe", values))["steps"] == {
             "joe_task": {"result": "Private joe", "private": "Private notes"}
         }
-        for signer, result in zip(signers, results, strict=True):
-            if result["status"] == 409:
-                await request(signer, values, 404)
-            else:
-                assert (await request(signer, values))["steps"] == {}
+        # Both signers were assigned, so they see the run, even the one who lost.
+        for signer in signers:
+            assert (await request(signer, values))["steps"] == {}
         assert (await request("alice", values))["steps"]["joe_task"] == {
             "result": "Private joe"
         }

@@ -212,8 +212,10 @@ definition sets none (ADR-0101). `labels` gives the `title` that the form sets
 for each field returned. A field without a title is left out. `head_seq` is the
 run revision the fields were read at. Compare it with the run on screen. An
 empty `steps` object means you have access but there are no records to read. A
-null step means the referenced record is missing. Expect 404 without a grant or
-for an unknown run, and 503 if a required reader is unavailable. Do not cache
+null step means the referenced record is missing. A run you cannot see, and an
+unknown run, both give 404 (ADR-0074). A run you can see but have no grant for
+gives 200 with an empty `steps` object. Expect 503 if a required reader is
+unavailable. Do not cache
 these responses.
 
 Auditors and administrators can call `GET /runs/{id}/replay` or use

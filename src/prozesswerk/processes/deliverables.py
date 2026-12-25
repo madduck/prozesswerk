@@ -13,6 +13,7 @@ from ..db.runs import Activation, DataRecord, Run, Task
 from .bpmn import BPMN, PW, parse_bpmn
 from .execution import active_members
 from .forms import start_form, task_forms
+from .queries import visible
 
 
 class ReaderUnavailable(Exception):
@@ -74,7 +75,7 @@ def deliverables(
                 )
                 if allowed:
                     grants[step].add(output.attrib["field"])
-    if not (waiting or own or grants):
+    if not (waiting or own or grants) and not visible(db, user_id, run_id):
         raise LookupError
     records = {
         (task.data_ref, task.submitted_seq): (step, task.id in own)

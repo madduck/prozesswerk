@@ -117,9 +117,14 @@ def participates(db: Session, user_id: UUID, run_id: UUID) -> bool:
     return db.exec(query).first() is not None
 
 
+def visible(db: Session, user_id: UUID, run_id: UUID) -> bool:
+    """Tell whether the user may see the run, by the rule of GET /runs/{id}."""
+    return _oversight(db, user_id) or participates(db, user_id, run_id)
+
+
 def notified(db: Session, user_id: UUID, run_id: UUID) -> bool:
     """Tell whether a change notice for the run may reach the user (ADR-0091)."""
-    return _oversight(db, user_id) or participates(db, user_id, run_id)
+    return visible(db, user_id, run_id)
 
 
 def _run_views(db: Session, rows: Sequence[Run]) -> list[schemas.RunView]:
@@ -231,7 +236,7 @@ def _run(db: Session, run_id: UUID) -> Run:
 def run_detail(db: Session, user_id: UUID, run_id: UUID) -> schemas.RunView:
     """Show a run to its starter, past or present actors, and oversight groups."""
     row = _run(db, run_id)
-    if not participates(db, user_id, run_id) and not _oversight(db, user_id):
+    if not visible(db, user_id, run_id):
         raise LookupError
     return _run_views(db, [row])[0]
 

@@ -184,9 +184,11 @@ def test_a_step_reads_only_the_start_values_it_declares(
         assert shown.names == {"start": "Request"}
         # The title of `responsible` stays out with its value.
         assert shown.labels == {"start": {"note": "What to do"}}
-        for name in ("ben", "alice", "joe"):
-            with pytest.raises(LookupError):
-                read(name, run)
+        # The starter and an auditor see the run, with no records to read.
+        assert read("ben", run).steps == {}
+        assert read("alice", run).steps == {}
+        with pytest.raises(LookupError):
+            read("joe", run)
         assert read("emily", start()).steps == {"start": {}}
 
         submission = {"head_seq": task["head_seq"], "data": {}}
