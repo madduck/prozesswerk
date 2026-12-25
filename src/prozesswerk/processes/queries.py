@@ -248,7 +248,11 @@ def run_detail(db: Session, user_id: UUID, run_id: UUID) -> schemas.RunView:
 def run_tasks(
     db: Session, user_id: UUID, run_id: UUID, limit: int, cursor: str | None
 ) -> schemas.RunTaskList:
-    """List one page of a run's open tasks and their assignees, for oversight."""
+    """List one page of a run's open tasks and their assignees, for oversight.
+
+    Administrators also get the people each form may name, because they can record
+    a submission for the assigned person (ADR-0083, ADR-0092).
+    """
     _run(db, run_id)
     if not _oversight(db, user_id):
         raise LookupError
@@ -267,16 +271,25 @@ def run_tasks(
             select(User).where(col(User.id).in_({task.actor_id for task, _, _ in page}))
         )
     }
+    views = _task_views(db, page)
+    offered: dict[str, dict[str, list[schemas.Person]]] = {}
+    if "Administrators" in effective_groups(db, user_id):
+        for (_, activation, run), view in zip(page, views, strict=True):
+            if activation.step_id not in offered:
+                offered[activation.step_id] = candidates(
+                    db, run.definition_id, view.form
+                )
     return schemas.RunTaskList(
         items=[
             schemas.RunTaskView(
-                **view.model_dump(),
+                **view.model_dump(exclude={"candidates"}),
+                candidates=offered.get(view.step_id, {}),
                 actor=schemas.Person(
                     id=task.actor_id,
                     display_name=people[task.actor_id].display_name,
                 ),
             )
-            for (task, _, _), view in zip(page, _task_views(db, page), strict=True)
+            for (task, _, _), view in zip(page, views, strict=True)
         ],
         next_cursor=_task_cursor(rows, limit),
     )

@@ -221,6 +221,7 @@ class TaskView(BaseModel):
     head_seq: int
     form: dict[str, object] | None
     inputs: list[InputRef]
+    # Only for the assigned person and administrators (ADR-0092).
     candidates: dict[str, list[Person]] = Field(default_factory=dict)
 
 

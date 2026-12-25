@@ -37,6 +37,7 @@ _PROCESS = f"""<?xml version="1.0" encoding="UTF-8"?>
         <pw:actor source="starter"/>
         <pw:completion expr="one"/>
         <pw:form>{_FORM}</pw:form>
+        <pw:proxy/>
       </extensionElements>
     </userTask>
     <sequenceFlow id="f1" sourceRef="name_people" targetRef="review"/>
@@ -218,3 +219,39 @@ def test_named_people_see_the_run_and_the_actor_sees_the_pool(
         assert not queries.participates(db, UUID(ids["joe"]), UUID(run_id))
     (review,) = client("jane", "GET", f"tasks?run={run_id}")["items"]
     assert client("jane", "GET", f"tasks/{review['id']}")["candidates"] == {}
+
+
+@pytest.mark.story("US-RUN-15")
+@pytest.mark.story("US-RUN-16")
+def test_an_administrator_picks_people_for_an_absent_person(
+    run: tuple[_Api, str, dict[str, str]],
+) -> None:
+    """The run's open tasks name the pool to an administrator, and not to an auditor."""
+    client, run_id, ids = run
+    with Session(client.engine) as db, db.begin():
+        admins = db.exec(select(Group).where(Group.name == "Administrators")).one()
+        db.add(
+            GroupMembership(
+                user_id=client.users["joe"].id, group_id=admins.id, source=Source.local
+            )
+        )
+    (seen,) = client("alice", "GET", f"runs/{run_id}/tasks")["items"]
+    assert seen["candidates"] == {}
+
+    (task,) = client("joe", "GET", f"runs/{run_id}/tasks")["items"]
+    pool = [
+        {"id": ids[name], "display_name": name} for name in ("ben", "emily", "jane")
+    ]
+    assert task["candidates"] == {"people": pool, "lead": pool}
+    client(
+        "joe",
+        "POST",
+        f"tasks/{task['id']}/submissions",
+        body={
+            "head_seq": task["head_seq"],
+            "data": {"people": [ids["jane"]], "lead": ids["jane"]},
+            "reason": "Ben is away",
+        },
+    )
+    (review,) = client("joe", "GET", f"runs/{run_id}/tasks")["items"]
+    assert (review["actor"]["display_name"], review["candidates"]) == ("jane", {})

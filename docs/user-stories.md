@@ -377,6 +377,8 @@ can continue.
 - Allowed only where the step declares `pw:proxy`.
 - The task must be waiting and assigned to someone other than me. I cannot
   record my own task this way.
+- If the form asks for people, I choose from the same list as the assigned
+  person (ADR-0092).
 - The event and the task record me as submitter, the assigned person, and the
   reason. I never act with the person’s credentials, and I cannot sign in as
   them.
@@ -389,6 +391,7 @@ follow the run and act on a step that waits on someone who is away.
 - Only administrators and auditors can list a run’s open tasks. Everyone else
   gets the same not-found response as for a hidden run.
 - Each task shows its step, its status and the assigned person.
+- Only administrators see whom a form may name. Auditors do not.
 
 **US-RUN-17. Cancelling a running run.** As an administrator, I stop a run that
 should not continue, giving a reason, so nobody keeps working on it.

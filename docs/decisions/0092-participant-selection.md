@@ -32,7 +32,9 @@ starter as an actor.
    (ADR-0072).
 5. The assigned actor of a task sees the active members of each pool its form
    draws from, as `candidates` on `GET /tasks/{id}`. This widens ADR-0071, which
-   hides group memberships from participants.
+   hides group memberships from participants. An administrator gets the same
+   `candidates` on `GET /runs/{id}/tasks`, to record a submission for an absent
+   person (ADR-0083). Auditors get the tasks without them.
 6. `TaskSubmitted` gains `named`, and `StepActivated` gains `actor_source` and,
    for `field`, `source`. Both events use schema version 2. No event type is
    added.
@@ -47,7 +49,8 @@ submission events, so it does not depend on form values.
 
 Participants who are named learn the display names of the other members of the
 pool, which is wider than ADR-0071 allowed. A pool's members are visible only to
-the assigned actor of a task that draws from it.
+the assigned actor of a task that draws from it, and to administrators, who can
+read every group anyway.
 
 Membership is checked at submission and fixed when the step starts (ADR-0017). A
 person removed from a group after that keeps their task.
@@ -57,6 +60,8 @@ Version 1 events keep their meaning. A missing `actor_source` reads as
 
 ## History
 
+- 2026-12-25: Administrators get the candidates of a run's open tasks. Without
+  them, they could not record a step that asks for people.
 - 2026-12-25: Amended by ADR-0110. A start form may pick people, and a step may
   take its actor from it.
 - 2026-12-25: Run participants renamed to appointees (ADR-0109).
