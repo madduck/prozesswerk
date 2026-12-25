@@ -502,13 +502,7 @@ class LocaleChange(BaseModel):
     )
 
 
-def _encodable(data: dict[str, object]) -> dict[str, object]:
-    """Reject numbers and text that Python parses but JSONB cannot hold."""
-    json.dumps(data, allow_nan=False, ensure_ascii=False).encode()
-    return data
-
-
-class Preferences(RootModel[Annotated[StoredData, AfterValidator(_encodable)]]):
+class Preferences(RootModel[StoredData]):
     """One interface’s settings for the caller, or changes to them (ADR-0119).
 
     In changes, a null value removes its key.
