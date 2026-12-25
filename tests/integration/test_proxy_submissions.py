@@ -159,6 +159,8 @@ def test_administrator_records_a_proxy_submission(app_database: Engine) -> None:
         await request("ops", "post", url, 409, body=changed, key=key)
         await request("ops", "post", url, 409, body=body)
         assert (await request("ben", "get", "tasks", 200))["items"] == []
+        replayed = await request("ops", "get", f"runs/{run['id']}/replay", 200)
+        assert replayed["mismatches"] == []
         return UUID(run["id"])
 
     run_id = asyncio.run(exercise())

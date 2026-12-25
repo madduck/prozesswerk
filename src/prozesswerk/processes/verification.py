@@ -189,9 +189,11 @@ def compare(
             task = assigned[UUID(str(p["task_id"]))]
             parent = task.activation_id
             activation = opened[parent]
+            # An administrator submits a proxy for the task's actor (ADR-0083).
+            assignee = p["on_behalf_of"] if p["source"] == "proxy" else event.actor_id
             if (
                 task.status != "waiting"
-                or task.actor_id != event.actor_id
+                or str(task.actor_id) != str(assignee)
                 or p["submitted_by"] != str(event.actor_id)
             ):
                 raise ValueError
@@ -199,6 +201,7 @@ def compare(
             task.submitted_by_id = event.actor_id
             task.submitted_seq = seq
             task.source = str(p["source"])
+            task.reason = str(p["reason"]) if task.source == "proxy" else None
             task.choice = str(p["choice"])
             task.data_ref = UUID(str(p["data_ref"])) if p["data_ref"] else None
             if (p["activation_id"], p["step"]) != (str(parent), activation.step_id):
