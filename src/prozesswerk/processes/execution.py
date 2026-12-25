@@ -167,7 +167,7 @@ def _event(
                 payload={"schema_version": 1, **payload},
             )
         )
-    record_outbox(db, run, kind, at)
+    record_outbox(db, run, kind, payload.get("step"), at)
     notices.notify(db, RunNotice(run_id=run.id, head_seq=run.head_seq))
 
 

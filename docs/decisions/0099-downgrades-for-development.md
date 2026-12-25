@@ -67,6 +67,7 @@ command runs again.
 | 0031                        | Activation deadlines                           | Refuses while any deadline is set               |
 | 0032                        | Run names and rename events                    | Refuses while any run is named or renamed       |
 | 0034                        | Permission for versions to share a bundle hash | Constraint refuses while two versions share one |
+| 0036                        | Webhook step filters                           | Constraint refuses while a declaration has one  |
 | 0013, 0015–0018, 0027, 0028 | Event and activation rule narrowing            | Constraint refuses while such rows exist        |
 
 Migrations 0023 and 0024 keep only the constraint check. Their tests pin the

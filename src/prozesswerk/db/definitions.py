@@ -7,7 +7,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlmodel import Field, SQLModel
 
-from .runs import RUN_EVENT_TYPES
+from .runs import RUN_EVENT_TYPES, STEP_EVENT_TYPES
 
 
 class Definition(SQLModel, table=True):
@@ -91,8 +91,15 @@ class DeploymentReceipt(SQLModel, table=True):
     expires_at: datetime = Field(sa_type=sa.DateTime(timezone=True))
 
 
+# A run event type, or a step event type and a step ID (ADR-0112).
+_ENTRY = rf"({'|'.join(RUN_EVENT_TYPES)}|({'|'.join(STEP_EVENT_TYPES)})::\S+)"
+
+
 class DefinitionDeclaredWebhook(SQLModel, table=True):
-    """A named webhook a version declares, and the run events it receives (ADR-0093)."""
+    """A named webhook a version declares, and the run events it receives (ADR-0093).
+
+    An entry such as `StepCompleted::draft` receives the event for one step only.
+    """
 
     __tablename__ = "definition_declared_webhook"
     __table_args__ = (
@@ -100,9 +107,8 @@ class DefinitionDeclaredWebhook(SQLModel, table=True):
             "name ~ '^[a-z][a-z0-9-]{0,62}$'", name="definition_declared_webhook_name"
         ),
         sa.CheckConstraint(
-            "cardinality(event_types) > 0 AND event_types <@ ARRAY["
-            + ", ".join(f"'{name}'" for name in RUN_EVENT_TYPES)
-            + "]::text[]",
+            "array_position(event_types, NULL) IS NULL "
+            f"AND array_to_string(event_types, ' ') ~ '^{_ENTRY}( {_ENTRY})*$'",
             name="definition_declared_webhook_events",
         ),
     )

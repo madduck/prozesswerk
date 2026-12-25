@@ -14,7 +14,11 @@ from sqlalchemy.engine.interfaces import DBAPICursor
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlmodel import Session, SQLModel
 
-from prozesswerk.db.definitions import Definition, DeploymentReceipt
+from prozesswerk.db.definitions import (
+    Definition,
+    DefinitionDeclaredWebhook,
+    DeploymentReceipt,
+)
 from prozesswerk.db.identity import Group, User
 from prozesswerk.db.login import DeviceGrant, LoginAttempt, LoginFailures
 from prozesswerk.db.notifications import Notification, WebhookBinding
@@ -235,6 +239,17 @@ def _definition(session: Session) -> Definition:
 def _restored_definition(session: Session) -> None:
     first = _definition(session)
     session.add(Definition(**first.model_dump(exclude={"id", "version"}), version=2))
+    session.flush()
+
+
+def _step_filter(session: Session) -> None:
+    session.add(
+        DefinitionDeclaredWebhook(
+            definition_id=_definition(session).id,
+            name="finance",
+            event_types=["StepCompleted::write"],
+        )
+    )
     session.flush()
 
 
@@ -641,6 +656,12 @@ _CONSTRAINTS = [
         "definition_bundle_hash_key",
         id="0034-restored-definitions",
     ),
+    pytest.param(
+        "0035",
+        _step_filter,
+        "definition_declared_webhook_events",
+        id="0036-step-filters",
+    ),
 ]
 
 # Every downgrade must also run on an empty database, including the 0023 and
@@ -662,7 +683,7 @@ def test_downgrade_refuses_stored_data(
     with pytest.raises(DBAPIError, match=message), session.begin_nested():
         _downgrade(session, target)
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0035"
+    assert _revision(session.connection()) == "0036"
 
 
 _CHECKED_TABLE = re.compile(r'FROM\s+"?(\w+)"?')
@@ -726,7 +747,7 @@ def test_downgrade_refuses_rows_breaking_constraint(
         _downgrade(session, target)
     assert error.value.orig.diag.constraint_name == constraint
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0035"
+    assert _revision(session.connection()) == "0036"
 
 
 @pytest.mark.parametrize("target", _TARGETS)

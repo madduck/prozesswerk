@@ -47,6 +47,18 @@ def test_declared_webhooks_keep_their_events_in_order() -> None:
     }
 
 
+def test_step_events_can_name_steps() -> None:
+    checked = check_bundle(
+        _bundle(
+            '<pw:webhook name="finance"'
+            ' events="StepCompleted::write RunCompleted TaskCreated"/>'
+        )
+    )
+    assert checked.webhooks == {
+        "finance": ("StepCompleted::write", "RunCompleted", "TaskCreated")
+    }
+
+
 def test_process_without_declarations_has_none() -> None:
     assert check_bundle(_bundle("")).webhooks == {}
 
@@ -70,6 +82,34 @@ def test_process_without_declarations_has_none() -> None:
                 '<pw:webhook name="finance" events="RunCancelled"/>'
             ),
             "duplicate_webhook",
+        ),
+        (
+            '<pw:webhook name="finance" events="StepCompleted::missing"/>',
+            "unknown_webhook_step",
+        ),
+        (
+            '<pw:webhook name="finance" events="StepCompleted::start"/>',
+            "unknown_webhook_step",
+        ),
+        (
+            '<pw:webhook name="finance" events="StepCompleted::"/>',
+            "unknown_webhook_step",
+        ),
+        (
+            '<pw:webhook name="finance" events="RunCompleted::write"/>',
+            "invalid_webhook",
+        ),
+        (
+            '<pw:webhook name="finance" events="StepCompleted::write StepCompleted::write"/>',
+            "invalid_webhook",
+        ),
+        (
+            '<pw:webhook name="finance" events="StepCompleted StepCompleted::write"/>',
+            "invalid_webhook",
+        ),
+        (
+            '<pw:webhook name="finance" events="StepCompleted::write StepCompleted"/>',
+            "invalid_webhook",
         ),
         (
             '<pw:webhook name="finance" events="RunStarted" url="https://example.org/"/>',

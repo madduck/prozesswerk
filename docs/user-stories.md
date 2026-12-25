@@ -191,6 +191,8 @@ process sends and the events each receives, without choosing any URL, so the
 process can run in any deployment.
 
 - A declared name and its event types are versioned with the process.
+- I can limit an event to one or more steps. The webhook then receives nothing
+  about the other steps (ADR-0112).
 - Changing where a webhook goes does not require a new version.
 
 **US-DES-08. Declaring actors.** As a designer, I declare who a process can

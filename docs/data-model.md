@@ -57,8 +57,10 @@ The files of a bundle, stored by hash (ADR-0048).
 
 Declared webhook names and their event types (ADR-0049, ADR-0093). Written at
 deployment. Primary key `(definition_id, name)`. `name` matches
-`[a-z][a-z0-9-]{0,62}`. `event_types` is a non-empty array of run event types,
-the same values as `event.type`, and the database refuses any other value.
+`[a-z][a-z0-9-]{0,62}`. `event_types` is a non-empty array. Each entry is a
+value of `event.type`, or an event type that names a step, `::` and a step ID
+(ADR-0112). The database refuses any other value. Deployment checks that the
+step exists.
 
 ### definition_participant
 

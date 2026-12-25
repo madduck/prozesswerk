@@ -19,6 +19,14 @@ RUN_EVENT_TYPES = (
     "RunArchived",
     "RunRenamed",
 )
+# The run events whose payload names a `step`.
+STEP_EVENT_TYPES = (
+    "StepActivated",
+    "TaskCreated",
+    "TaskSubmitted",
+    "ActivationClosed",
+    "StepCompleted",
+)
 
 
 class Run(SQLModel, table=True):

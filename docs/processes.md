@@ -121,15 +121,22 @@ The bundle names the webhook and its events, and nothing else:
 
 - `name` matches `[a-z][a-z0-9-]{0,62}` and is unique within the process.
 - `events` is a non-empty, space-separated list of run event types from the
-  event table below. Each appears once.
+  event table below. Each entry appears once.
+- To receive an event for one step only, add the BPMN ID of the user task:
+  `StepCompleted::draft`. Repeat the entry for more steps (ADR-0112). This works
+  for `StepActivated`, `TaskCreated`, `TaskSubmitted`, `ActivationClosed` and
+  `StepCompleted`. Without a step, the webhook receives the event for every
+  step. One declaration cannot list an event both with and without a step.
+- The engine applies the step filter before it queues a delivery. The filter
+  does not change the payload.
 - Deployment refuses an invalid declaration with a definition error:
-  `invalid_webhook` or `duplicate_webhook`.
+  `invalid_webhook`, `unknown_webhook_step` or `duplicate_webhook`.
 
 Rule: what is versioned with the process is what the process does. Where it goes
 is deployment configuration. An administrator binds each name to an HTTPS URL
 with `webhook-bindings set` (ADR-0093). Changing the URL needs no new version.
-Until a binding exists, a declared webhook has no endpoint. Recording the
-`unbound` notifications and delivery are planned. See Notifications.
+Until a binding exists, each matching event is recorded as an `unbound`
+notification and nothing is sent. See Notifications.
 
 ## BPMN approach
 
@@ -648,7 +655,8 @@ Process webhooks come from declarations and bindings (ADR-0049). System webhooks
 are administrator subscriptions that receive system-log events (ADR-0043). The
 system webhooks are planned.
 
-- **Event types.** A declared webhook names the event types it receives.
+- **Event types.** A declared webhook names the event types it receives, and
+  optionally the steps (ADR-0112).
 - **Scope.** A binding applies to one process, across all its versions.
 - **Payload.** Event metadata and payload as stored. Form values are never in
   the payload (ADR-0024).

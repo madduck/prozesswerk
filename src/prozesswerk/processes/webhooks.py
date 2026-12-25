@@ -7,7 +7,7 @@ from sqlmodel import Session, select
 
 from ..db.definitions import Definition, DefinitionDeclaredWebhook
 from ..db.notifications import Notification, WebhookBinding
-from ..db.runs import RUN_EVENT_TYPES, Run
+from ..db.runs import RUN_EVENT_TYPES, STEP_EVENT_TYPES, Run
 from ..queue.jobs import enqueue_delivery
 from .bpmn import BPMN, PW, Document
 
@@ -19,34 +19,41 @@ def declared_webhooks(doc: Document) -> dict[str, tuple[str, ...]]:
     """Return each declared webhook name with its event types, in declaration order.
 
     A declaration is `<pw:webhook name="…" events="RunStarted TaskSubmitted"/>`
-    under the process's extension elements. Names are unique within a process.
+    under the process's extension elements. Names are unique within a process. An
+    entry such as `StepCompleted::draft` selects one step (ADR-0112).
 
     Raises:
-        DefinitionError: A name, event type or repeated name is invalid.
+        DefinitionError: A name, event type, step or repeated name is invalid.
     """
+    steps = {task.get("id") for task in doc.process.findall(f"{{{BPMN}}}userTask")}
     declared: dict[str, tuple[str, ...]] = {}
     for node in doc.process.findall(_EXTENSION):
         name = node.get("name", "")
         events = tuple(node.get("events", "").split())
+        plain = {event for event in events if "::" not in event}
+        filtered = [event.split("::", 1) for event in events if "::" in event]
         if (
             _NAME.fullmatch(name) is None
             or not events
             or len(set(events)) != len(events)
-            or not set(events) <= set(RUN_EVENT_TYPES)
+            or not plain <= set(RUN_EVENT_TYPES)
+            or not {kind for kind, _ in filtered} <= set(STEP_EVENT_TYPES) - plain
         ):
             raise doc.error("invalid_webhook", node)
+        if any(step not in steps for _, step in filtered):
+            raise doc.error("unknown_webhook_step", node)
         if name in declared:
             raise doc.error("duplicate_webhook", node)
         declared[name] = events
     return declared
 
 
-def record_outbox(db: Session, run: Run, kind: str, at: datetime) -> None:
+def record_outbox(db: Session, run: Run, kind: str, step: object, at: datetime) -> None:
     """Write one outbox row per declared webhook that receives this event.
 
-    Runs in the event's transaction. A bound webhook also queues its delivery in
-    that transaction. An unbound one records `unbound`, so the gap stays visible
-    (ADR-0049).
+    `step` is the step the event names, or None. Runs in the event's transaction.
+    A bound webhook also queues its delivery in that transaction. An unbound one
+    records `unbound`, so the gap stays visible (ADR-0049).
     """
     with db.no_autoflush:
         declared = [
@@ -56,7 +63,7 @@ def record_outbox(db: Session, run: Run, kind: str, at: datetime) -> None:
                     DefinitionDeclaredWebhook.definition_id == run.definition_id
                 )
             )
-            if kind in hook.event_types
+            if kind in hook.event_types or f"{kind}::{step}" in hook.event_types
         ]
         if not declared:
             return

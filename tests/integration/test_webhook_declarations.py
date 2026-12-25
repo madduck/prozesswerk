@@ -76,15 +76,28 @@ def test_deploy_records_declared_webhooks_per_version(
     assert again.id == first.id
 
 
-def test_database_refuses_an_unknown_event_type(
-    session: Session, designer: Identity
+@pytest.mark.parametrize(
+    "events",
+    [
+        "ARRAY['RunCreated']",
+        "ARRAY['RunStarted::write']",
+        "ARRAY['StepCompleted::']",
+        "ARRAY['StepCompleted::write', 'RunCreated']",
+        "ARRAY[]::text[]",
+    ],
+)
+def test_database_refuses_an_invalid_event_entry(
+    session: Session, designer: Identity, events: str
 ) -> None:
     view = deploy(session, designer.user_id, _bundle(_XML), uuid4(), _AT, _TTL)
-    with pytest.raises(IntegrityError), session.begin_nested():
+    with (
+        pytest.raises(IntegrityError, match="definition_declared_webhook_events"),
+        session.begin_nested(),
+    ):
         session.exec(
             text(
                 "INSERT INTO definition_declared_webhook "
-                "VALUES (:id, 'finance', ARRAY['RunCreated'])"
+                f"VALUES (:id, 'other', {events})"
             ).bindparams(id=view.id)
         )
 
