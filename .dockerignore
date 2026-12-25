@@ -1,0 +1,9 @@
+# Allowlist, so credentials such as .dev/ and .env files never reach a build.
+*
+!alembic.ini
+!migrations
+!pyproject.toml
+!README.md
+!src
+!uv.lock
+**/__pycache__

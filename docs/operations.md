@@ -184,6 +184,38 @@ with the `postgresql+psycopg` driver. Run `uv run alembic upgrade head` with the
 migration login. Use the runtime login for the application and bootstrap. Never
 pass the URL as a command argument or put it in `alembic.ini`.
 
+## Run in containers
+
+`compose.engine.yaml` adds the engine to `compose.yaml` (ADR-0120). It creates
+the PostgreSQL roles, runs the migrations once, and starts the API as `api:8000`
+on the Compose network. It publishes no port. A deployment includes both files
+and adds a reverse proxy.
+
+Set these variables for Compose:
+
+- `PWK_DB_NAME` and `PWK_DB_PASSWORD_FILE`, as for `compose.yaml`.
+- `PWK_MIGRATOR_PASSWORD`, `PWK_RUNTIME_PASSWORD` and `PWK_READER_PASSWORD`: one
+  password for each login. Use only letters and digits, because they go into
+  URLs and SQL.
+- `PWK_ORIGIN`: the exact public origin, for example `https://example.org`.
+  Without the right origin, the engine refuses live updates.
+- `PWK_ENGINE_ENV_FILE`: the absolute path of a file with the other engine
+  settings, one `NAME=value` on each line, without quotes. It must set
+  `PROZESSWERK_SESSION__SIGNING_KEY`. OIDC and webhook settings go here too.
+
+Local login is on, with the example limits from
+[Browser login](#browser-login-bearer-api-and-cli).
+
+The proxy must replace `X-Forwarded-For` with the one address of the client. The
+API believes this header from any peer, so never publish its port.
+
+PostgreSQL creates the roles only when the data volume is empty. To change a
+password later, run `ALTER ROLE` in the database and change the variable.
+
+To create the first administrator, run `pwk admin bootstrap NAME` in the `api`
+container. To upgrade, take a backup, then rebuild and start the stack. The
+migration runs before the new API starts.
+
 ## Migrations
 
 - Alembic. Downgrades exist for development and tests. Production is

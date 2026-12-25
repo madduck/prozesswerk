@@ -1,0 +1,64 @@
+# The engine in containers: roles, migrations and the API. Use with compose.yaml.
+# It publishes no port. Put a reverse proxy on the same network, in front of
+# api:8000. Variables and first start: docs/operations.md, "Run in containers".
+services:
+  postgres:
+    configs:
+      - source: roles
+        target: /docker-entrypoint-initdb.d/roles.sql
+
+  migrate:
+    build: &build
+      context: .
+      dockerfile: Containerfile
+    image: &image prozesswerk
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      PROZESSWERK_DATABASE_URL: postgresql+psycopg://migrator:${PWK_MIGRATOR_PASSWORD:?set PWK_MIGRATOR_PASSWORD}@postgres/${PWK_DB_NAME}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build: *build
+    image: *image
+    restart: unless-stopped
+    # Keys and sign-in settings come from a file, because variables in the
+    # operator's shell would override values taken from .env.
+    env_file:
+      - path: ${PWK_ENGINE_ENV_FILE:?set PWK_ENGINE_ENV_FILE}
+        format: raw
+    environment:
+      PROZESSWERK_DATABASE_URL: postgresql+psycopg://runtime:${PWK_RUNTIME_PASSWORD:?set PWK_RUNTIME_PASSWORD}@postgres/${PWK_DB_NAME}
+      PROZESSWERK_DATA_DATABASE_URL: postgresql+psycopg://reader:${PWK_READER_PASSWORD:?set PWK_READER_PASSWORD}@postgres/${PWK_DB_NAME}
+      PROZESSWERK_AUTH__WEBSOCKET_ORIGINS: '["${PWK_ORIGIN:?set PWK_ORIGIN}"]'
+      PROZESSWERK_AUTH__LOCAL_ENABLED: "true"
+      PROZESSWERK_AUTH__LIMITS: '{"per_username":5,"per_ip":30,"window":"PT5M"}'
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/readyz")
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+configs:
+  # PostgreSQL runs this once, when it creates an empty data volume.
+  roles:
+    content: |
+      BEGIN;
+      CREATE ROLE prozesswerk_owner NOLOGIN;
+      CREATE ROLE prozesswerk_app NOLOGIN;
+      CREATE ROLE prozesswerk_data NOLOGIN;
+      CREATE ROLE migrator LOGIN PASSWORD '${PWK_MIGRATOR_PASSWORD}' IN ROLE prozesswerk_owner;
+      CREATE ROLE runtime LOGIN PASSWORD '${PWK_RUNTIME_PASSWORD}' IN ROLE prozesswerk_app;
+      CREATE ROLE reader LOGIN PASSWORD '${PWK_READER_PASSWORD}' IN ROLE prozesswerk_data;
+      REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+      GRANT USAGE, CREATE ON SCHEMA public TO prozesswerk_owner;
+      GRANT USAGE ON SCHEMA public TO prozesswerk_app, prozesswerk_data;
+      COMMIT;
