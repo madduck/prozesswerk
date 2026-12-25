@@ -130,3 +130,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0109](0109-appointees.md)                                      | People picked for a run are appointees            | Accepted                                                                      |
 | [0110](0110-people-in-start-forms.md)                           | Picking people in a start form                    | Accepted                                                                      |
 | [0111](0111-start-values-as-inputs.md)                          | Later steps read declared start values            | Accepted                                                                      |
+| [0112](0112-shared-webhooks-and-step-filters.md)                | Shared webhooks and step filters                  | Proposed                                                                      |
