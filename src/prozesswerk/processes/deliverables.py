@@ -1,5 +1,6 @@
 """Read only submissions granted by the pinned definition and current work."""
 
+import logging
 from collections import defaultdict
 from uuid import UUID
 
@@ -14,6 +15,8 @@ from .bpmn import BPMN, PW, parse_bpmn
 from .execution import active_members
 from .forms import link_fields, start_form, task_forms
 from .queries import visible
+
+logger = logging.getLogger(__name__)
 
 
 class ReaderUnavailable(Exception):
@@ -31,6 +34,44 @@ def _titles(schema: dict[str, object], fields: dict[str, object]) -> dict[str, s
     }
 
 
+def previous_answers(
+    db: Session, reader: Engine | None, user_id: UUID, task_id: UUID
+) -> dict[str, object] | None:
+    """Return what the actor last submitted for a step that a revert opened again.
+
+    Without a reader the form starts empty: the person can still do the task.
+    """
+    task = db.get_one(Task, task_id)
+    if task.actor_id != user_id or task.status != "waiting":
+        return None
+    opened = db.get_one(Activation, task.activation_id)
+    last = db.exec(
+        select(Task)
+        .join(Activation, col(Activation.id) == col(Task.activation_id))
+        .where(
+            Activation.run_id == opened.run_id,
+            Activation.step_id == opened.step_id,
+            col(Activation.reverted_seq).is_not(None),
+            Task.actor_id == user_id,
+            Task.status == "submitted",
+        )
+        .order_by(col(Activation.reverted_seq).desc())
+        .limit(1)
+    ).first()
+    if last is None or last.data_ref is None:
+        return None
+    if reader is None:
+        logger.warning("Earlier answers are not shown: no reader is configured.")
+        return None
+    try:
+        with Session(reader) as data:
+            record = data.get(DataRecord, last.data_ref)
+            return record.body if record else None
+    except SQLAlchemyError:
+        logger.warning("Earlier answers are not shown: the reader is unavailable.")
+        return None
+
+
 def deliverables(
     db: Session, reader: Engine | None, user_id: UUID, run_id: UUID
 ) -> schemas.Deliverables:
@@ -43,7 +84,8 @@ def deliverables(
     rows = db.exec(
         select(Task, Activation.step_id)
         .join(Activation)
-        .where(Activation.run_id == run_id)
+        # What a revert set aside no longer counts (ADR-0124).
+        .where(Activation.run_id == run_id, col(Activation.reverted_seq).is_(None))
     ).all()
     waiting = {
         step

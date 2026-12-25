@@ -47,6 +47,8 @@ TASK = {
     "head_seq": 3,
     "form": None,
     "inputs": [{"step": "draft", "field": "summary"}],
+    "returned": None,
+    "previous": None,
     "candidates": {},
     "deadline_at": None,
 }
@@ -113,6 +115,18 @@ def test_start_rejects_malformed_kickoff(data: str) -> None:
             RUN,
         ),
         (
+            ["runs", "revert", ID, "draft", "--reason", "Wrong", "--head-seq", "4"],
+            f"runs/{ID}/revert",
+            {"target_step": "draft", "reason": "Wrong", "head_seq": 4},
+            RUN,
+        ),
+        (
+            ["runs", "undo-revert", ID, "--head-seq", "5"],
+            f"runs/{ID}/revert/undo",
+            {"head_seq": 5, "reason": None},
+            RUN,
+        ),
+        (
             ["runs", "list", "--status", "running", "--status", "cancelled"],
             "runs?limit=50&status=running&status=cancelled",
             None,
@@ -135,7 +149,7 @@ def test_start_rejects_malformed_kickoff(data: str) -> None:
             ["runs", "activations", ID],
             f"runs/{ID}/activations",
             None,
-            {"items": [], "upcoming": [], "head_seq": 1},
+            {"items": [], "upcoming": [], "reverts": [], "head_seq": 1},
         ),
         (
             ["runs", "tasks", ID],
@@ -241,6 +255,14 @@ def test_command(
 def test_cancel_rejects_blank_reason(reason: str) -> None:
     """Refuse a blank reason before any request is sent."""
     result = CliRunner().invoke(app, ["runs", "cancel", ID, "--reason", reason])
+    assert result.exit_code == 2, result.output
+
+
+@pytest.mark.parametrize("command", [["revert", ID, "draft"], ["undo-revert", ID]])
+def test_reverts_reject_a_blank_reason(command: list[str]) -> None:
+    """Refuse a blank reason before any request is sent."""
+    options = ["--head-seq", "4", "--reason", " "]
+    result = CliRunner().invoke(app, ["runs", *command, *options])
     assert result.exit_code == 2, result.output
 
 

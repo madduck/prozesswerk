@@ -350,10 +350,8 @@ retention rule that requires it.
   cost, including regular expressions and repeated references. Before exposing
   submissions, set request limits (T-07) and check date and time zone formats
   across the API and UI (ADR-0032).
-- **Return after parallel work.** Before implementing reverts, specify which
-  branch an actor may return work to after a join (ADR-0038). Before
-  implementing explicit termination and escalation, settle the syntax and audit
-  events for those outcomes (ADR-0029).
+- **Termination and escalation.** Before implementing them, settle the syntax
+  and audit events for those outcomes (ADR-0029).
 - **Worker fairness.** If long chains of automatic transitions delay other runs,
   measure the delay and evaluate a replenishing per-run budget at committed
   transition boundaries (ADR-0056).

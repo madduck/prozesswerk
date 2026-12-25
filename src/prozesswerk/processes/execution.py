@@ -7,6 +7,7 @@ from sqlalchemy import ColumnElement, and_, exists, func, insert, or_
 from sqlmodel import Session, col, select
 
 from ..auth.administration import require_admin
+from ..auth.groups import effective_groups
 from ..auth.sessions import RequestConflict
 from ..auth.tokens import Access
 from ..db.definitions import (
@@ -19,7 +20,7 @@ from ..db.definitions import (
 from ..db.identity import GroupMembership, User
 from ..db.runs import Activation, DataRecord, Event, Run, RunAppointee, Task
 from ..schemas import RunNotice
-from . import notices
+from . import notices, reverts
 from .bpmn import BPMN, PW, Document, completion_rule, parse_bpmn
 from .director import replay
 from .forms import (
@@ -76,8 +77,24 @@ def _chosen(db: Session, run: Run, step: str, field: str) -> list[UUID]:
         )
         .order_by(col(Event.seq))
     ).all()
+    # A step can be done again after a revert. Only the activation that counts
+    # names its people.
+    counts = {
+        str(a.id)
+        for a in db.exec(
+            select(Activation).where(
+                Activation.run_id == run.id, col(Activation.reverted_seq).is_(None)
+            )
+        )
+    }
     event = next(
-        (event for event in recorded if event.payload.get("step") == step), recorded[0]
+        (
+            event
+            for event in recorded
+            if event.payload.get("step") == step
+            and event.payload["activation_id"] in counts
+        ),
+        recorded[0],
     )
     named = event.payload["named"]
     assert isinstance(named, dict)
@@ -203,17 +220,25 @@ def _advance(
         .where(Event.run_id == run.id, Event.type == "StepCompleted")
         .order_by(col(Event.seq))
     )
-    history = [str(event.payload["step"]) for event in completed]
+    earlier = db.exec(
+        select(Activation)
+        .where(Activation.run_id == run.id)
+        .order_by(col(Activation.activated_at), col(Activation.caused_by_seq))
+    ).all()
+    aside = {str(a.id) for a in earlier if a.reverted_seq is not None}
+    # A step that opens again keeps the participant that the start chose for it.
+    bound = {a.step_id: a.participant for a in earlier}
+    history = [
+        str(event.payload["step"])
+        for event in completed
+        if event.payload["activation_id"] not in aside
+    ]
     if finished is not None:
         history.append(finished.step_id)
     progress = replay(xml, history)
-    opened = set(
-        db.exec(
-            select(Activation.step_id).where(
-                Activation.run_id == run.id, Activation.status == "open"
-            )
-        )
-    )
+    opened = {
+        a.step_id for a in earlier if a.status == "open" and a.reverted_seq is None
+    }
     pending = {step: uuid4() for step in progress.ready if step not in opened}
     parent = None
     if finished is not None:
@@ -263,7 +288,7 @@ def _advance(
             }
             members = _chosen(db, run, actor.attrib["step"], actor.attrib["field"])
         else:
-            step_participant = participant or actor.attrib["ref"]
+            step_participant = participant or bound.get(step) or actor.attrib["ref"]
             members = active_members(db, run.definition_id, step_participant)
         if not members:
             raise ValueError("actor_resolution_failed")
@@ -421,6 +446,149 @@ def cancel(db: Session, run_id: UUID, access: Access, reason: str, at: datetime)
     ):
         task.status = "cancelled"
         task.closed_seq = run.head_seq
+    return run
+
+
+def _reverting(
+    db: Session, run_id: UUID, head_seq: int
+) -> tuple[Run, bytes, list[Activation], list[Task]]:
+    """Lock an existing run and read what a revert or its undoing works on.
+
+    Raises:
+        RequestConflict: The run was cancelled, or changed since the caller read it.
+    """
+    run = db.get_one(Run, run_id, with_for_update=True, populate_existing=True)
+    if run.status not in ("running", "completed"):
+        raise RequestConflict("run_not_running")
+    if run.head_seq != head_seq:
+        raise RequestConflict("stale_revision")
+    xml = db.get_one(DefinitionAsset, (run.definition_id, "process.bpmn")).content
+    activations = db.exec(select(Activation).where(Activation.run_id == run.id)).all()
+    tasks = db.exec(
+        select(Task)
+        .join(Activation, col(Activation.id) == col(Task.activation_id))
+        .where(Activation.run_id == run.id)
+    ).all()
+    return run, xml, list(activations), list(tasks)
+
+
+def _resume(db: Session, run: Run, at: datetime, xml: bytes) -> None:
+    """Open what is ready now that other activations count."""
+    run.status = "running"
+    run.completed_at = None
+    db.flush()
+    _advance(db, run, at, xml)
+
+
+def revert(
+    db: Session,
+    run_id: UUID,
+    access: Access,
+    target: str,
+    reason: str,
+    head_seq: int,
+    at: datetime,
+) -> Run:
+    """Send a run back to a finished step, and set aside what followed from it.
+
+    The caller must have checked that the user can see the run.
+
+    Raises:
+        PermissionError: The caller may not send the run back to this step.
+        RequestConflict: The run was cancelled or changed, the step is not done, or
+            nobody could do it again.
+    """
+    run, xml, activations, tasks = _reverting(db, run_id, head_seq)
+    document = parse_bpmn(xml)
+    step = reverts.current(activations).get(target)
+    if step is None or step.status != "closed":
+        raise RequestConflict("step_not_done")
+    allowed = reverts.targets(document, run, activations, tasks, access.user_id)
+    if target not in allowed:
+        raise PermissionError("revert_not_allowed")
+    _event(
+        db,
+        run,
+        at,
+        "RunReverted",
+        access,
+        target=target,
+        undone=allowed[target],
+        reason=reason,
+        was_completed=run.status == "completed",
+    )
+    reverts.set_aside(
+        activations, tasks, reverts.undone_with(document, target), run.head_seq
+    )
+    try:
+        _resume(db, run, at, xml)
+    except ValueError as error:
+        raise RequestConflict("step_has_no_actor") from error
+    return run
+
+
+def undo_revert(
+    db: Session,
+    run_id: UUID,
+    access: Access,
+    reason: str | None,
+    head_seq: int,
+    at: datetime,
+) -> Run:
+    """Undo the latest revert: what it set aside counts again.
+
+    Whoever sent the run back may do so until someone works on a reopened step. An
+    administrator may also do it later, with a reason, which sets that work aside.
+    The caller must have checked that the user can see the run.
+
+    Raises:
+        PermissionError: The caller neither sent the run back nor administers.
+        InvalidSubmission: Work would be set aside without a reason.
+        RequestConflict: There is nothing to undo, or it is too late.
+    """
+    run, xml, activations, tasks = _reverting(db, run_id, head_seq)
+    document = parse_bpmn(xml)
+    recorded = db.exec(
+        select(Event)
+        .where(
+            Event.run_id == run.id,
+            col(Event.type).in_(("RunReverted", "RevertUndone")),
+        )
+        .order_by(col(Event.seq))
+    )
+    last = reverts.latest(recorded)
+    if last is None:
+        raise RequestConflict("no_revert")
+    discarded = reverts.discards(document, last, activations, tasks)
+    if "Administrators" not in effective_groups(db, access.user_id):
+        if last.actor_id != access.user_id:
+            raise PermissionError("undo_not_allowed")
+        if discarded:
+            raise RequestConflict("work_since_revert")
+    if discarded and reason is None:
+        raise InvalidSubmission({"reason": "required"})
+    people = {t.actor_id for t in reverts.returning(activations, tasks, last.seq)}
+    gone = select(User.id).where(
+        col(User.id).in_(people), col(User.is_active).is_(False)
+    )
+    if db.exec(gone).first() is not None:
+        raise RequestConflict("actor_inactive")
+    _event(
+        db,
+        run,
+        at,
+        "RevertUndone",
+        access,
+        reverted_seq=last.seq,
+        discarded=discarded,
+        reason=reason,
+    )
+    steps = reverts.undone_with(document, str(last.payload["target"]))
+    reverts.set_aside(activations, tasks, steps, run.head_seq)
+    # At most one open activation counts per step, so make room before restoring.
+    db.flush()
+    reverts.restore(activations, tasks, last.seq)
+    _resume(db, run, at, xml)
     return run
 
 

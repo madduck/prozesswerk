@@ -143,15 +143,14 @@ until the key expires (ADR-0045).
 **Redaction.** Deleting a data record while leaving its event in place. The
 event then shows as redacted (ADR-0024).
 
-**Reopen (planned).** Reverting a completed run to an earlier step, using the
-revert rules (ADR-0038).
+**Reopen.** Reverting a completed run to an earlier step, using the revert rules
+(ADR-0038).
 
 **Reversible (planned).** A property of a service step, `pw:reversible`. A
 revert may not pass an irreversible step (ADR-0039).
 
-**Revert (planned).** Moving a run back to an earlier user task. The activations
-after the target close as `reverted`, and the target opens a new activation
-(ADR-0038).
+**Revert.** Moving a run back to an earlier user task. The target and all that
+follow from it are set aside, and the target opens a new activation (ADR-0038).
 
 **Round (planned).** The voting phase of a voting step. Other steps have no
 round. The activation holds the round’s state (ADR-0044).

@@ -763,21 +763,22 @@ An envelope for a `TaskSubmitted` event, with the `finance` webhook of `Draft`:
 
 ## Reverting and reopening
 
-Planned. A revert moves a run back to an earlier user task. Reopening a
-completed run uses the same rule. The command records `RunReverted`, with the
-target, the actor, a reason, and whether the run had completed.
+A revert sends a run back to a finished user task (ADR-0038, ADR-0124). It needs
+a reason. A completed run reopens in the same way.
 
-- The current activation closes. Its open tasks become unavailable. Submissions
-  made in it stay in the log.
-- A new activation opens on the target step, and its actors are notified. Forms
-  are prefilled as described in the submissions rules (ADR-0037).
-- A current actor can return work to the preceding user step. An actor of that
-  preceding step or the starter can also request this revert.
-- Any earlier step may be reverted only by the starter.
-- A revert that would pass a service task with `pw:reversible="false"` is
-  refused, and the refusal names that task.
-- Reversible service tasks that run again get a new activation and a new
-  idempotency key. Effects of irreversible tasks are never repeated.
+- The step and every step that follows from it are set aside, and the step opens
+  again. Parallel branches that do not follow from it keep their results.
+- Its actors are resolved again. Each one starts from their own earlier answers.
+- The starter may go back to any finished step. Someone on an open step may go
+  back to any step that leads to it. Whoever finished a step may take it back
+  until a step directly after it is finished.
+- Whoever sent the run back can undo that until someone works on a reopened
+  step. An administrator can undo it later too. Only the latest revert can be
+  undone.
+- Planned, with service tasks: a revert that would pass a service task with
+  `pw:reversible="false"` is refused, and the refusal names that task
+  (ADR-0039). Reversible service tasks that run again get a new activation and a
+  new idempotency key.
 
 ## Cancelling a run
 
@@ -829,7 +830,8 @@ and `RunCompleted`. Rows marked Planned are not written yet.
 | `RunResumed`             | Planned. A parked run resumes.                                                                                                                                                       |
 | `NotificationSent`       | Planned. A notification is delivered. Records channel and delivery id.                                                                                                               |
 | `NotificationFailed`     | Planned. A notification exhausts its retries.                                                                                                                                        |
-| `RunReverted`            | Planned. A revert or reopen. Records target, actor, reason and whether the run had completed.                                                                                        |
+| `RunReverted`            | A run went back. Records the target, the steps set aside with it, the reason and whether the run was complete.                                                                       |
+| `RevertUndone`           | The latest revert was undone. Records its sequence number, the steps whose newer work was set aside, and the reason.                                                                 |
 | `RunCancelled`           | An administrator cancels a running run. Records the reason and the administrator (ADR-0087).                                                                                         |
 | `RunArchived`            | An administrator archives a cancelled run (ADR-0087).                                                                                                                                |
 | `RunRenamed`             | The starter gives the run a new name. Records the name (ADR-0102).                                                                                                                   |

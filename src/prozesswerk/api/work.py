@@ -27,13 +27,18 @@ from ..auth.sessions import RequestConflict
 from ..auth.tokens import Access
 from ..db.runs import CommandReceipt, Run
 from ..processes import execution, notices, queries
-from ..processes.deliverables import ReaderUnavailable, deliverables
+from ..processes.deliverables import (
+    ReaderUnavailable,
+    deliverables,
+    previous_answers,
+)
 from ..schemas import (
     CancelRun,
     Deliverables,
     EventPage,
     RenameRun,
     ReplayReport,
+    RevertRun,
     RunPage,
     RunProgress,
     RunStatus,
@@ -43,6 +48,7 @@ from ..schemas import (
     Submission,
     TaskPage,
     TaskView,
+    UndoRevert,
 )
 from .authentication import Authentication
 from .problems import problem_type, problems
@@ -254,6 +260,58 @@ def register_work(
             lambda: execution.archive(db, id, access, at),
         )
 
+    def visible_command(
+        db: Session,
+        access: Access,
+        run_id: UUID,
+        body: RevertRun | UndoRevert,
+        key: UUID,
+        operation: str,
+        act: Callable[[datetime], Run],
+    ) -> RunView:
+        # A run the caller cannot see is not found, before any other refusal.
+        queries.run_detail(db, access.user_id, run_id)
+        at = clock()
+        request = json.dumps({"run": str(run_id), **body.model_dump()}, sort_keys=True)
+        digest = sha256(request.encode()).digest()
+        return _receipted(
+            db, access, key, operation, digest, at, retention, lambda: act(at)
+        )
+
+    @app.post("/api/v1/runs/{id}/revert", responses=problems(401, 403, 404, 409, 422))
+    def revert(
+        id: UUID, body: RevertRun, key: Key, access: Principal, db: Database
+    ) -> RunView:
+        return visible_command(
+            db,
+            access,
+            id,
+            body,
+            key,
+            "revert",
+            lambda at: execution.revert(
+                db, id, access, body.target_step, body.reason, body.head_seq, at
+            ),
+        )
+
+    @app.post(
+        "/api/v1/runs/{id}/revert/undo", responses=problems(401, 403, 404, 409, 422)
+    )
+    def undo_revert(
+        id: UUID, body: UndoRevert, key: Key, access: Principal, db: Database
+    ) -> RunView:
+        return visible_command(
+            db,
+            access,
+            id,
+            body,
+            key,
+            "undo_revert",
+            lambda at: execution.undo_revert(
+                db, id, access, body.reason, body.head_seq, at
+            ),
+        )
+
     @app.get(
         "/api/v1/runs/{id}/deliverables", responses=problems(401, 403, 404, 422, 503)
     )
@@ -325,7 +383,9 @@ def register_work(
 
     @app.get("/api/v1/tasks/{id}", responses=problems(401, 403, 404, 422))
     def show_task(id: UUID, access: Principal, db: Database) -> TaskView:
-        return queries.task_detail(db, access.user_id, id)
+        view = queries.task_detail(db, access.user_id, id)
+        view.previous = previous_answers(db, data_engine, access.user_id, id)
+        return view
 
     @app.post(
         "/api/v1/tasks/{id}/submissions", responses=problems(401, 403, 404, 409, 422)

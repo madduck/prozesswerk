@@ -25,6 +25,34 @@ def steps_in_order(doc: Document) -> list[Element]:
     ]
 
 
+def next_steps(doc: Document, step: str) -> set[str]:
+    """Return the user tasks reached from a step without passing another one."""
+    nodes = {node.get("id", ""): node.tag for node in doc.process}
+    flows = doc.process.findall(_PREFIX + "sequenceFlow")
+    found: set[str] = set()
+    pending = [step]
+    while pending:
+        source = pending.pop()
+        for flow in flows:
+            if flow.attrib["sourceRef"] == source:
+                target = flow.attrib["targetRef"]
+                if nodes[target] == _PREFIX + "userTask":
+                    found.add(target)
+                else:
+                    pending.append(target)
+    return found
+
+
+def steps_after(doc: Document, step: str) -> set[str]:
+    """Return every user task that a step leads to."""
+    found: set[str] = set()
+    pending = {step}
+    while pending:
+        pending = {n for s in pending for n in next_steps(doc, s)} - found
+        found |= pending
+    return found
+
+
 def validate_graph(doc: Document) -> None:
     """Check the acyclic graph, flow endpoints, timer attachments and defaults.
 

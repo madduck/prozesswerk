@@ -164,3 +164,22 @@ def test_replay_refuses_an_event_after_archiving() -> None:
     history = _history(_event(5, "RunArchived", ADMIN), _event(6, "RunArchived", ADMIN))
     run, activations, tasks = _stored(status="archived", head_seq=6)
     assert compare(XML, 1, history, run, activations, tasks, []) == ["events"]
+
+
+@pytest.mark.story("US-RUN-27")
+@pytest.mark.parametrize(
+    ("name", "fields"),
+    [
+        ("RevertUndone", {"reverted_seq": 2}),
+        ("RunReverted", {"target": "unknown", "undone": []}),
+        ("RunReverted", {"target": "draft", "undone": []}),
+    ],
+)
+def test_replay_refuses_a_revert_that_cannot_have_happened(
+    name: str, fields: dict[str, object]
+) -> None:
+    """Nothing was sent back yet, no such step exists, or the step is not done."""
+    odd = _event(4, name, ADMIN, **fields)
+    run, activations, tasks = _stored(status="running", task_status="waiting")
+    history = [*_history()[:3], odd]
+    assert compare(XML, 1, history, run, activations, tasks, []) == ["events"]

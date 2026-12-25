@@ -593,6 +593,12 @@ _GUARDS = [
         id="0032-rename-events",
     ),
     pytest.param(
+        "0042",
+        partial(_run_event, event_type="RunReverted"),
+        "Cannot drop reverts",
+        id="0043-reverts",
+    ),
+    pytest.param(
         "0004",
         _login_failures,
         "Cannot drop login failure counters",
@@ -731,7 +737,7 @@ def test_downgrade_refuses_stored_data(
     with pytest.raises(DBAPIError, match=message), session.begin_nested():
         _downgrade(session, target)
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0042"
+    assert _revision(session.connection()) == "0043"
 
 
 _CHECKED_TABLE = re.compile(r'FROM\s+"?(\w+)"?')
@@ -795,7 +801,7 @@ def test_downgrade_refuses_rows_breaking_constraint(
         _downgrade(session, target)
     assert error.value.orig.diag.constraint_name == constraint
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0042"
+    assert _revision(session.connection()) == "0043"
 
 
 @pytest.mark.parametrize("target", _TARGETS)

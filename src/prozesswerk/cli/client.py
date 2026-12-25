@@ -64,6 +64,7 @@ from ..schemas import (
     RefreshRequest,
     RenameRun,
     ReplayReport,
+    RevertRun,
     RevokeRequest,
     RevokeResult,
     RunNotice,
@@ -78,6 +79,7 @@ from ..schemas import (
     TaskPage,
     TaskView,
     TokenPair,
+    UndoRevert,
     WebhookChange,
     WebhookDeclarationList,
     WebhookList,
@@ -208,7 +210,7 @@ class RunChange:
     """Start a run or submit work with a retry key."""
 
     endpoint: str
-    body: StartRun | Submission | CancelRun | RenameRun | None
+    body: StartRun | Submission | CancelRun | RenameRun | RevertRun | UndoRevert | None
     key: UUID
 
 

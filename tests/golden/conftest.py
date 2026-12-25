@@ -103,6 +103,18 @@ class _Run:
                 db, self.definition_id, _access(by), _at(at), kickoff
             ).id
 
+    def send_back(self, to: str, *, by: str, at: str, reason: str) -> None:
+        """Send the run back to a finished step."""
+        with _session(self.connection) as db:
+            head = db.exec(select(Run.head_seq).where(Run.id == self.id)).one()
+            execution.revert(db, self.id, _access(by), to, reason, head, _at(at))
+
+    def undo(self, *, by: str, at: str, reason: str | None = None) -> None:
+        """Undo the latest time the run was sent back."""
+        with _session(self.connection) as db:
+            head = db.exec(select(Run.head_seq).where(Run.id == self.id)).one()
+            execution.undo_revert(db, self.id, _access(by), reason, head, _at(at))
+
     def task(self, step: str) -> "_Task":
         """Select a step for the next submission."""
         return _Task(self, step)
@@ -198,9 +210,14 @@ def _event(event: Event) -> dict[str, object]:
         "at": event.recorded_at.astimezone(UTC).strftime("%H:%M"),
         "type": event.type,
     }
-    if event.type not in {"RunStarted", "RunCompleted"}:
+    if event.type not in {
+        "RunStarted",
+        "RunCompleted",
+        "RunReverted",
+        "RevertUndone",
+    }:
         item["step"] = payload["step"]
-    if event.type in {"RunStarted", "TaskSubmitted"}:
+    if event.type in {"RunStarted", "TaskSubmitted", "RunReverted", "RevertUndone"}:
         assert event.actor_id is not None
         item["actor"] = _NAMES[event.actor_id]
     match event.type:
@@ -213,6 +230,12 @@ def _event(event: Event) -> dict[str, object]:
         case "TaskSubmitted":
             item["choice"] = payload["choice"]
             item["has_data"] = payload["data_ref"] is not None
+        case "RunReverted":
+            item["target"] = payload["target"]
+            item["undone"] = payload["undone"]
+            item["was_completed"] = payload["was_completed"]
+        case "RevertUndone":
+            item["discarded"] = payload["discarded"]
         case "ActivationClosed":
             item["reason"] = payload["reason"]
             item["outcome"] = payload["outcome"]

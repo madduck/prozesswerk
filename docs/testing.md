@@ -115,10 +115,10 @@ Golden runs to write first, from the specs:
    refused where `ownerAsActor` is `forbid`.
 6. **Forced advance:** the owner closes below quorum, where allowed; refused
    otherwise.
-7. **Revert and prefill:** the immediately preceding step is reverted by its
-   actor; the new activation is prefilled from the previous submission.
-8. **Reopen a completed run**, and revert past a `reversible="false"` service
-   step, which must be refused.
+7. **Revert and reopen** (US-RUN-08): written in
+   `tests/golden/test_team_signoff_reverts.py`. Earlier answers are covered by
+   `tests/integration/test_reverts.py`.
+8. **Revert past a `reversible="false"` service step**, which must be refused.
 9. **Service retry:** two retryable errors, then success.
 10. **Service exhaustion with a route:** the `onExhausted` target runs.
 11. **Service exhaustion with no route:** the run parks, retries at the park

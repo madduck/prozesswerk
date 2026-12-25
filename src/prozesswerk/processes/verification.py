@@ -6,6 +6,7 @@ from uuid import UUID
 from ..db.runs import Activation, Event, Run, RunAppointee, Task
 from .bpmn import BPMN, PW, completion_rule, parse_bpmn
 from .director import replay
+from .reverts import current, latest, restore, set_aside, undone_with
 
 
 def compare(
@@ -27,7 +28,8 @@ def compare(
     problems: set[str] = set()
     opened: dict[UUID, Activation] = {}
     assigned: dict[UUID, Task] = {}
-    completed: list[str] = []
+    completed: list[UUID] = []
+    returns: list[Event] = []
     named: dict[UUID, int] = {}
     seq = 0
     name: str | None = None
@@ -96,8 +98,15 @@ def compare(
         fresh = False
         while True:
             skip_renames()
-            progress = replay(xml, completed)
-            active = {a.step_id for a in opened.values() if a.status == "open"}
+            counts = [opened[done] for done in completed]
+            progress = replay(
+                xml, [a.step_id for a in counts if a.reverted_seq is None]
+            )
+            active = {
+                a.step_id
+                for a in opened.values()
+                if a.status == "open" and a.reverted_seq is None
+            }
             pending = set(progress.ready) - active
             new: dict[str, UUID] = {}
             waiting: set[tuple[UUID, UUID]] = set()
@@ -165,11 +174,13 @@ def compare(
             if progress.finished:
                 rebuilt.status = "completed"
                 rebuilt.completed_at = take("RunCompleted").recorded_at
-                if not at_end():
-                    raise ValueError
-                break
             if at_end():
                 break
+            if progress.finished and events[seq].type not in (
+                "RunReverted",
+                "RevertUndone",
+            ):
+                raise ValueError
             if events[seq].type == "RunCancelled":
                 take("RunCancelled")
                 rebuilt.status = "cancelled"
@@ -183,6 +194,36 @@ def compare(
                 if not at_end():
                     raise ValueError
                 break
+            if events[seq].type in ("RunReverted", "RevertUndone"):
+                cause = take(events[seq].type)
+                parent = None
+                last = cause if cause.type == "RunReverted" else latest(returns)
+                if last is None or (
+                    last is not cause and cause.payload["reverted_seq"] != last.seq
+                ):
+                    raise ValueError
+                steps = undone_with(document, str(last.payload["target"]))
+                if last is cause:
+                    counting = current(opened.values())
+                    undone = cause.payload["undone"]
+                    if (
+                        counting[str(cause.payload["target"])].status != "closed"
+                        or not isinstance(undone, list)
+                        or {cause.payload["target"], *undone} != steps & set(counting)
+                    ):
+                        raise ValueError
+                returns.append(cause)
+                set_aside(
+                    opened.values(),
+                    assigned.values(),
+                    steps,
+                    cause.seq,
+                )
+                if last is not cause:
+                    restore(opened.values(), assigned.values(), last.seq)
+                rebuilt.status = "running"
+                rebuilt.completed_at = None
+                continue
             event = take("TaskSubmitted", (1, 2))
             p = event.payload
             appoint(event)
@@ -235,7 +276,7 @@ def compare(
                     activation.step_id,
                 ):
                     raise ValueError
-            completed.append(activation.step_id)
+            completed.append(activation.id)
     except (KeyError, ValueError, TypeError, AttributeError):
         return ["events"]
     rebuilt.name = name

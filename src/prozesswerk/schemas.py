@@ -146,6 +146,25 @@ class CancelRun(BaseModel):
     reason: StoredText = Field(min_length=1, max_length=1024, pattern=r"\S")
 
 
+class RevertRun(BaseModel):
+    """Send a run back to a finished step (ADR-0038)."""
+
+    model_config = ConfigDict(extra="forbid")
+    target_step: StoredText = Field(min_length=1, max_length=255)
+    reason: StoredText = Field(min_length=1, max_length=1024, pattern=r"\S")
+    head_seq: int = Field(strict=True, ge=1)
+
+
+class UndoRevert(BaseModel):
+    """Undo the latest revert. A reason is needed if that sets work aside."""
+
+    model_config = ConfigDict(extra="forbid")
+    head_seq: int = Field(strict=True, ge=1)
+    reason: StoredText | None = Field(
+        default=None, min_length=1, max_length=1024, pattern=r"\S"
+    )
+
+
 class ReplayReport(BaseModel):
     """Event count and divergent parts of a checklist run."""
 
@@ -197,13 +216,17 @@ class ActivationView(BaseModel):
     id: UUID
     step_id: str
     step_name: str | None
-    # ``stopped`` means that the run was cancelled while the step was open.
-    status: Literal["open", "done", "stopped"]
+    # ``stopped``: the run was cancelled while the step was open. ``reverted``: a
+    # revert or its undoing set this opening aside, so it no longer counts.
+    status: Literal["open", "done", "stopped", "reverted"]
     activated_at: AwareDatetime
     closed_at: AwareDatetime | None
     deadline_at: AwareDatetime | None
     waiting_on: list[Person]
     done_by: list[Contributor]
+    # Set if the caller may send the run back to this step: the steps that this
+    # would undo as well.
+    undoes: list[str] | None
 
 
 class StepRef(BaseModel):
@@ -213,11 +236,31 @@ class StepRef(BaseModel):
     name: str | None
 
 
+class Returned(BaseModel):
+    """Who sent a run back, when and why. Not everyone may read the reason."""
+
+    by: Person
+    at: AwareDatetime
+    reason: str | None
+
+
+class RevertView(Returned):
+    """One revert of a run, and whether the caller can undo it (ADR-0124)."""
+
+    step_id: str
+    step_name: str | None
+    undone_by: Person | None
+    can_undo: bool
+    # The steps with work done since, which undoing the revert would set aside.
+    discards: list[str]
+
+
 class RunProgress(BaseModel):
     """Every step of a run that has opened, oldest first, and those to come."""
 
     items: list[ActivationView]
     upcoming: list[StepRef]
+    reverts: list[RevertView]
     head_seq: int
 
 
@@ -258,6 +301,10 @@ class TaskView(BaseModel):
     head_seq: int
     form: dict[str, object] | None
     inputs: list[InputRef]
+    # Set if a revert opened this step again.
+    returned: "Returned | None" = None
+    # The caller's own earlier answers, to start from. Only when showing one task.
+    previous: dict[str, object] | None = None
     # Only for the assigned person and administrators (ADR-0092).
     candidates: dict[str, list[Person]] = Field(default_factory=dict)
 

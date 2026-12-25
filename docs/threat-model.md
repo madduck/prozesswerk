@@ -222,7 +222,10 @@ values. _Test:_ a log scan in the test suite finds no known secret.
 (`AGENTS.md`), and pinned by the lock file. SpiffWorkflow and lxml are
 high-impact. _Test:_ a dependency audit runs in the validation suite.
 
-**T-32. Unsafe reverts.** A revert repeats an external effect. _Control:_
+**T-32. Unsafe reverts.** A revert discards the work of others, or repeats an
+external effect. _Control:_ each right to send a run back is checked, the person
+and the reason are recorded, nothing is deleted, and the latest revert can be
+undone (ADR-0124). _Test:_ `test_reverts.py`. Planned, with service tasks:
 reverts refuse to pass `pw:reversible="false"` tasks (ADR-0039). _Test:_ the
 refusal names the task.
 

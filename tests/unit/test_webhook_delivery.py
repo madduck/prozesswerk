@@ -4,6 +4,8 @@ import json
 from datetime import UTC, datetime
 from uuid import UUID
 
+import pytest
+
 from prozesswerk.db.runs import Event
 from prozesswerk.notifications.delivery import envelope, sign
 
@@ -25,6 +27,21 @@ def test_signature_changes_with_the_timestamp_and_the_body() -> None:
     assert sign(_SECRET, "msg_1", 1767000000, b"{}") != sign(
         _SECRET, "msg_1", 1767000000, b"{ }"
     )
+
+
+@pytest.mark.parametrize("kind", ["RunReverted", "RevertUndone", "RunCancelled"])
+def test_the_reason_of_a_revert_stays_in_the_engine(kind: str) -> None:
+    """Only the people concerned may read it, unlike the reason of a cancellation."""
+    event = Event(
+        run_id=UUID(int=7),
+        seq=3,
+        definition_id=UUID(int=1),
+        type=kind,
+        payload={"schema_version": 1, "reason": "Wrong sum"},
+        recorded_at=datetime(2026, 12, 22, 12, tzinfo=UTC),
+    )
+    data = json.loads(envelope("Draft", "finance", event))["data"]
+    assert ("reason" in data) == (kind == "RunCancelled")
 
 
 def test_envelope_is_a_cloudevent_without_extra_fields() -> None:

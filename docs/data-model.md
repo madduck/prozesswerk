@@ -210,40 +210,40 @@ from events.
 One occurrence of a step within a run. User tasks have, and planned service
 tasks will have activations.
 
-| Column                 | Type                                                                                                                                                                            | Notes                                                                                                                                                       |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                   | uuid, primary key                                                                                                                                                               |                                                                                                                                                             |
-| `run_id`               | uuid, references `run`                                                                                                                                                          |                                                                                                                                                             |
-| `step_id`              | text                                                                                                                                                                            | The BPMN element id in the pinned definition.                                                                                                               |
-| `kind`                 | enum: `user_task` (`service_task` is planned)                                                                                                                                   |                                                                                                                                                             |
-| `parent_activation_id` | uuid, nullable, references `activation`                                                                                                                                         | The activation whose completion caused this one (causal link, ADR-0013). Null when the activation was opened by an event rather than by another activation. |
-| `caused_by_seq`        | integer, nullable                                                                                                                                                               | Sequence number of the event that opened this activation when no parent activation exists: `RunStarted` for the first step, `RunReverted` for a revert.     |
-| `status`               | enum: `open`, `closed`                                                                                                                                                          |                                                                                                                                                             |
-| `close_reason`         | enum, nullable: `completion` for ordinary work, `quorum` for a voting step. Planned: `manual_close`, `deadline`, `forced`, `reverted`, `service_completed`, `service_exhausted` | How it closed. Set when `status` is `closed`. Matches the `ActivationClosed` reason, or the service outcome.                                                |
-| `outcome`              | enum, nullable: `ok` today. Planned: `veto`, `expired`, `forced`, `exhausted`                                                                                                   | The routing outcome. Null only when `close_reason` is `reverted` (planned).                                                                                 |
-| `next_attempt_at`      | timestamptz, nullable                                                                                                                                                           | Planned. Service tasks only. The next scheduled attempt, set by `RetryScheduled`.                                                                           |
-| `actor_source`         | enum: `participant`, `starter`, `field` today. Planned: `previous`                                                                                                              |                                                                                                                                                             |
-| `participant`          | text                                                                                                                                                                            | The declared participant name, for `participant` (ADR-0052). Null for `starter` and `field`.                                                                |
-| `completion_expr`      | text                                                                                                                                                                            | Required. `one` for ordinary work, `one` or `all` for a voting step. Planned: a CEL expression as written.                                                  |
-| `completion_result`    | integer                                                                                                                                                                         | 1 for ordinary work and `one`. For `all`, the number of actors (CHECK `>= 1`). Planned: other CEL results, evaluated at activation.                         |
-| `date_defaults`        | jsonb, nullable                                                                                                                                                                 | Date suggestions by field name, fixed when the activation opens (ADR-0113).                                                                                 |
-| `deadline_at`          | timestamptz, nullable                                                                                                                                                           | Calendar instant (ADR-0028). Nothing writes it yet. Boundary timers will set it from activation (ADR-0022).                                                 |
-| `count_total`          | integer, default 0                                                                                                                                                              | Number of `count` submissions.                                                                                                                              |
-| `vetoed`               | boolean, default false                                                                                                                                                          | Planned. Projection. True once any actor has blocked, where the step allows it.                                                                             |
-| `activated_at`         | timestamptz                                                                                                                                                                     |                                                                                                                                                             |
-| `closed_at`            | timestamptz, nullable                                                                                                                                                           |                                                                                                                                                             |
+| Column                 | Type                                                                                                                                                                | Notes                                                                                                                                                       |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                   | uuid, primary key                                                                                                                                                   |                                                                                                                                                             |
+| `run_id`               | uuid, references `run`                                                                                                                                              |                                                                                                                                                             |
+| `step_id`              | text                                                                                                                                                                | The BPMN element id in the pinned definition.                                                                                                               |
+| `kind`                 | enum: `user_task` (`service_task` is planned)                                                                                                                       |                                                                                                                                                             |
+| `parent_activation_id` | uuid, nullable, references `activation`                                                                                                                             | The activation whose completion caused this one (causal link, ADR-0013). Null when the activation was opened by an event rather than by another activation. |
+| `caused_by_seq`        | integer, nullable                                                                                                                                                   | Sequence number of the event that opened this activation when no parent activation exists: `RunStarted` for the first step, `RunReverted` for a revert.     |
+| `reverted_seq`         | integer, nullable                                                                                                                                                   | Sequence number of the `RunReverted` or `RevertUndone` that set this activation aside (ADR-0124). Null for the one that counts.                             |
+| `status`               | enum: `open`, `closed`                                                                                                                                              |                                                                                                                                                             |
+| `close_reason`         | enum, nullable: `completion` for ordinary work, `quorum` for a voting step. Planned: `manual_close`, `deadline`, `forced`, `service_completed`, `service_exhausted` | How it closed. Set when `status` is `closed`. Matches the `ActivationClosed` reason, or the service outcome.                                                |
+| `outcome`              | enum, nullable: `ok` today. Planned: `veto`, `expired`, `forced`, `exhausted`                                                                                       | The routing outcome.                                                                                                                                        |
+| `next_attempt_at`      | timestamptz, nullable                                                                                                                                               | Planned. Service tasks only. The next scheduled attempt, set by `RetryScheduled`.                                                                           |
+| `actor_source`         | enum: `participant`, `starter`, `field` today. Planned: `previous`                                                                                                  |                                                                                                                                                             |
+| `participant`          | text                                                                                                                                                                | The declared participant name, for `participant` (ADR-0052). Null for `starter` and `field`.                                                                |
+| `completion_expr`      | text                                                                                                                                                                | Required. `one` for ordinary work, `one` or `all` for a voting step. Planned: a CEL expression as written.                                                  |
+| `completion_result`    | integer                                                                                                                                                             | 1 for ordinary work and `one`. For `all`, the number of actors (CHECK `>= 1`). Planned: other CEL results, evaluated at activation.                         |
+| `date_defaults`        | jsonb, nullable                                                                                                                                                     | Date suggestions by field name, fixed when the activation opens (ADR-0113).                                                                                 |
+| `deadline_at`          | timestamptz, nullable                                                                                                                                               | Calendar instant (ADR-0028). Nothing writes it yet. Boundary timers will set it from activation (ADR-0022).                                                 |
+| `count_total`          | integer, default 0                                                                                                                                                  | Number of `count` submissions.                                                                                                                              |
+| `vetoed`               | boolean, default false                                                                                                                                              | Planned. Projection. True once any actor has blocked, where the step allows it.                                                                             |
+| `activated_at`         | timestamptz                                                                                                                                                         |                                                                                                                                                             |
+| `closed_at`            | timestamptz, nullable                                                                                                                                               |                                                                                                                                                             |
 
 Constraints (partial unique index: PostgreSQL-specific, isolated per ADR-0053):
 
 - `close_reason` and `closed_at` are set if and only if `status = 'closed'`.
-- Planned: `outcome` is null only when `close_reason = 'reverted'`. Otherwise it
-  is set. Today every closed activation has `outcome = 'ok'`.
+- Every closed activation has an `outcome`, today always `ok`.
 - `outcome` values match `kind`: user task outcomes for `user_task`, service
   outcomes for `service_task`.
 - **At most one open activation per step per run.** A partial unique index on
-  `(run_id, step_id)` where `status = 'open'`. Parallel branches have different
-  step ids, so they are not affected. Reverts close before they reopen, so they
-  are not affected either.
+  `(run_id, step_id)` where `status = 'open'` and `reverted_seq` is null.
+  Parallel branches have different step ids, so they are not affected. A step
+  that was set aside while open does not count.
 
 ### service_attempt
 
@@ -265,10 +265,8 @@ Planned. One row per call attempt (ADR-0021, ADR-0042).
 
 ### How the causal links are used
 
-- **Downstream of a target (planned, with reverts).** Walk
-  `parent_activation_id` from the target's successors, and close each open
-  activation found with `close_reason = 'reverted'`. This is the walk agreed in
-  the causal-link decision.
+- **What a revert sets aside** follows from the definition, not from these
+  links: the target and every step after it (ADR-0124).
 - **Start.** The first step's activation has no parent. Its `caused_by_seq` is
   the `RunStarted` sequence number.
 
@@ -276,12 +274,11 @@ Planned. One row per call attempt (ADR-0021, ADR-0042).
 
 - **Rounds are folded into activations (ADR-0044).** One table fewer, and votes
   attach to the activation.
-- **`close_reason` is kept separate from `outcome`.** A revert is not a routing
-  outcome, so the closed routing vocabulary (ADR-0029) does not gain a value for
-  it. The close reasons also record how a user task closed, so
-  `ActivationClosed` has a column to live in.
-- **Reverts open new activations (planned),** and `caused_by_seq` links each one
-  to the revert event.
+- **`close_reason` is kept separate from `outcome`.** The close reasons record
+  how a user task closed, so `ActivationClosed` has a column to live in. A
+  revert changes neither (ADR-0124).
+- **Reverts open new activations,** and `caused_by_seq` links each one to the
+  revert event.
 - **Projections are marked.** `count_total` can be rebuilt from submissions.
   `vetoed` is planned.
 

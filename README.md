@@ -58,6 +58,10 @@ tasks, shared tasks, parallel branches and optional forms.
 - Auditors and administrators can use `pwk runs replay RUN_ID` to compare the
   stored state with the state rebuilt from the definition and events. Replay
   reports differences without changing the run.
+- A run can go back to a finished step, with a reason. The steps that follow
+  from it are undone, other branches stand, and nothing is deleted. The person
+  who did it can undo it until someone works on it, and administrators can do so
+  later. See `pwk runs revert` and `pwk runs undo-revert`.
 - Administrators can cancel a running run, giving a reason with
   `pwk runs cancel RUN_ID --reason`. A cancelled run accepts no more work, and
   its waiting tasks disappear from every worklist. Administrators can archive a

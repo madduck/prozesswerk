@@ -506,31 +506,41 @@ process.
 - A name has 1 to 120 characters and must not be blank.
 - Each rename is recorded as `RunRenamed`, with the starter as actor (ADR-0102).
 
-**US-RUN-08. Reverting or reopening.** As a current actor, an actor of the
-previous step or the starter, I can send the process back to that step. As the
-starter, I can send it back to any earlier step, and I can reopen a completed
+**US-RUN-08. Reverting or reopening.** As someone on an open step, as whoever
+finished a step, or as the starter, I send the run back to a finished step with
+a reason, so a mistake is corrected where it was made. I can reopen a completed
 run the same way.
 
-- Returning work needs no special route. It does not terminate the run.
-- Only the owner can terminate a run unless the step explicitly offers that
-  action to the actor.
-- A revert records `RunReverted` with the target, the actor, a reason and
-  whether the run had completed.
-- The current activation closes. Its open tasks become unavailable, and
-  submissions already made stay in the log.
-- A new activation opens on the target, and its actors are notified.
-- The starter may revert the immediately preceding step in either capacity (as
-  its actor, or as process owner). Only the starter may revert further back
-  (ADR-0038).
-- A revert that would pass a `pw:reversible="false"` service task is refused for
-  everyone, and the refusal names the task (ADR-0039).
+- From an open step I can go back to any finished step that leads to it. After a
+  join I choose the branch, and the other branch keeps its result.
+- A step that I finished I can take back until a step directly after it is
+  finished. As the starter I can go back to any finished step.
+- I learn beforehand which steps would be undone.
+- That step and all that follow from it are set aside. Nothing is deleted.
+- The step opens again for its actors of today. If there are none, I am told.
+- Only the people concerned read the reason. Everyone on the run sees that it
+  went back, when and by whom (ADR-0124).
+- Planned: a revert that would pass a `pw:reversible="false"` service task is
+  refused for everyone, and the refusal names the task (ADR-0039).
+
+**US-RUN-27. Undoing a revert.** As the person who sent a run back, I undo that
+until someone has worked on it. As an administrator, I undo it later too, so a
+mistaken revert costs nobody their work.
+
+- Everything that was set aside counts again, and the same tasks wait again.
+- Work done since is set aside. I learn which steps that affects, and must give
+  a reason.
+- Only the latest revert can be undone, then the one before it.
+- If other branches moved on meanwhile, the run continues from there.
+- It is refused if a task would return to someone whose account is not active.
 
 **US-RUN-09. Resubmitting after a revert.** As an actor of a reopened step, I
 see my previous submission prefilled and can change it, so I do not start from
 scratch.
 
 - The prefill is my latest submission from the previous activation of this step.
-- If that data has been redacted, the form is empty and the page says so.
+- If the data cannot be read, the form starts empty and I can still do the task.
+- Planned, with redaction: the page says that my data has been redacted.
 - My new submission replaces the earlier one in the current view. The earlier
   submission stays in the log.
 

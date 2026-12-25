@@ -29,6 +29,7 @@ from ..schemas import (
     Preferences,
     RenameRun,
     ReplayReport,
+    RevertRun,
     RunProgress,
     RunStatus,
     RunTaskList,
@@ -36,6 +37,7 @@ from ..schemas import (
     StartRun,
     Submission,
     TaskView,
+    UndoRevert,
     WebhookDeclarationList,
     WebhookList,
     WebhookView,
@@ -405,6 +407,56 @@ def cancel_run(
         ) from None
     client.run(
         client.RunChange(f"runs/{run_id}/cancel", body, idempotency_key or uuid4()),
+        server,
+    )
+
+
+@runs.command("revert", help=_("Send a run back to a finished step."))
+def revert_run(
+    run_id: UUID,
+    step: Annotated[str, typer.Argument(help=_("The ID of the step to go back to."))],
+    reason: Annotated[str, typer.Option(help=_("Why the run goes back."))],
+    head_seq: Annotated[int, typer.Option(min=1)],
+    idempotency_key: UUID | None = None,
+    server: Server = None,
+) -> None:
+    """Send a run back and show it. `runs activations` shows the steps to choose."""
+    try:
+        body = RevertRun(target_step=step, reason=reason, head_seq=head_seq)
+    except ValueError:
+        raise typer.BadParameter(
+            _("Enter 1 to 1024 characters that are not all blank."),
+            param_hint="--reason",
+        ) from None
+    client.run(
+        client.RunChange(f"runs/{run_id}/revert", body, idempotency_key or uuid4()),
+        server,
+    )
+
+
+@runs.command("undo-revert", help=_("Undo the latest revert of a run."))
+def undo_revert(
+    run_id: UUID,
+    head_seq: Annotated[int, typer.Option(min=1)],
+    reason: Annotated[
+        str | None,
+        typer.Option(help=_("Needed if this sets work aside (administrators).")),
+    ] = None,
+    idempotency_key: UUID | None = None,
+    server: Server = None,
+) -> None:
+    """Bring back what the latest revert undid, and show the run."""
+    try:
+        body = UndoRevert(head_seq=head_seq, reason=reason)
+    except ValueError:
+        raise typer.BadParameter(
+            _("Enter 1 to 1024 characters that are not all blank."),
+            param_hint="--reason",
+        ) from None
+    client.run(
+        client.RunChange(
+            f"runs/{run_id}/revert/undo", body, idempotency_key or uuid4()
+        ),
         server,
     )
 

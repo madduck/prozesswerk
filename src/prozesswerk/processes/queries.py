@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from collections.abc import Collection, Sequence
+from typing import Literal
 from uuid import UUID
 
 from pydantic import AwareDatetime, TypeAdapter
@@ -19,8 +20,8 @@ from ..db.definitions import (
 )
 from ..db.identity import Group, GroupMembership, User
 from ..db.runs import Activation, Event, Run, RunAppointee, Task
-from . import cursors
-from .bpmn import BPMN, PW, parse_bpmn
+from . import cursors, reverts
+from .bpmn import BPMN, PW, Document, parse_bpmn
 from .execution import active_members
 from .forms import PERSON, POOL, task_forms, with_defaults
 from .graph import steps_in_order
@@ -89,6 +90,7 @@ def _declared_ahead(user_id: UUID) -> SelectOfScalar[UUID]:
     opened = exists().where(
         col(Activation.run_id) == col(Run.id),
         col(Activation.participant) == col(DefinitionParticipant.name),
+        col(Activation.reverted_seq).is_(None),
     )
     return (
         select(Run.id)
@@ -140,7 +142,11 @@ def _run_views(db: Session, rows: Sequence[Run]) -> list[schemas.RunView]:
         select(Activation, User)
         .outerjoin(Task, waiting)
         .outerjoin(User, col(User.id) == Task.actor_id)
-        .where(col(Activation.run_id).in_(running), Activation.status == "open")
+        .where(
+            col(Activation.run_id).in_(running),
+            Activation.status == "open",
+            col(Activation.reverted_seq).is_(None),
+        )
         .order_by(Activation.step_id, User.display_name, col(User.id))
     ):
         step = steps[activation.run_id].setdefault(
@@ -208,6 +214,7 @@ def runs(
             .join(Group, col(Group.id) == col(DefinitionParticipant.ref))
             .where(
                 col(Activation.status) == "open",
+                col(Activation.reverted_seq).is_(None),
                 col(Run.status) == "running",
                 col(DefinitionParticipant.kind) == "group",
                 col(Group.name) == team,
@@ -246,6 +253,92 @@ def run_detail(db: Session, user_id: UUID, run_id: UUID) -> schemas.RunView:
     return _run_views(db, [row])[0]
 
 
+def _status(
+    run: Run, opened: Activation
+) -> Literal["open", "done", "stopped", "reverted"]:
+    if opened.reverted_seq is not None:
+        return "reverted"
+    if opened.status == "closed":
+        return "done"
+    return "open" if run.status == "running" else "stopped"
+
+
+def _people(db: Session, ids: set[UUID]) -> dict[UUID, schemas.Person]:
+    return {
+        user.id: schemas.Person(id=user.id, display_name=user.display_name)
+        for user in db.exec(select(User).where(col(User.id).in_(ids)))
+    }
+
+
+def _revert_events(db: Session, run_id: UUID) -> list[Event]:
+    return list(
+        db.exec(
+            select(Event)
+            .where(
+                Event.run_id == run_id,
+                col(Event.type).in_(("RunReverted", "RevertUndone")),
+            )
+            .order_by(col(Event.seq))
+        )
+    )
+
+
+def _revert_views(
+    db: Session,
+    user_id: UUID,
+    run: Run,
+    document: Document,
+    activations: Sequence[Activation],
+    tasks: Sequence[Task],
+) -> list[schemas.RevertView]:
+    """Describe each revert to one reader, with the reason only if it concerns them."""
+    events = _revert_events(db, run.id)
+    if not events:
+        return []
+    names = {s.attrib["id"]: s.get("name") for s in steps_in_order(document)}
+    people = _people(db, {event.actor_id for event in events if event.actor_id})
+    undone = {e.payload["reverted_seq"]: e for e in events if e.type == "RevertUndone"}
+    last = reverts.latest(events)
+    admin = "Administrators" in effective_groups(db, user_id)
+    reads_all = user_id == run.starter_id or _oversight(db, user_id)
+    reopened = {
+        a.caused_by_seq
+        for a in activations
+        for task in tasks
+        if task.activation_id == a.id and task.actor_id == user_id
+    }
+    views = []
+    for event in events:
+        if event.type != "RunReverted":
+            continue
+        assert event.actor_id is not None
+        step = str(event.payload["target"])
+        discarded = (
+            reverts.discards(document, event, activations, tasks)
+            if event is last
+            else []
+        )
+        views.append(
+            schemas.RevertView(
+                by=people[event.actor_id],
+                at=event.recorded_at,
+                reason=str(event.payload["reason"])
+                if reads_all or event.actor_id == user_id or event.seq in reopened
+                else None,
+                step_id=step,
+                step_name=names[step],
+                undone_by=people[undoing]
+                if (entry := undone.get(event.seq)) and (undoing := entry.actor_id)
+                else None,
+                can_undo=event is last
+                and run.status in ("running", "completed")
+                and (admin or (event.actor_id == user_id and not discarded)),
+                discards=discarded,
+            )
+        )
+    return views
+
+
 def progress(db: Session, user_id: UUID, run_id: UUID) -> schemas.RunProgress:
     """Show how far a run is to everyone who can see it (ADR-0123)."""
     run = db.exec(
@@ -253,55 +346,54 @@ def progress(db: Session, user_id: UUID, run_id: UUID) -> schemas.RunProgress:
     ).one_or_none()
     if run is None or not visible(db, user_id, run_id):
         raise LookupError
-    xml = db.get_one(DefinitionAsset, (run.definition_id, "process.bpmn")).content
-    names = {
-        step.attrib["id"]: step.get("name") for step in steps_in_order(parse_bpmn(xml))
-    }
-    waiting: dict[UUID, list[schemas.Person]] = defaultdict(list)
-    done: dict[UUID, list[schemas.Contributor]] = defaultdict(list)
-    for task, user in db.exec(
-        select(Task, User)
-        .join(Activation, col(Activation.id) == Task.activation_id)
-        .join(User, col(User.id) == Task.actor_id)
-        .where(Activation.run_id == run_id)
-        .order_by(col(Task.submitted_seq).asc(), col(User.display_name), col(User.id))
-    ):
-        if task.status == "submitted":
-            done[task.activation_id].append(
-                schemas.Contributor(
-                    id=user.id,
-                    display_name=user.display_name,
-                    proxy=task.source == "proxy",
-                )
-            )
-        elif task.status == "waiting":
-            waiting[task.activation_id].append(
-                schemas.Person(id=user.id, display_name=user.display_name)
-            )
+    document = parse_bpmn(
+        db.get_one(DefinitionAsset, (run.definition_id, "process.bpmn")).content
+    )
+    names = {step.attrib["id"]: step.get("name") for step in steps_in_order(document)}
     order = {step: position for position, step in enumerate(names)}
     # Branches open at the same moment, so the flow decides between them.
     activations = sorted(
         db.exec(select(Activation).where(Activation.run_id == run_id)),
         key=lambda opened: (opened.activated_at, order[opened.step_id]),
     )
-    running = run.status == "running"
-    reached = {opened.step_id for opened in activations}
+    tasks = db.exec(
+        select(Task)
+        .join(Activation, col(Activation.id) == col(Task.activation_id))
+        .where(Activation.run_id == run_id)
+        .order_by(col(Task.submitted_seq))
+    ).all()
+    people = _people(db, {task.actor_id for task in tasks})
+    allowed = reverts.targets(document, run, activations, tasks, user_id)
+    current = reverts.current(activations)
     return schemas.RunProgress(
         items=[
             schemas.ActivationView(
                 id=opened.id,
                 step_id=opened.step_id,
                 step_name=names[opened.step_id],
-                status="done"
-                if opened.status == "closed"
-                else "open"
-                if running
-                else "stopped",
+                status=_status(run, opened),
                 activated_at=opened.activated_at,
                 closed_at=opened.closed_at,
                 deadline_at=opened.deadline_at,
-                waiting_on=waiting[opened.id],
-                done_by=done[opened.id],
+                waiting_on=sorted(
+                    (
+                        people[task.actor_id]
+                        for task in tasks
+                        if task.activation_id == opened.id and task.status == "waiting"
+                    ),
+                    key=lambda person: (person.display_name, person.id),
+                ),
+                done_by=[
+                    schemas.Contributor(
+                        **people[task.actor_id].model_dump(),
+                        proxy=task.source == "proxy",
+                    )
+                    for task in tasks
+                    if task.activation_id == opened.id and task.status == "submitted"
+                ],
+                undoes=allowed.get(opened.step_id)
+                if opened.reverted_seq is None
+                else None,
             )
             for opened in activations
         ],
@@ -309,10 +401,34 @@ def progress(db: Session, user_id: UUID, run_id: UUID) -> schemas.RunProgress:
         upcoming=[
             schemas.StepRef(id=step, name=name)
             for step, name in names.items()
-            if running and step not in reached
+            if run.status == "running" and step not in current
         ],
+        reverts=_revert_views(db, user_id, run, document, activations, tasks),
         head_seq=run.head_seq,
     )
+
+
+def _returns(
+    db: Session, rows: Sequence[tuple[Task, Activation, Run]]
+) -> dict[tuple[UUID, int | None], schemas.Returned]:
+    """Describe the reverts that opened these activations again."""
+    causes = {(run.id, a.caused_by_seq) for _, a, run in rows}
+    events = db.exec(
+        select(Event).where(
+            tuple_(col(Event.run_id), col(Event.seq)).in_(causes),
+            Event.type == "RunReverted",
+        )
+    ).all()
+    people = _people(db, {event.actor_id for event in events if event.actor_id})
+    return {
+        (event.run_id, event.seq): schemas.Returned(
+            by=people[event.actor_id],
+            at=event.recorded_at,
+            reason=str(event.payload["reason"]),
+        )
+        for event in events
+        if event.actor_id
+    }
 
 
 def run_tasks(
@@ -422,6 +538,7 @@ def _task_views(
     db: Session, rows: Sequence[tuple[Task, Activation, Run]]
 ) -> list[schemas.TaskView]:
     forms, labels = _definitions(db, {run.definition_id for _, _, run in rows})
+    returns = _returns(db, rows)
     views = []
     for task, activation, run in rows:
         name, text, inputs = labels[run.definition_id, activation.step_id]
@@ -442,6 +559,7 @@ def _task_views(
                     activation.date_defaults,
                 ),
                 inputs=inputs,
+                returned=returns.get((run.id, activation.caused_by_seq)),
             )
         )
     return views

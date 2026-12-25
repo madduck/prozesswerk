@@ -18,6 +18,8 @@ RUN_EVENT_TYPES = (
     "RunCancelled",
     "RunArchived",
     "RunRenamed",
+    "RunReverted",
+    "RevertUndone",
 )
 # The run events whose payload names a `step`.
 STEP_EVENT_TYPES = (
@@ -159,7 +161,7 @@ class Activation(SQLModel, table=True):
             "run_id",
             "step_id",
             unique=True,
-            postgresql_where=sa.text("status = 'open'"),
+            postgresql_where=sa.text("status = 'open' AND reverted_seq IS NULL"),
         ),
     )
     id: UUID = Field(default_factory=uuid4, primary_key=True)
@@ -168,6 +170,8 @@ class Activation(SQLModel, table=True):
     kind: str = Field(default="user_task", sa_type=sa.Text)
     parent_activation_id: UUID | None = Field(default=None, foreign_key="activation.id")
     caused_by_seq: int | None = None
+    # The event that set it aside. Null for the one that counts (ADR-0124).
+    reverted_seq: int | None = None
     status: str = Field(sa_type=sa.Text)
     close_reason: str | None = Field(default=None, sa_type=sa.Text)
     outcome: str | None = Field(default=None, sa_type=sa.Text)

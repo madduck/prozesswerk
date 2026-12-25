@@ -281,6 +281,15 @@ def test_t14_cli_covers_api_and_rotates(
     assert command("runs", "tasks", run_id) == {"items": [], "next_cursor": None}
     (written,) = command("runs", "activations", run_id)["items"]
     assert (written["step_id"], written["status"]) == ("write", "done")
+    reopened = command(
+        *("runs", "revert", run_id, "write", "--reason", "Typo"),
+        *("--head-seq", str(done["head_seq"])),
+    )
+    assert reopened["status"] == "running"
+    restored = command(
+        "runs", "undo-revert", run_id, "--head-seq", str(reopened["head_seq"])
+    )
+    assert restored["status"] == "completed"
     cancelled = command("runs", "start", definition_id)
     cancelled_id = str(cancelled["id"])
     resource_ids.add(cancelled_id)

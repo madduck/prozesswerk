@@ -1,6 +1,6 @@
 # ADR-0038: Reverting and reopening a run
 
-- **Status:** Accepted
+- **Status:** Accepted. Amended by ADR-0124.
 - **Specs:** `docs/processes.md`
 - **Date:** 2026-12-13
 
@@ -22,9 +22,11 @@ notified.
 
 Who may revert:
 
-- An actor on the current step may return work to the immediately preceding user
-  step. Its own actor and the starter retain their existing rights.
-- Any earlier step may be reverted only by the starter.
+- An actor on an open step may return work to any finished step that leads to
+  it.
+- Whoever finished a step may take it back until a step directly after it is
+  finished.
+- The starter may return the run to any finished step.
 
 A revert is refused if it would pass a service task marked
 `pw:reversible="false"` (ADR-0039). The refusal names that task.
@@ -37,6 +39,9 @@ are never repeated by a revert. Correcting them is outside the engine's scope.
 
 ## History
 
+- 2026-12-25: Amended by ADR-0124. Actors on an open step may go back further
+  than one step. The branches of a join, the undoing and the storage are decided
+  there.
 - 2026-12-16: Allow the current actor to return work without a special route.
   The restriction on irreversible service tasks still applies.
 
