@@ -18,6 +18,7 @@ from typer import _completion_shared  # Typer has no public completion API.
 from ..api.schemas import (
     CancelRun,
     Deliverables,
+    Directory,
     EventPage,
     LocalCredentials,
     RenameRun,
@@ -52,6 +53,11 @@ definitions = typer.Typer(
     no_args_is_help=True, help=_("Deploy and inspect process definitions.")
 )
 app.add_typer(definitions, name="definitions")
+directory = typer.Typer(
+    no_args_is_help=True,
+    help=_("List the people and groups that a process can name."),
+)
+app.add_typer(directory, name="directory")
 runs = typer.Typer(no_args_is_help=True, help=_("Start, follow and inspect runs."))
 app.add_typer(runs, name="runs")
 tasks = typer.Typer(no_args_is_help=True, help=_("List, show and submit your tasks."))
@@ -221,6 +227,18 @@ def list_definitions(
 ) -> None:
     """Show one page of deployed versions."""
     client.run(client.ListDefinitions(limit, cursor, startable), server)
+
+
+@directory.command("list", help=_("List active logins and group names."))
+def list_directory(
+    include_inactive: Annotated[
+        bool, typer.Option(help=_("Include deactivated accounts."))
+    ] = False,
+    server: Server = None,
+) -> None:
+    """Show the logins and groups a designer can name (ADR-0112)."""
+    params = {"include_inactive": str(include_inactive).lower()}
+    client.run(client.Get("directory", Directory, params), server)
 
 
 @definitions.command("show", help=_("Show a deployed definition."))

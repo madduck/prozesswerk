@@ -35,3 +35,5 @@ for designers, so it needs the same care as the other designer reads.
 ## History
 
 - 2026-12-25: Accepted.
+- 2026-12-25: `pwk directory list` added, with the same flag. The route no
+  longer has a CLI exemption.

@@ -87,6 +87,8 @@ def test_t14_cli_covers_api_and_rotates(
             assert set(request.url.params) <= {"limit", "after_seq"}
         elif path == "/api/v1/runs/{id}/tasks":
             assert set(request.url.params) <= {"limit", "cursor"}
+        elif path == "/api/v1/directory":
+            assert set(request.url.params) <= {"include_inactive"}
         else:
             assert not request.url.query
 
@@ -223,6 +225,9 @@ def test_t14_cli_covers_api_and_rotates(
         app, ["webhooks", "delete", "finance"], catch_exceptions=False
     )
     assert deleted.exit_code == 0, deleted.output
+    listed = command("directory", "list")
+    assert "jane" in [person["subject"] for person in listed["people"]]
+    assert "Administrators" in [group["name"] for group in listed["groups"]]
     started = command("runs", "start", definition_id)
     run_id = str(started["id"])
     resource_ids.add(run_id)
@@ -311,8 +316,6 @@ def test_t14_cli_covers_api_and_rotates(
         # Bundle downloads write a file for a browser. A CLI download command is planned.
         ("get", "/api/v1/definitions/{id}/bundle"),
         ("get", "/api/v1/definitions/{id}/xml"),
-        # Werkbank's process editor offers these names as choices. The CLI has no editor (ADR-0112).
-        ("get", "/api/v1/directory"),
     }
 
 

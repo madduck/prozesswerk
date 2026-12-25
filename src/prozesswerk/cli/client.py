@@ -54,6 +54,7 @@ from ..api.schemas import (
     Deliverables,
     DevicePoll,
     DeviceStart,
+    Directory,
     EventPage,
     LocalCredentials,
     Pending,
@@ -170,6 +171,7 @@ class Get:
         | ReplayReport
         | RunTaskList
         | Deliverables
+        | Directory
         | UserPage
         | GroupPage
         | WebhookList

@@ -13,6 +13,7 @@ from prozesswerk.cli import app
         ("users", "Manage local user accounts."),
         ("groups", "Manage groups and their memberships."),
         ("definitions", "Deploy and inspect process definitions."),
+        ("directory", "List the people and groups that a process can name."),
         ("runs", "Start, follow and inspect runs."),
         ("tasks", "List, show and submit your tasks."),
         ("sessions", "Manage user sessions."),
