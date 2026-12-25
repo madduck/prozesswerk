@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Literal
 from uuid import UUID
+from xml.etree.ElementTree import Element
 
 from sqlmodel import Session, select
 
@@ -13,12 +14,24 @@ from .bpmn import BPMN, PW, Document
 
 
 @dataclass(frozen=True)
-class Participant:
-    """A fixed reference, not a snapshot of the group’s members."""
+class Member:
+    """A person named in a people list, identified as a person is."""
 
-    kind: Literal["person", "group"]
-    ref: str
+    subject: str
+    provider: str
+
+
+@dataclass(frozen=True)
+class Participant:
+    """A fixed reference, not a snapshot of the group’s members.
+
+    A people list names its members instead of a group (ADR-0114).
+    """
+
+    kind: Literal["person", "group", "people"]
+    ref: str | None = None
     provider: str | None = None
+    members: tuple[Member, ...] = ()
 
 
 class UnknownParticipant(ValueError):
@@ -29,23 +42,38 @@ class UnknownParticipant(ValueError):
         self.participant = participant
 
 
+def _person(session: Session, provider: str | None, subject: str | None) -> UUID | None:
+    return session.exec(
+        select(Identity.user_id).where(
+            Identity.provider == provider,
+            Identity.subject == subject,
+        )
+    ).one_or_none()
+
+
 def bind_participants(
     session: Session, participants: Mapping[str, Participant]
-) -> dict[str, UUID]:
-    """Resolve each declaration to a stable ID, leaving membership to activation.
+) -> dict[str, UUID | tuple[UUID, ...]]:
+    """Resolve each declaration to stable IDs, leaving membership to activation.
+
+    A people list resolves to the sorted IDs of its distinct users.
 
     Raises:
-        ValueError: A named person or group is unknown.
+        ValueError: A named person, group or listed person is unknown.
     """
-    bindings = {}
+    bindings: dict[str, UUID | tuple[UUID, ...]] = {}
     for name, participant in participants.items():
+        if participant.kind == "people":
+            users = []
+            for member in participant.members:
+                user = _person(session, member.provider, member.subject)
+                if user is None:
+                    raise UnknownParticipant(name)
+                users.append(user)
+            bindings[name] = tuple(sorted(set(users)))
+            continue
         if participant.kind == "person":
-            target = session.exec(
-                select(Identity.user_id).where(
-                    Identity.provider == participant.provider,
-                    Identity.subject == participant.ref,
-                )
-            ).one_or_none()
+            target = _person(session, participant.provider, participant.ref)
         else:
             target = session.exec(
                 select(Group.id).where(Group.name == participant.ref)
@@ -54,6 +82,24 @@ def bind_participants(
             raise UnknownParticipant(name)
         bindings[name] = target
     return bindings
+
+
+def _members(doc: Document, nodes: list[Element]) -> tuple[Member, ...]:
+    """Read each member of a people list, refusing a repeated person and provider."""
+    found: list[Member] = []
+    for node in nodes:
+        subject = node.get("person", "")
+        provider = node.get("provider", "local")
+        member = Member(subject, provider)
+        if (
+            not set(node.attrib) <= {"person", "provider"}
+            or not subject.strip()
+            or not provider.strip()
+            or member in found
+        ):
+            raise doc.error("invalid_participant", node)
+        found.append(member)
+    return tuple(found)
 
 
 def declared_participants(doc: Document) -> Mapping[str, Participant]:
@@ -68,6 +114,12 @@ def declared_participants(doc: Document) -> Mapping[str, Participant]:
     declared = f"{extension}/{{{PW}}}participants/{{{PW}}}participant"
     for node in doc.process.findall(declared):
         name = node.get("name", "")
+        members = node.findall(f"{{{PW}}}member")
+        if members:
+            if set(node.attrib) != {"name"} or not name.strip() or name in participants:
+                raise doc.error("invalid_participant", node)
+            participants[name] = Participant("people", members=_members(doc, members))
+            continue
         kind: Literal["person", "group"] = (
             "person" if "person" in node.attrib else "group"
         )

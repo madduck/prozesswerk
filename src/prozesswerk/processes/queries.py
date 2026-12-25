@@ -11,7 +11,12 @@ from sqlmodel.sql.expression import SelectOfScalar
 
 from ..api import schemas
 from ..auth.groups import effective_groups
-from ..db.definitions import Definition, DefinitionAsset, DefinitionParticipant
+from ..db.definitions import (
+    Definition,
+    DefinitionAsset,
+    DefinitionMember,
+    DefinitionParticipant,
+)
 from ..db.identity import Group, GroupMembership, User
 from ..db.runs import Activation, Event, Run, RunAppointee, Task
 from . import cursors
@@ -74,6 +79,12 @@ def _declared_ahead(user_id: UUID) -> SelectOfScalar[UUID]:
     member_of = select(GroupMembership.group_id).where(
         GroupMembership.user_id == user_id
     )
+    listed = exists().where(
+        col(DefinitionMember.definition_id) == col(DefinitionParticipant.definition_id),
+        col(DefinitionMember.name) == col(DefinitionParticipant.name),
+        col(DefinitionMember.user_id) == user_id,
+    )
+    active = exists().where(col(User.id) == user_id, col(User.is_active).is_(True))
     opened = exists().where(
         col(Activation.run_id) == col(Run.id),
         col(Activation.participant) == col(DefinitionParticipant.name),
@@ -91,6 +102,7 @@ def _declared_ahead(user_id: UUID) -> SelectOfScalar[UUID]:
                 & (col(DefinitionParticipant.ref) == user_id),
                 (col(DefinitionParticipant.kind) == "group")
                 & col(DefinitionParticipant.ref).in_(member_of),
+                and_(col(DefinitionParticipant.kind) == "people", listed, active),
             ),
             ~opened,
         )

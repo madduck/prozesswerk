@@ -249,3 +249,42 @@ def test_field_actor_is_checked(actor: str, form: str, code: str) -> None:
     with pytest.raises(DefinitionError) as error:
         check_bundle(_chain(actor, form))
     assert error.value.code == code
+
+
+_FINANCE = '<pw:participant name="finance" group="Finance"/>'
+_PEOPLE = (
+    '<pw:participant name="finance">'
+    '<pw:member person="joe"/><pw:member person="emily"/>'
+    "</pw:participant>"
+)
+
+
+@pytest.mark.story("US-DES-10")
+def test_people_list_may_be_a_step_actor_and_start_the_process() -> None:
+    xml = _EXAMPLE.replace(_FINANCE, _PEOPLE).replace(
+        _RULE, '<pw:startRule kind="people" ref="finance"/>'
+    )
+    result = check_bundle(_archive(xml))
+    assert result.participants["finance"].kind == "people"
+
+
+@pytest.mark.story("US-DES-10")
+def test_start_rule_kind_must_match_the_people_list() -> None:
+    xml = _EXAMPLE.replace(_FINANCE, _PEOPLE).replace(
+        _RULE, '<pw:startRule kind="group" ref="finance"/>'
+    )
+    with pytest.raises(DefinitionError) as error:
+        check_bundle(_archive(xml))
+    assert error.value.code == "invalid_start_rule"
+
+
+@pytest.mark.story("US-DES-10")
+def test_members_belong_to_a_participant_only() -> None:
+    xml = _EXAMPLE.replace(
+        '<pw:actor source="participant" ref="finance"/>',
+        '<pw:actor source="participant" ref="finance">'
+        '<pw:member person="jane"/></pw:actor>',
+    )
+    with pytest.raises(DefinitionError) as error:
+        check_bundle(_archive(xml))
+    assert error.value.code == "unsupported_element"

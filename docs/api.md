@@ -158,8 +158,8 @@ After login, follow these steps:
 1. `GET /definitions?startable=true` lists the latest versions you may start.
    `POST /runs` takes `{"definition_id":"<uuid>"}` and optional `kickoff`
    values. Choose the latest version. The caller must satisfy the start rule
-   (`any_authenticated`, `person` or `group`). A superseded version returns 409.
-   An existing run keeps its original version.
+   (`any_authenticated`, `person`, `group` or `people`). A superseded version
+   returns 409. An existing run keeps its original version.
 2. `GET /runs` lists runs visible to you. `GET /runs/{id}` returns the current
    `status`, `head_seq` and `active_steps`. Each active step has its `id`, its
    `name` and `waiting_on`, the people whose tasks are still waiting (ADR-0071).

@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from prozesswerk.processes.bpmn import BPMN, PW, DefinitionError, parse_bpmn
-from prozesswerk.processes.participants import declared_participants
+from prozesswerk.processes.participants import Member, declared_participants
 
 
 def _example(declarations: str, assignment: str) -> bytes:
@@ -104,3 +104,79 @@ def test_reject_invalid_task_assignment(assignment: str, code: str) -> None:
         )
     assert error.value.code == code
     assert error.value.line == 4
+
+
+@pytest.mark.story("US-DES-10")
+def test_people_list_names_each_member() -> None:
+    """A people list names members by subject and provider, without a group (ADR-0114)."""
+    participants = declared_participants(
+        parse_bpmn(
+            _example(
+                '<pw:participant name="party"><pw:member person="jane"/>'
+                '<pw:member person="ben" provider="oidc:https://example.org"/>'
+                "</pw:participant>",
+                '<pw:actor source="participant" ref="party"/>',
+            )
+        )
+    )
+    party = participants["party"]
+    assert party.kind == "people"
+    assert party.ref is None
+    assert party.members == (
+        Member("jane", "local"),
+        Member("ben", "oidc:https://example.org"),
+    )
+
+
+@pytest.mark.story("US-DES-10")
+@pytest.mark.parametrize(
+    "declaration",
+    [
+        (
+            '<pw:participant name="party"><pw:member person="jane"/>'
+            '<pw:member person="jane"/></pw:participant>'
+        ),
+        (
+            '<pw:participant name="party"><pw:member person="jane" provider=" "/>'
+            "</pw:participant>"
+        ),
+        '<pw:participant name="party"><pw:member person=" "/></pw:participant>',
+        (
+            '<pw:participant name="party"><pw:member person="jane" group="Finance"/>'
+            "</pw:participant>"
+        ),
+        (
+            '<pw:participant name="party" person="jane"><pw:member person="ben"/>'
+            "</pw:participant>"
+        ),
+        (
+            '<pw:participant name="party" group="Finance"><pw:member person="ben"/>'
+            "</pw:participant>"
+        ),
+        '<pw:participant><pw:member person="jane"/></pw:participant>',
+        (
+            '<pw:participant name="party" group="Finance"/>'
+            '<pw:participant name="party"><pw:member person="jane"/></pw:participant>'
+        ),
+    ],
+)
+def test_reject_invalid_people_lists(declaration: str) -> None:
+    with pytest.raises(DefinitionError, match="invalid_participant"):
+        declared_participants(
+            parse_bpmn(_example(declaration, '<pw:actor source="starter"/>'))
+        )
+
+
+@pytest.mark.story("US-DES-10")
+def test_same_subject_under_two_providers_is_two_members() -> None:
+    participants = declared_participants(
+        parse_bpmn(
+            _example(
+                '<pw:participant name="party"><pw:member person="jane"/>'
+                '<pw:member person="jane" provider="oidc:https://example.org"/>'
+                "</pw:participant>",
+                '<pw:actor source="starter"/>',
+            )
+        )
+    )
+    assert len(participants["party"].members) == 2

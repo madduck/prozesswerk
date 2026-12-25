@@ -13,6 +13,7 @@ from ..auth.tokens import Access
 from ..db.definitions import (
     Definition,
     DefinitionAsset,
+    DefinitionMember,
     DefinitionParticipant,
     DefinitionStartRule,
 )
@@ -45,12 +46,18 @@ def active_members(db: Session, definition_id: UUID, participant: str) -> list[U
     users = select(User.id).where(col(User.is_active).is_(True))
     if binding.kind == "person":
         users = users.where(User.id == binding.ref)
-    else:
+    elif binding.kind == "group":
         users = (
             users.join(GroupMembership)
             .where(GroupMembership.group_id == binding.ref)
             .distinct()
         )
+    else:
+        listed = select(DefinitionMember.user_id).where(
+            DefinitionMember.definition_id == definition_id,
+            DefinitionMember.name == participant,
+        )
+        users = users.where(col(User.id).in_(listed))
     return list(db.exec(users.order_by(col(User.id))))
 
 
@@ -127,6 +134,11 @@ def startable(user_id: UUID) -> ColumnElement[bool]:
         col(GroupMembership.group_id) == col(DefinitionParticipant.ref),
         col(GroupMembership.user_id) == user_id,
     )
+    listed = exists().where(
+        col(DefinitionMember.definition_id) == col(DefinitionParticipant.definition_id),
+        col(DefinitionMember.name) == col(DefinitionParticipant.name),
+        col(DefinitionMember.user_id) == user_id,
+    )
     return exists().where(
         col(DefinitionStartRule.definition_id) == col(Definition.id),
         col(DefinitionParticipant.definition_id) == col(Definition.id),
@@ -137,6 +149,7 @@ def startable(user_id: UUID) -> ColumnElement[bool]:
                 col(DefinitionParticipant.ref) == user_id,
             ),
             and_(col(DefinitionParticipant.kind) == "group", member),
+            and_(col(DefinitionParticipant.kind) == "people", listed),
         ),
         exists().where(col(User.id) == user_id, col(User.is_active).is_(True)),
     )

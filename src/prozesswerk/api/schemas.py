@@ -20,7 +20,7 @@ from ..auth.fields import StoredText
 from ..config.auth import PASSWORD_MAX_LENGTH
 from ..config.oidc import Endpoint
 
-StartKind = Literal["any_authenticated", "group", "person"]
+StartKind = Literal["any_authenticated", "group", "people", "person"]
 
 
 def _storable(data: dict[str, object]) -> dict[str, object]:

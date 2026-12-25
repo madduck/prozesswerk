@@ -17,6 +17,7 @@ from sqlmodel import Session, SQLModel
 from prozesswerk.db.definitions import (
     Definition,
     DefinitionDeclaredWebhook,
+    DefinitionParticipant,
     DeploymentReceipt,
 )
 from prozesswerk.db.identity import Group, User
@@ -234,6 +235,14 @@ def _definition(session: Session) -> Definition:
     session.add(row)
     session.flush()
     return row
+
+
+def _people_list(session: Session) -> None:
+    definition = _definition(session)
+    session.add(
+        DefinitionParticipant(definition_id=definition.id, name="party", kind="people")
+    )
+    session.flush()
 
 
 def _restored_definition(session: Session) -> None:
@@ -595,6 +604,12 @@ _GUARDS = [
         id="0009-device-grants",
     ),
     pytest.param(
+        "0037",
+        _people_list,
+        "Cannot drop people lists",
+        id="0038-people-lists",
+    ),
+    pytest.param(
         "0012",
         _deployment_receipt,
         "Cannot drop deployment receipts",
@@ -808,3 +823,27 @@ def test_activation_deadline_is_nullable_and_removable(connection: Connection) -
     assert "deadline_at" not in {
         column["name"] for column in inspect(connection).get_columns("activation")
     }
+
+
+def test_people_list_upgrade_keeps_existing_participants(
+    connection: Connection,
+) -> None:
+    config = Config("alembic.ini")
+    config.attributes["connection"] = connection
+    command.upgrade(config, "0037")
+    connection.exec_driver_sql("""INSERT INTO "user" (id,display_name,is_active) VALUES
+      ('00000000-0000-0000-0000-000000000001','Jane',true)""")
+    connection.exec_driver_sql("""INSERT INTO definition (id,name,version,bundle_hash,deployed_by,deployed_at) VALUES
+      ('00000000-0000-0000-0000-000000000002','checklist',1,'a','00000000-0000-0000-0000-000000000001','2026-01-01T00:00:00Z')""")
+    connection.exec_driver_sql("""INSERT INTO definition_participant (definition_id,name,kind,ref) VALUES
+      ('00000000-0000-0000-0000-000000000002','jane','person','00000000-0000-0000-0000-000000000001')""")
+    command.upgrade(config, "0038")
+    assert inspect(connection).has_table("definition_member")
+    assert (
+        connection.exec_driver_sql(
+            "SELECT kind || ':' || ref::text FROM definition_participant"
+        ).scalar_one()
+        == "person:00000000-0000-0000-0000-000000000001"
+    )
+    command.downgrade(config, "0037")
+    assert not inspect(connection).has_table("definition_member")

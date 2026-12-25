@@ -17,6 +17,8 @@ from .webhooks import declared_webhooks
 _B = f"{{{BPMN}}}"
 _P = f"{{{PW}}}"
 _EXT = _B + "extensionElements"
+# The only child element each Power element may have; others have none.
+_CHILD = {_P + "participants": _P + "participant", _P + "participant": _P + "member"}
 _NODE = {"id", "name"}
 _ATTRIBUTES = {
     _B + "definitions": {"id", "name", "targetNamespace"},
@@ -29,6 +31,7 @@ _ATTRIBUTES = {
     _EXT: set[str](),
     _P + "participants": set[str](),
     _P + "participant": {"name", "person", "provider", "group"},
+    _P + "member": {"person", "provider"},
     _P + "actor": {"source", "ref", "step", "field"},
     _P + "startRule": {"kind", "ref"},
     _P + "label": {"action", "done"},
@@ -178,8 +181,7 @@ def check_bundle(raw: bytes) -> Checklist:
         ) or (node.tail or "").strip():
             raise doc.error("unexpected_text", node)
         if node.tag.startswith(_P) and any(
-            node.tag != _P + "participants" or child.tag != _P + "participant"
-            for child in node
+            child.tag != _CHILD.get(node.tag) for child in node
         ):
             raise doc.error("unsupported_element", node)
 

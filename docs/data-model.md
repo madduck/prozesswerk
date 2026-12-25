@@ -67,22 +67,32 @@ step exists.
 The declared participants of a definition (ADR-0052). Primary key
 `(definition_id, name)`.
 
-| Column | Type                    | Notes                                               |
-| ------ | ----------------------- | --------------------------------------------------- |
-| `name` | text                    | The participant name steps refer to.                |
-| `kind` | enum: `person`, `group` |                                                     |
-| `ref`  | uuid                    | User or group ID resolved at deployment (ADR-0052). |
+| Column | Type                              | Notes                                                                             |
+| ------ | --------------------------------- | --------------------------------------------------------------------------------- |
+| `name` | text                              | The participant name steps refer to.                                              |
+| `kind` | enum: `person`, `group`, `people` |                                                                                   |
+| `ref`  | uuid, nullable                    | User or group ID resolved at deployment (ADR-0052). Null for `people` (ADR-0114). |
+
+A `people` participant has a null `ref`, and the database refuses any other
+combination. Its users are in `definition_member`.
+
+### definition_member
+
+The users a people list names, bound at deployment (ADR-0114). Primary key
+`(definition_id, name, user_id)`. `(definition_id, name)` references
+`definition_participant`, so only a `people` participant has members. `user_id`
+references `user`.
 
 ### definition_start_rule
 
 Who may start a definition (ADR-0035). One row per rule. Rules are copied at
 deployment, so they never change for a given definition.
 
-| Column          | Type                                         | Notes                                                 |
-| --------------- | -------------------------------------------- | ----------------------------------------------------- |
-| `definition_id` | uuid, references `definition`                |                                                       |
-| `kind`          | enum: `group`, `person`, `any_authenticated` |                                                       |
-| `ref`           | text, nullable                               | Group name or username. Null for `any_authenticated`. |
+| Column          | Type                                                   | Notes                                           |
+| --------------- | ------------------------------------------------------ | ----------------------------------------------- |
+| `definition_id` | uuid, references `definition`                          |                                                 |
+| `kind`          | enum: `group`, `person`, `people`, `any_authenticated` |                                                 |
+| `ref`           | text, nullable                                         | Participant name. Null for `any_authenticated`. |
 
 Primary key: `id` (UUID). A unique constraint on `(definition_id, kind, ref)`
 treats nulls as equal. This permits one `any_authenticated` rule.

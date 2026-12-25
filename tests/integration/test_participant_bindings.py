@@ -45,3 +45,47 @@ def test_unknown_binding(session: Session, attr: str) -> None:
     )
     with pytest.raises(ValueError, match="unknown_participant:writer"):
         bind_participants(session, declared_participants(doc))
+
+
+@pytest.mark.story("US-DES-10")
+def test_people_list_binds_each_user_once(session: Session) -> None:
+    """Two identities of one user name that user once (ADR-0114)."""
+    jane = User(display_name="Jane")
+    ben = User(display_name="Ben")
+    session.add_all([jane, ben])
+    session.flush()
+    provider = "oidc:https://example.org"
+    session.add_all(
+        [
+            Identity(user_id=jane.id, provider="local", subject="jane"),
+            Identity(user_id=jane.id, provider=provider, subject="jane-remote"),
+            Identity(user_id=ben.id, provider=provider, subject="ben"),
+        ]
+    )
+    session.flush()
+    doc = parse_bpmn(
+        f'''<definitions xmlns="{BPMN}" xmlns:pw="{PW}"><process>
+    <extensionElements><pw:participants>
+      <pw:participant name="party">
+        <pw:member person="jane"/>
+        <pw:member person="jane-remote" provider="{provider}"/>
+        <pw:member person="ben" provider="{provider}"/>
+      </pw:participant>
+    </pw:participants></extensionElements></process></definitions>'''.encode()
+    )
+    bindings = bind_participants(session, declared_participants(doc))
+    assert bindings == {"party": tuple(sorted([jane.id, ben.id]))}
+
+
+@pytest.mark.story("US-DES-10")
+def test_unknown_member_of_a_people_list(session: Session) -> None:
+    session.add(User(display_name="Jane"))
+    session.flush()
+    doc = parse_bpmn(
+        f'''<definitions xmlns="{BPMN}" xmlns:pw="{PW}"><process>
+    <extensionElements><pw:participants>
+      <pw:participant name="party"><pw:member person="missing"/></pw:participant>
+    </pw:participants></extensionElements></process></definitions>'''.encode()
+    )
+    with pytest.raises(ValueError, match="unknown_participant:party"):
+        bind_participants(session, declared_participants(doc))

@@ -26,21 +26,45 @@ class Definition(SQLModel, table=True):
 
 
 class DefinitionParticipant(SQLModel, table=True):
-    """A participant bound to a user or group ID at deployment."""
+    """A participant bound to a user or group ID at deployment.
+
+    A people list has no ref; its users are in `DefinitionMember` (ADR-0114).
+    """
 
     __tablename__ = "definition_participant"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "(kind = 'people') = (ref IS NULL)", name="definition_participant_ref"
+        ),
+    )
     definition_id: UUID = Field(foreign_key="definition.id", primary_key=True)
     name: str = Field(sa_type=sa.Text, primary_key=True)
     kind: str = Field(
         sa_type=sa.Enum(
             "person",
             "group",
+            "people",
             native_enum=False,
             create_constraint=True,
             name="definition_participant_kind",
         )
     )
-    ref: UUID
+    ref: UUID | None = None
+
+
+class DefinitionMember(SQLModel, table=True):
+    """A user named by a people list, bound at deployment (ADR-0114)."""
+
+    __tablename__ = "definition_member"
+    __table_args__ = (
+        sa.ForeignKeyConstraint(
+            ["definition_id", "name"],
+            ["definition_participant.definition_id", "definition_participant.name"],
+        ),
+    )
+    definition_id: UUID = Field(primary_key=True)
+    name: str = Field(sa_type=sa.Text, primary_key=True)
+    user_id: UUID = Field(foreign_key="user.id", primary_key=True)
 
 
 class DefinitionStartRule(SQLModel, table=True):
@@ -62,6 +86,7 @@ class DefinitionStartRule(SQLModel, table=True):
         sa_type=sa.Enum(
             "group",
             "person",
+            "people",
             "any_authenticated",
             native_enum=False,
             create_constraint=True,

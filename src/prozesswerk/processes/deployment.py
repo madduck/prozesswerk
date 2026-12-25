@@ -17,6 +17,7 @@ from ..db.definitions import (
     Definition,
     DefinitionAsset,
     DefinitionDeclaredWebhook,
+    DefinitionMember,
     DefinitionParticipant,
     DefinitionStartRule,
     DeploymentReceipt,
@@ -142,15 +143,30 @@ def deploy(
                 definition_id=row.id, kind=rule.attrib["kind"], ref=rule.attrib["ref"]
             )
         )
-        for participant, ref in bindings.items():
-            db.add(
-                DefinitionParticipant(
-                    definition_id=row.id,
-                    name=participant,
-                    kind=checked.participants[participant].kind,
-                    ref=ref,
+        for participant, target in bindings.items():
+            kind = checked.participants[participant].kind
+            if isinstance(target, tuple):
+                db.add(
+                    DefinitionParticipant(
+                        definition_id=row.id, name=participant, kind=kind
+                    )
                 )
-            )
+                db.flush()
+                db.add_all(
+                    DefinitionMember(
+                        definition_id=row.id, name=participant, user_id=user
+                    )
+                    for user in target
+                )
+            else:
+                db.add(
+                    DefinitionParticipant(
+                        definition_id=row.id,
+                        name=participant,
+                        kind=kind,
+                        ref=target,
+                    )
+                )
         for webhook, events in checked.webhooks.items():
             db.add(
                 DefinitionDeclaredWebhook(

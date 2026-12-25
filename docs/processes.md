@@ -269,9 +269,9 @@ Sequence flow conditions are CEL. CEL is deterministic and not Turing-complete.
 
 ## Actors
 
-A definition declares its participants by name, each a person or a group
-(ADR-0052). Steps refer to participants by name. The declared participants are
-the complete set of people the process can involve.
+A definition declares its participants by name, each a person, a group or a
+people list (ADR-0052, ADR-0114). Steps refer to participants by name. The
+declared participants are the complete set of people the process can involve.
 
 ```xml
 <pw:participants>
@@ -280,16 +280,28 @@ the complete set of people the process can involve.
   <pw:participant name="joe" person="joe"/>
   <pw:participant name="alice" person="alice"/>
   <pw:participant name="emily" person="emily"/>
+  <pw:participant name="party">
+    <pw:member person="jane"/>
+    <pw:member person="ben" provider="oidc:https://example.org"/>
+  </pw:participant>
 </pw:participants>
 ```
 
-Participant names must be unique. Each participant names exactly one `person` or
-`group`. A bare `person` names a local username. For an OIDC subject, specify
-the provider, for example
+Participant names must be unique. Each participant names exactly one `person`,
+one `group`, or one or more `pw:member` children. A bare `person` names a local
+username. For an OIDC subject, specify the provider, for example
 `<pw:participant name="writer" person="123" provider="oidc:https://example.org"/>`.
 Deployment resolves the provider and subject to a user ID, or a group name to a
 group ID. Unknown references fail deployment. Group participants cannot name a
 provider. Only activation resolves the members.
+
+A people list names its members, not a group. It has no `person` or `group`
+attribute. Each `pw:member` names a `person`, and may name a `provider` (default
+`local`), as a participant does. Each member must be unique: the same person and
+provider may not appear twice. Deployment resolves each member to a user ID and
+fails on an unknown one. A people list does not follow changes to any group, and
+each active member acts as the person would. It is a fixed set, not a group with
+exclusions (ADR-0114).
 
 A user task has one `pw:actor`. Set `source="participant"` and `ref` to the
 participant name, not the group name or username. For `source="starter"`, omit

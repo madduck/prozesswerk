@@ -217,6 +217,16 @@ so that I do not mistype a username or group name.
   accounts too.
 - The list shows no sign-in or session data.
 
+**US-DES-10. Naming several people.** As a designer, I name a list of chosen
+people as one participant, without a group, so that a step goes to exactly those
+people.
+
+- Every listed person must exist at deployment. An unknown person fails the
+  deployment.
+- Each active listed person takes the steps that name the list, and may start a
+  run if the list is the start rule.
+- The list does not follow later changes to any group (ADR-0114).
+
 ## Running processes
 
 **US-RUN-01. Starting a run.** As a starter, I start a run of a definition and
