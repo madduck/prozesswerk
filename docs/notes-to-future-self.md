@@ -315,8 +315,8 @@ retention rule that requires it.
   and API separately.
 - **Update sockets.** Each socket holds its own database connection (ADR-0072).
   When open sockets approach the connection limit, share one listener per
-  process. An idle socket whose client vanished holds its connection until the
-  token expires.
+  process. A client that vanishes without closing holds its connection until the
+  server's ping times out or the token expires.
 - **Notice load.** Every socket receives every notice on the channel and checks
   access for each one. Oversight sockets get all of them (ADR-0091). Share one
   listener per process when this load matters.

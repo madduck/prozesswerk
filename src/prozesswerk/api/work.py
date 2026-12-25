@@ -1,5 +1,6 @@
 """Checklist commands and authorised views."""
 
+import asyncio
 import json
 from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta
@@ -159,10 +160,34 @@ def register_work(
         async with notices.listening(engine) as stream:
             # Accept only once listening, so a refetch after connect misses nothing.
             await ws.accept()
-            async for notice in stream:
-                # Re-check on every notice: access may have changed since connect.
-                if await run_in_threadpool(notified, access.user_id, notice.run_id):
-                    await ws.send_text(notice.model_dump_json())
+
+            async def forward() -> None:
+                async for notice in stream:
+                    # Re-check on every notice: access may have changed since connect.
+                    if await run_in_threadpool(notified, access.user_id, notice.run_id):
+                        await ws.send_text(notice.model_dump_json())
+
+            async def departure() -> None:
+                # Client messages have no meaning here. Reading them is the only
+                # way to learn that the client left or the server is stopping.
+                while (await ws.receive())["type"] != "websocket.disconnect":
+                    pass
+
+            sending = asyncio.create_task(forward())
+            leaving = asyncio.create_task(departure())
+            try:
+                await asyncio.wait(
+                    (sending, leaving), return_when=asyncio.FIRST_COMPLETED
+                )
+            finally:
+                # Also runs when the token expires, which cancels this handler.
+                gone = leaving.done()
+                sending.cancel()
+                leaving.cancel()
+                await asyncio.gather(sending, leaving, return_exceptions=True)
+        if gone:
+            return
+        await sending
         # The listener lost its connection: the client reconnects and refetches.
         await ws.close(code=1012)
 

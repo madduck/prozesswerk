@@ -331,3 +331,55 @@ def test_named_people_hear_about_the_run(
                     assert closed.value.rcvd.code == 1012
 
     asyncio.run(exercise())
+
+
+def _listeners(postgres: Engine) -> int:
+    with postgres.connect() as db:
+        return db.execute(
+            text(
+                "SELECT count(*) FROM pg_stat_activity"
+                " WHERE query = 'LISTEN pw_run' AND datname = :name"
+            ),
+            {"name": f"{postgres.url.database}_app"},
+        ).scalar_one()
+
+
+def test_closed_socket_frees_its_database_connection(
+    postgres: Engine, app_database: Engine
+) -> None:
+    app = create_app(app_database, AUTH, SESSIONS, clock=lambda: NOW)
+
+    async def exercise() -> None:
+        async with _serve(app) as host, _connect(host, uuid4()) as staying:
+            async with _connect(host, uuid4()) as leaving:
+                # The server ignores what a client sends, and stays connected.
+                await leaving.send("text")
+                await leaving.send(b"bytes")
+                await _nothing(leaving)
+                assert _listeners(postgres) == 2
+            async with asyncio.timeout(3):
+                while _listeners(postgres) > 1:
+                    await asyncio.sleep(0.05)
+            # Only the socket that closed lost its listener.
+            await _nothing(staying)
+            assert _listeners(postgres) == 1
+
+    asyncio.run(exercise())
+
+
+def test_server_stops_while_a_socket_is_open(
+    postgres: Engine, app_database: Engine
+) -> None:
+    app = create_app(app_database, AUTH, SESSIONS, clock=lambda: NOW)
+
+    async def exercise() -> None:
+        async with _serve(app) as host:
+            ws = await _connect(host, uuid4())
+        # `_serve` waits for the server and fails if it does not stop.
+        with pytest.raises(ConnectionClosedError) as closed:
+            await asyncio.wait_for(ws.recv(), timeout=3)
+        assert closed.value.rcvd is not None
+        assert closed.value.rcvd.code == 1012
+        assert _listeners(postgres) == 0
+
+    asyncio.run(exercise())

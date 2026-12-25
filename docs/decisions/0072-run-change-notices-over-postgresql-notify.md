@@ -52,3 +52,6 @@ stream exists.
   get notices for every run.
 - 2026-12-24: Amended by ADR-0106: a user declared for a step that is still
   ahead also gets notices for the run.
+- 2026-12-25: The server frees a socket's database connection as soon as the
+  client closes it, and open sockets no longer delay a server stop. Before, both
+  waited for the next notice or for the token to expire.
