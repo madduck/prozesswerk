@@ -52,7 +52,9 @@ TASK = {
 }
 
 
-@pytest.mark.parametrize("data", ["[1]", "{", '{"note": "a\\u0000b"}'])
+@pytest.mark.parametrize(
+    "data", ["[1]", "{", '{"note": "a\\u0000b"}', '{"note": "\\ud800"}', '{"n": NaN}']
+)
 def test_start_rejects_malformed_kickoff(data: str) -> None:
     """Refuse kickoff text that is not a storable JSON object, before any request."""
     result = CliRunner().invoke(app, ["runs", "start", ID, "--data", data])

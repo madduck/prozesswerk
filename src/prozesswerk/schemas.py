@@ -26,7 +26,11 @@ StartKind = Literal["any_authenticated", "group", "people", "person"]
 
 
 def _storable(data: dict[str, object]) -> dict[str, object]:
-    """Reject NUL in JSONB keys and strings, including nested values."""
+    """Reject values that Python parses from JSON but JSONB cannot hold.
+
+    These are NaN, infinity, unpaired surrogates and NUL, at any depth.
+    """
+    json.dumps(data, allow_nan=False, ensure_ascii=False).encode()
     pending: list[object] = [data]
     while pending:
         item = pending.pop()

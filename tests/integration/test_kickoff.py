@@ -14,6 +14,7 @@ from sqlalchemy import Engine, create_engine
 from sqlmodel import Session, select
 
 from prozesswerk.api import create_app
+from prozesswerk.api.problems import problem_type
 from prozesswerk.auth.tokens import issue_access
 from prozesswerk.db.identity import Group, GroupMembership, Identity, Source, User
 from prozesswerk.db.runs import DataRecord, Event, Run
@@ -86,6 +87,7 @@ class _Api:
         *,
         body: dict[str, object] | None = None,
         upload: bytes | None = None,
+        content: str | None = None,
     ) -> dict[str, Any]:
         token = issue_access(SESSIONS, self.users[name].id, uuid4(), at=NOW)
         headers = {
@@ -106,6 +108,13 @@ class _Api:
                         path,
                         content=upload,
                         headers={"Content-Type": "application/zip"},
+                    )
+                if content is not None:
+                    return await client.request(
+                        method,
+                        path,
+                        content=content,
+                        headers={"Content-Type": "application/json"},
                     )
                 return await client.request(method, path, json=body)
 
@@ -223,3 +232,28 @@ def test_replay_agrees_with_a_run_that_has_kickoff_data(api: _Api) -> None:
         body={"definition_id": definition["id"], "kickoff": {"note": "x"}},
     )["id"]
     assert api("alice", "GET", f"runs/{run}/replay")["mismatches"] == []
+
+
+@pytest.mark.story("US-RUN-01")
+@pytest.mark.parametrize("value", [r'"\ud800"', "NaN", "1e999"])
+@pytest.mark.parametrize("command", ["start", "submit"])
+def test_values_postgresql_cannot_store_are_refused(
+    api: _Api, command: str, value: str
+) -> None:
+    """Python’s JSON parser accepts these values, but JSONB does not."""
+    api("jane", "POST", "definitions", upload=_bundle(form=_FORM, variant="a"))
+    definition = api("jane", "GET", "definitions?limit=1")["items"][0]
+    if command == "start":
+        path = "runs"
+        content = (
+            f'{{"definition_id": "{definition["id"]}", "kickoff": {{"note": {value}}}}}'
+        )
+    else:
+        kickoff = {"note": "x", "first_participant": "jane"}
+        body = {"definition_id": definition["id"], "kickoff": kickoff}
+        run = api("jane", "POST", "runs", body=body)["id"]
+        (task,) = api("jane", "GET", f"tasks?run={run}")["items"]
+        path = f"tasks/{task['id']}/submissions"
+        content = f'{{"head_seq": {task["head_seq"]}, "data": {{"summary": {value}}}}}'
+    refused = api("jane", "POST", path, 422, content=content)
+    assert refused["type"] == problem_type("invalid_request")
