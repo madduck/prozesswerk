@@ -115,11 +115,11 @@ class DataRecord(SQLModel, table=True):
     created_at: datetime = Field(sa_type=sa.DateTime(timezone=True))
 
 
-class RunParticipant(SQLModel, table=True):
-    """A person named by a run's form, who may see the run (ADR-0092)."""
+class RunAppointee(SQLModel, table=True):
+    """A person picked in one of a run’s forms, who may see the run (ADR-0109)."""
 
-    __tablename__ = "run_participant"
-    __table_args__ = (sa.CheckConstraint("first_seq > 0", name="run_participant_seq"),)
+    __tablename__ = "run_appointee"
+    __table_args__ = (sa.CheckConstraint("first_seq > 0", name="run_appointee_seq"),)
     run_id: UUID = Field(foreign_key="run.id", primary_key=True)
     user_id: UUID = Field(foreign_key="user.id", primary_key=True)
     first_seq: int

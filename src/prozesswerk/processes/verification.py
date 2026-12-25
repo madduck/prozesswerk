@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from uuid import UUID
 
-from ..db.runs import Activation, Event, Run, RunParticipant, Task
+from ..db.runs import Activation, Event, Run, RunAppointee, Task
 from .bpmn import BPMN, PW, completion_rule, parse_bpmn
 from .director import replay
 
@@ -15,7 +15,7 @@ def compare(
     run: Run,
     activations: Sequence[Activation],
     tasks: Sequence[Task],
-    named_people: Sequence[RunParticipant],
+    appointees: Sequence[RunAppointee],
 ) -> list[str]:
     """Report divergent projections without reading live actors or form values."""
     document = parse_bpmn(xml)
@@ -240,6 +240,6 @@ def compare(
         t.id: t.model_dump() for t in assigned.values()
     }:
         problems.add("tasks")
-    if {(p.user_id, p.first_seq) for p in named_people} != set(named.items()):
+    if {(p.user_id, p.first_seq) for p in appointees} != set(named.items()):
         problems.add("participants")
     return sorted(problems)

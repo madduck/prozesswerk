@@ -17,7 +17,7 @@ from ..db.definitions import (
     DefinitionStartRule,
 )
 from ..db.identity import GroupMembership, User
-from ..db.runs import Activation, DataRecord, Event, Run, RunParticipant, Task
+from ..db.runs import Activation, DataRecord, Event, Run, RunAppointee, Task
 from . import notices
 from .bpmn import BPMN, PW, Document, completion_rule, parse_bpmn
 from .director import replay
@@ -516,10 +516,10 @@ def submit(
     task.source = source
     task.reason = proxy_reason
     known = set(
-        db.exec(select(RunParticipant.user_id).where(RunParticipant.run_id == run.id))
+        db.exec(select(RunAppointee.user_id).where(RunAppointee.run_id == run.id))
     )
     for user in sorted({UUID(u) for names in named.values() for u in names} - known):
-        db.add(RunParticipant(run_id=run.id, user_id=user, first_seq=run.head_seq))
+        db.add(RunAppointee(run_id=run.id, user_id=user, first_seq=run.head_seq))
     tasks = list(db.exec(select(Task).where(Task.activation_id == activation.id)))
     counted = sum(other.status == "submitted" for other in tasks)
     if counted < activation.completion_result:

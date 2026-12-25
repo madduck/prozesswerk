@@ -46,6 +46,7 @@ unknown references rather than assigning a similarly named identity.
 
 ## History
 
+- 2026-12-25: Run participants renamed to appointees (ADR-0109).
 - 2026-12-22: Amended by ADR-0092. Checklists accept the `starter` and `field`
   actor sources as well as declared participants. People named in a form join a
   run as run participants, not as declared participants.

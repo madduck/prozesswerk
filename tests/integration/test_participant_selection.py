@@ -8,7 +8,7 @@ import pytest
 from sqlmodel import Session, select
 
 from prozesswerk.db.identity import Group, GroupMembership, Source, User
-from prozesswerk.db.runs import Activation, Event, RunParticipant
+from prozesswerk.db.runs import Activation, Event, RunAppointee
 from prozesswerk.processes import queries
 
 from .test_kickoff import _Api, api  # noqa: F401
@@ -140,7 +140,7 @@ def test_named_people_and_the_chosen_lead_act_later(
 
     with Session(client.engine) as db:
         named = db.exec(
-            select(RunParticipant.user_id).where(RunParticipant.run_id == UUID(run_id))
+            select(RunAppointee.user_id).where(RunAppointee.run_id == UUID(run_id))
         ).all()
         submitted = db.exec(
             select(Event).where(

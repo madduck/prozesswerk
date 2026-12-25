@@ -17,12 +17,18 @@ activation. Table: `activation`.
 **Actor.** A person who can act on a user task. An actor is always a declared
 participant's member, the previous step's actor, or the starter (ADR-0052).
 
+**Appointee.** A person picked in a form for one run. They see the run and get
+its notices (ADR-0092, ADR-0109). Table: `run_appointee`.
+
 **Attempt (planned).** One call to a service step's tool, with a recorded start
 and outcome. A start with no outcome is an unknown outcome (ADR-0042).
 
 **Bundle.** A definition as uploaded: a zip containing `process.bpmn`,
 `templates/` and `assets/` (ADR-0048). A plain `process.bpmn` upload is a bundle
 of that one file (ADR-0088).
+
+**Candidate.** A person that a form offers as a choice: an active member of the
+form field's participant (ADR-0109).
 
 **Choice (planned).** One of the options an actor can pick on a user task, such
 as "Sign off" or "Raise a concern". Each choice has an engine behaviour:

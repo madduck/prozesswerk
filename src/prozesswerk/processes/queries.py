@@ -13,7 +13,7 @@ from ..api import schemas
 from ..auth.groups import effective_groups
 from ..db.definitions import Definition, DefinitionAsset, DefinitionParticipant
 from ..db.identity import Group, GroupMembership, User
-from ..db.runs import Activation, Event, Run, RunParticipant, Task
+from ..db.runs import Activation, Event, Run, RunAppointee, Task
 from . import cursors
 from .bpmn import BPMN, PW, parse_bpmn
 from .execution import active_members
@@ -41,7 +41,7 @@ def verify_run(db: Session, user_id: UUID, run_id: UUID) -> schemas.ReplayReport
     tasks = db.exec(
         select(Task).join(Activation).where(Activation.run_id == run_id)
     ).all()
-    named = db.exec(select(RunParticipant).where(RunParticipant.run_id == run_id)).all()
+    named = db.exec(select(RunAppointee).where(RunAppointee.run_id == run_id)).all()
     return schemas.ReplayReport(
         run_id=run_id,
         head_seq=len(history),
@@ -55,7 +55,7 @@ def _oversight(db: Session, user_id: UUID) -> bool:
 
 def _participant(user_id: UUID) -> ColumnElement[bool]:
     assigned = select(Activation.run_id).join(Task).where(Task.actor_id == user_id)
-    named = select(RunParticipant.run_id).where(RunParticipant.user_id == user_id)
+    named = select(RunAppointee.run_id).where(RunAppointee.user_id == user_id)
     return (
         (col(Run.starter_id) == user_id)
         | col(Run.id).in_(assigned)

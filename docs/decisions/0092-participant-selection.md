@@ -27,8 +27,8 @@ starter as an actor.
    field code, and it stores nothing. A chosen actor who cannot act is refused
    at submission. The run does not park, because the actor is present to correct
    the input (ADR-0021 still covers unattended failures).
-4. A person named in a pool or lead field becomes a run participant, recorded in
-   `run_participant`. Visibility and change notices use that one rule
+4. A person named in a pool or lead field becomes an appointee, recorded in
+   `run_appointee` (ADR-0109). Visibility and change notices use that one rule
    (ADR-0072).
 5. The assigned actor of a task sees the active members of each pool its form
    draws from, as `candidates` on `GET /tasks/{id}`. This widens ADR-0071, which
@@ -42,7 +42,7 @@ starter as an actor.
 ## Consequences
 
 A process can now name the team for a run and route a step to the lead the
-starter chose. Replay reads the named people from `run_participant` and from the
+starter chose. Replay reads the named people from `run_appointee` and from the
 submission events, so it does not depend on form values.
 
 Participants who are named learn the display names of the other members of the
@@ -57,4 +57,5 @@ Version 1 events keep their meaning. A missing `actor_source` reads as
 
 ## History
 
+- 2026-12-25: Run participants renamed to appointees (ADR-0109).
 - 2026-12-22: Accepted.

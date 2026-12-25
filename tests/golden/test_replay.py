@@ -7,7 +7,7 @@ from uuid import uuid4
 from sqlmodel import Session, col, select
 
 from prozesswerk.db.definitions import DefinitionAsset
-from prozesswerk.db.runs import Activation, Event, Run, RunParticipant, Task
+from prozesswerk.db.runs import Activation, Event, Run, RunAppointee, Task
 from prozesswerk.processes.verification import compare
 
 from .conftest import _USERS
@@ -29,7 +29,7 @@ def test_replay_diagnostics(process: Any) -> None:
         events = list(db.exec(select(Event).order_by(col(Event.seq))))
         activations = db.exec(select(Activation)).all()
         tasks = db.exec(select(Task)).all()
-        named = db.exec(select(RunParticipant)).all()
+        named = db.exec(select(RunAppointee)).all()
 
     def check(history: list[Event]) -> list[str]:
         return compare(xml, 1, history, run, activations, tasks, named)
@@ -39,7 +39,7 @@ def test_replay_diagnostics(process: Any) -> None:
     submitted = next(event for event in tampered if event.type == "TaskSubmitted")
     submitted.payload = {**submitted.payload, "schema_version": 2, "named": []}
     assert check(tampered) == ["events"]
-    stray = RunParticipant(run_id=run.id, user_id=uuid4(), first_seq=1)
+    stray = RunAppointee(run_id=run.id, user_id=uuid4(), first_seq=1)
     assert compare(xml, 1, events, run, activations, tasks, [stray]) == ["participants"]
     assert check(events[:-1]) == ["events"]
     assert check(events + [events[-1]]) == ["events"]
@@ -91,5 +91,5 @@ def _mismatches(scenario: Any) -> list[str]:
         events = list(db.exec(select(Event).order_by(col(Event.seq))))
         activations = db.exec(select(Activation)).all()
         tasks = db.exec(select(Task)).all()
-        named = db.exec(select(RunParticipant)).all()
+        named = db.exec(select(RunAppointee)).all()
     return compare(xml, 1, events, run, activations, tasks, named)

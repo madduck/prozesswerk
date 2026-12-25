@@ -32,9 +32,8 @@ term for an entity in a process.
 - Stored bundles that use the old syntax no longer deploy. No bundles are in
   use, so no conversion is provided.
 
-In run history, `participant` also names a person who takes part in a run
-(ADR-0071). A declared participant is the definition-time entry that such people
-are resolved from.
+A person picked in a form for one run is an appointee, not a participant
+(ADR-0109).
 
 ## Consequences
 
@@ -44,5 +43,7 @@ payloads are unchanged.
 
 ## History
 
+- 2026-12-25: Amended by ADR-0109. `participant` no longer also names a person
+  who takes part in a run.
 - 2026-12-20: Accepted. Renames the terms of ADR-0052 and ADR-0079 without
   changing their rules.

@@ -108,6 +108,7 @@ These drop nothing the engine cannot rebuild, or change no data:
 - Migration 0030 drops `definition_declared_webhook`, which the stored bundle
   rebuilds, and the PgQueuer job queue, which only holds hints. Notifications
   and bindings are guarded above.
+- Migration 0035 renames `run_appointee` back to `run_participant`.
 
 ## Consequences
 
@@ -124,6 +125,7 @@ downgrade needs a guard and a test in the same change.
 
 ## History
 
+- 2026-12-25: Migration 0035 listed. It only renames.
 - 2026-12-24: Migration 0034 listed. Restoring its constraint is the guard.
 - 2026-12-22: Accepted. Guards added to migrations 0002, 0003, 0004, 0007, 0012,
   0030 and 0031.

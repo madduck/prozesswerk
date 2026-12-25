@@ -181,10 +181,10 @@ Each activation tracks the work required for one step. Planned: if the step
 calls for a vote, the activation also holds its single voting round (ADR-0044,
 ADR-0062).
 
-### run_participant
+### run_appointee
 
-A person named by a run's form (ADR-0092). It is a projection of the `named`
-payload of `TaskSubmitted`, so it can be rebuilt from events.
+A person picked in one of a run's forms (ADR-0092, ADR-0109). It is a projection
+of the `named` payload of `TaskSubmitted`, so it can be rebuilt from events.
 
 | Column      | Type                    | Notes                                                   |
 | ----------- | ----------------------- | ------------------------------------------------------- |
