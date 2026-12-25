@@ -105,3 +105,19 @@ def test_literal() -> None:
     assert with_defaults(None, None) is None
     with pytest.raises(DefinitionError, match="invalid_form"):
         check_bundle(_bundle({**_DATE, "default": "2027-02-29"}))
+
+
+@pytest.mark.story("US-DES-02")
+def test_a_field_without_a_date_rule_gets_no_suggestion() -> None:
+    """A text field is skipped, and only the date field with a rule is suggested."""
+    checked = check_bundle(_bundle({**_DATE, _KEY: {"days_from_activation": 1}}))
+    form = {
+        "properties": {
+            "note": {"type": "string"},
+            "summary": {**_DATE, _KEY: {"days_from_activation": 1}},
+        }
+    }
+    defaults = date_defaults(
+        checked.document, form, datetime(2026, 3, 25, 23, 30, tzinfo=UTC)
+    )
+    assert defaults == {"summary": "2026-03-27"}
