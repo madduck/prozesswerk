@@ -6,7 +6,7 @@ from datetime import datetime
 from sqlmodel import Session, select
 
 from ..db.definitions import Definition, DefinitionDeclaredWebhook
-from ..db.notifications import Notification, WebhookBinding
+from ..db.notifications import Notification, usable_webhook
 from ..db.runs import RUN_EVENT_TYPES, STEP_EVENT_TYPES, Run
 from ..queue.jobs import enqueue_delivery
 from .bpmn import BPMN, PW, Document
@@ -52,8 +52,8 @@ def record_outbox(db: Session, run: Run, kind: str, step: object, at: datetime) 
     """Write one outbox row per declared webhook that receives this event.
 
     `step` is the step the event names, or None. Runs in the event's transaction.
-    A bound webhook also queues its delivery in that transaction. An unbound one
-    records `unbound`, so the gap stays visible (ADR-0049).
+    A webhook that exists also queues its delivery in that transaction. Any other
+    name records `unbound`, so the gap stays visible (ADR-0112).
     """
     with db.no_autoflush:
         declared = [
@@ -69,18 +69,18 @@ def record_outbox(db: Session, run: Run, kind: str, step: object, at: datetime) 
             return
         process = db.get_one(Definition, run.definition_id).name
         for hook in declared:
-            binding = db.get(WebhookBinding, (process, hook.name))
+            webhook = usable_webhook(db, process, hook.name)
             row = Notification(
                 channel="webhook",
                 run_id=run.id,
                 event_seq=run.head_seq,
                 process_name=process,
                 webhook_name=hook.name,
-                reason=None if binding else "unbound",
-                status="pending" if binding else "failed",
+                reason=None if webhook else "unbound",
+                status="pending" if webhook else "failed",
                 attempts=0,
                 created_at=at,
             )
             db.add(row)
-            if binding is not None:
+            if webhook is not None:
                 enqueue_delivery(db, row.id)

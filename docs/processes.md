@@ -133,10 +133,13 @@ The bundle names the webhook and its events, and nothing else:
   `invalid_webhook`, `unknown_webhook_step` or `duplicate_webhook`.
 
 Rule: what is versioned with the process is what the process does. Where it goes
-is deployment configuration. An administrator binds each name to an HTTPS URL
-with `webhook-bindings set` (ADR-0093). Changing the URL needs no new version.
-Until a binding exists, each matching event is recorded as an `unbound`
-notification and nothing is sent. See Notifications.
+is deployment configuration. A designer or administrator creates a webhook with
+that name in the deployment, with `webhooks create` or in Werkbank (ADR-0112).
+Several definitions can name the same webhook. Changing its URL needs no new
+version, and it applies to running runs too. Deployment succeeds without the
+webhook, and its answer lists the missing names in `unbound_webhooks`. Until the
+webhook exists, each matching event is recorded as an `unbound` notification and
+nothing is sent. See Notifications.
 
 ## BPMN approach
 
@@ -634,16 +637,22 @@ channel, in one slice (ADR-0093), with retries (ADR-0094). Email is planned.
   using the per-webhook secret. Receivers reject timestamps more than five
   minutes from their clock, which stops a captured message being replayed later.
   Built.
-- **Auth mode.** Bindings use `hmac`, which is built. Bearer mode is planned: a
-  bearer subscription would send a static token in `Authorization`, and it is
-  recorded as weaker. Both modes are over TLS only.
+- **Bearer token.** Every delivery is signed. A webhook can also send a static
+  token in `Authorization`, for receivers that cannot check signatures. That is
+  weaker. Both are sent over TLS only. Built (ADR-0112).
+- **Headers and query parameters.** A webhook can add its own, for example a
+  team name or an API key. Secret values are encrypted. Built (ADR-0112).
+- **Answer.** The engine reads the status code and ignores the body. Point a
+  webhook at an endpoint that answers at once, such as an asynchronous one. A
+  delivery that takes longer than ten seconds fails and is retried, so a slow
+  receiver can do its work more than once.
 - **Retries** are built (ADR-0094). A transient failure is retried after one,
   five and thirty minutes, each within 10 per cent. A terminal failure is not.
   Each failure is recorded on its outbox row with an error class, and the job
   fails in the queue's log. `NotificationFailed` is planned.
 - The webhook client refuses addresses in private, loopback and link-local
   ranges, after DNS resolution, to prevent server-side request forgery. The
-  check runs when a binding is set and again at delivery, and the connection
+  check runs when a webhook is saved and again at delivery, and the connection
   uses the checked address (T-21, ADR-0093). Built.
 - Planned: `NotificationSent` and `NotificationFailed` events, which record the
   channel and a delivery id, and never the body. Until they exist, the outbox
@@ -651,13 +660,14 @@ channel, in one slice (ADR-0093), with retries (ADR-0094). Email is planned.
 
 ### Webhooks
 
-Process webhooks come from declarations and bindings (ADR-0049). System webhooks
-are administrator subscriptions that receive system-log events (ADR-0043). The
+Definitions name the webhooks of the deployment (ADR-0112). System webhooks are
+administrator subscriptions that receive system-log events (ADR-0043). The
 system webhooks are planned.
 
 - **Event types.** A declared webhook names the event types it receives, and
   optionally the steps (ADR-0112).
-- **Scope.** A binding applies to one process, across all its versions.
+- **Scope.** Every definition can use a webhook, unless it is restricted to one
+  definition. It applies to all versions, including running runs.
 - **Payload.** Event metadata and payload as stored. Form values are never in
   the payload (ADR-0024).
 - **Envelope.** CloudEvents 1.0. `type` is `prozesswerk.<EventName>`, `subject`

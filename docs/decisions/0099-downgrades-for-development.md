@@ -40,35 +40,36 @@ command runs again.
 
 ### Guarded downgrades
 
-| Migration                   | What the downgrade drops                       | Guard                                           |
-| --------------------------- | ---------------------------------------------- | ----------------------------------------------- |
-| 0002                        | Users and groups, except the seeded group      | Refuses while a user or another group exists    |
-| 0003                        | System log (`system_event`)                    | Refuses while any event exists                  |
-| 0004                        | Sessions and spent refresh digests             | Refuses while any session or digest exists      |
-| 0005                        | Login failure counters (`login_failures`)      | Refuses while any counter exists                |
-| 0006                        | Revocation receipts                            | Refuses while any receipt exists                |
-| 0007                        | Encrypted provider credentials                 | Refuses while any credential exists             |
-| 0008                        | Unfinished login attempts                      | Refuses while any attempt exists                |
-| 0009                        | Unfinished device logins                       | Refuses while any device grant exists           |
-| 0012                        | Deployed definitions and their bundle records  | Refuses while any definition exists             |
-| 0013                        | Deployment receipts                            | Refuses while any receipt exists                |
-| 0014                        | Runs, events, activations, tasks, form values  | Refuses while any run exists                    |
-| 0015                        | Command receipts                               | Refuses while any receipt exists                |
-| 0019                        | Kickoff form values and `run.kickoff_ref`      | Refuses while a kickoff record exists           |
-| 0021                        | Proxy submission reasons                       | Refuses while a proxy submission exists         |
-| 0022                        | `GroupDeleted` events                          | Refuses while such an event exists              |
-| 0023                        | `UserReactivated` events                       | Constraint refuses while such an event exists   |
-| 0024                        | `DisplayNameChanged` events                    | Constraint refuses while such an event exists   |
-| 0025                        | Cancelled runs and `RunCancelled` events       | Refuses while either exists (ADR-0087)          |
-| 0026                        | Archived runs and `RunArchived` events         | Refuses while either exists (ADR-0087)          |
-| 0029                        | Voting closures (`close_reason = quorum`)      | Refuses while any closure exists                |
-| 0030                        | Notification history                           | Refuses while any notification exists           |
-| 0030                        | Webhook bindings and their sealed secrets      | Refuses while any binding exists                |
-| 0031                        | Activation deadlines                           | Refuses while any deadline is set               |
-| 0032                        | Run names and rename events                    | Refuses while any run is named or renamed       |
-| 0034                        | Permission for versions to share a bundle hash | Constraint refuses while two versions share one |
-| 0036                        | Webhook step filters                           | Constraint refuses while a declaration has one  |
-| 0013, 0015–0018, 0027, 0028 | Event and activation rule narrowing            | Constraint refuses while such rows exist        |
+| Migration                         | What the downgrade drops                       | Guard                                           |
+| --------------------------------- | ---------------------------------------------- | ----------------------------------------------- |
+| 0002                              | Users and groups, except the seeded group      | Refuses while a user or another group exists    |
+| 0003                              | System log (`system_event`)                    | Refuses while any event exists                  |
+| 0004                              | Sessions and spent refresh digests             | Refuses while any session or digest exists      |
+| 0005                              | Login failure counters (`login_failures`)      | Refuses while any counter exists                |
+| 0006                              | Revocation receipts                            | Refuses while any receipt exists                |
+| 0007                              | Encrypted provider credentials                 | Refuses while any credential exists             |
+| 0008                              | Unfinished login attempts                      | Refuses while any attempt exists                |
+| 0009                              | Unfinished device logins                       | Refuses while any device grant exists           |
+| 0012                              | Deployed definitions and their bundle records  | Refuses while any definition exists             |
+| 0013                              | Deployment receipts                            | Refuses while any receipt exists                |
+| 0014                              | Runs, events, activations, tasks, form values  | Refuses while any run exists                    |
+| 0015                              | Command receipts                               | Refuses while any receipt exists                |
+| 0019                              | Kickoff form values and `run.kickoff_ref`      | Refuses while a kickoff record exists           |
+| 0021                              | Proxy submission reasons                       | Refuses while a proxy submission exists         |
+| 0022                              | `GroupDeleted` events                          | Refuses while such an event exists              |
+| 0023                              | `UserReactivated` events                       | Constraint refuses while such an event exists   |
+| 0024                              | `DisplayNameChanged` events                    | Constraint refuses while such an event exists   |
+| 0025                              | Cancelled runs and `RunCancelled` events       | Refuses while either exists (ADR-0087)          |
+| 0026                              | Archived runs and `RunArchived` events         | Refuses while either exists (ADR-0087)          |
+| 0029                              | Voting closures (`close_reason = quorum`)      | Refuses while any closure exists                |
+| 0030                              | Notification history                           | Refuses while any notification exists           |
+| 0030                              | Webhook bindings and their sealed secrets      | Refuses while any binding exists                |
+| 0031                              | Activation deadlines                           | Refuses while any deadline is set               |
+| 0032                              | Run names and rename events                    | Refuses while any run is named or renamed       |
+| 0034                              | Permission for versions to share a bundle hash | Constraint refuses while two versions share one |
+| 0037                              | Webhooks and their secrets                     | Refuses while any webhook exists                |
+| 0036                              | Webhook step filters                           | Constraint refuses while a declaration has one  |
+| 0013, 0015–0018, 0027, 0028, 0037 | Event and activation rule narrowing            | Constraint refuses while such rows exist        |
 
 Migrations 0023 and 0024 keep only the constraint check. Their tests pin the
 `IntegrityError` for the constraint name, so an explicit check would change that

@@ -8,18 +8,18 @@ from base64 import b64decode, b64encode
 from collections.abc import Callable
 from datetime import datetime
 from hashlib import sha256
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import quote, urlencode, urlsplit, urlunsplit
 from uuid import UUID
 
 import httpx2
 from sqlalchemy import Engine
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from ..auth.credentials import CredentialKeys
-from ..db.notifications import Notification, WebhookBinding
+from ..db.notifications import Notification, WebhookValue, usable_webhook
 from ..db.runs import Event
 from ..queue.jobs import enqueue_delivery
-from .bindings import SECRET_PREFIX, UnreadableBinding, open_secret
+from .registry import SECRET_PREFIX, UnreadableSecret, open_value
 from .retries import is_retryable, retry_wait
 from .targets import Resolver, Unresolvable, UnsafeTarget, public_addresses
 
@@ -60,6 +60,13 @@ def envelope(process: str, webhook: str, event: Event) -> bytes:
     return json.dumps(document, separators=(",", ":"), sort_keys=True).encode()
 
 
+def _with_query(url: str, query: list[tuple[str, str]]) -> str:
+    """Add the query parameters of the webhook after those of its URL."""
+    parts = urlsplit(url)
+    added = [parts.query, urlencode(query, quote_via=quote)]
+    return parts._replace(query="&".join(filter(None, added))).geturl()
+
+
 def _pinned(url: str, address: str) -> str:
     """Name the checked address, so the connection cannot resolve elsewhere."""
     parts = urlsplit(url)
@@ -77,24 +84,28 @@ def _post(
 ) -> int:
     """Post to the first public address of the host, keeping the name for TLS.
 
+    The request goes to the transport, not through a client. A client logs the
+    whole URL, which can contain secrets, and could follow redirects.
+
     Raises:
         UnsafeTarget: The host does not resolve only to public addresses.
     """
     parts = urlsplit(url)
     host = parts.hostname or ""
     address = public_addresses(host, resolve)[0]
-    with httpx2.Client(
-        transport=transport,
-        timeout=TIMEOUT_SECONDS,
-        follow_redirects=False,
-        trust_env=False,
-    ) as client:
-        response = client.post(
-            _pinned(url, address),
-            content=body,
-            headers={**headers, "Host": parts.netloc},
-            extensions={"sni_hostname": host},
-        )
+    request = httpx2.Request(
+        "POST",
+        _pinned(url, address),
+        content=body,
+        headers={**headers, "Host": parts.netloc},
+        extensions={
+            "sni_hostname": host,
+            "timeout": httpx2.Timeout(TIMEOUT_SECONDS).as_dict(),
+        },
+    )
+    with transport or httpx2.HTTPTransport(trust_env=False) as sender:
+        response = sender.handle_request(request)
+        response.close()
     return response.status_code
 
 
@@ -123,31 +134,41 @@ def deliver(
         if row is None or row.status != "pending":
             return
         process, webhook = row.process_name, row.webhook_name
-        binding = db.get(WebhookBinding, (process, webhook))
-        if binding is None:
+        target = usable_webhook(db, process, webhook)
+        if target is None:
             row.status = "failed"
             row.reason = "unbound"
             db.commit()
             return
         event = db.get_one(Event, (row.run_id, row.event_seq))
         body = envelope(process, webhook, event)
-        url, key_id, sealed = (
-            binding.url,
-            binding.key_id,
-            binding.secret_ciphertext,
-        )
+        url = target.url
+        stored = db.exec(
+            select(WebhookValue).where(WebhookValue.webhook_name == webhook)
+        ).all()
+        db.expunge_all()
     timestamp = int(clock().timestamp())
     delivery_id = str(notification_id)
     try:
-        secret = open_secret(keys, process, webhook, key_id, sealed)
+        values = {(row.kind, row.name): open_value(keys, row) for row in stored}
         headers = {
+            name: value for (kind, name), value in values.items() if kind == "header"
+        }
+        if ("bearer", "") in values:
+            headers["Authorization"] = f"Bearer {values['bearer', '']}"
+        headers |= {
             "Content-Type": "application/cloudevents+json",
             "webhook-id": delivery_id,
             "webhook-timestamp": str(timestamp),
-            "webhook-signature": sign(secret, delivery_id, timestamp, body),
+            "webhook-signature": sign(
+                values["signing", ""], delivery_id, timestamp, body
+            ),
         }
-        status = _post(url, resolve, transport, headers, body)
-    except UnreadableBinding as exc:
+        query = [
+            (name, value) for (kind, name), value in values.items() if kind == "query"
+        ]
+        status = _post(_with_query(url, query), resolve, transport, headers, body)
+    except UnreadableSecret as exc:
         logger.error("%s", exc)
         error: str | None = "secret"
     except Unresolvable:

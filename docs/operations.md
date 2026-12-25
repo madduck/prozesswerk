@@ -65,14 +65,14 @@ reads flags, then environment, then `config.toml` (`ClientSettings`, in
 
 ## Secrets
 
-| Secret                          | Used for                                                                                                              | Rotation                                                   |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| Encryption key (master)         | Encrypts OIDC provider refresh tokens (ADR-0058) and webhook secrets (ADR-0093, ADR-0096). Bearer tokens are planned. | See below                                                  |
-| Session signing secret          | HS256 for engine tokens (ADR-0007).                                                                                   | Overlap of one access token lifetime, 5 minutes (ADR-0006) |
-| Webhook secrets                 | Signing per binding (ADR-0093).                                                                                       | Not built. Delete the binding and set it again.            |
-| Bearer tokens                   | Per binding, where chosen (planned).                                                                                  | Per binding                                                |
-| SMTP credentials                | Email relay.                                                                                                          | Per the relay's policy                                     |
-| Identity provider client secret | If the confidential client is used.                                                                                   | Per the identity provider's policy                         |
+| Secret                               | Used for                                                                                   | Rotation                                                   |
+| ------------------------------------ | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| Encryption key (master)              | Encrypts OIDC provider refresh tokens (ADR-0058) and webhook secrets (ADR-0096, ADR-0112). | See below                                                  |
+| Session signing secret               | HS256 for engine tokens (ADR-0007).                                                        | Overlap of one access token lifetime, 5 minutes (ADR-0006) |
+| Webhook secrets                      | Signing, for each webhook (ADR-0112).                                                      | Not built. Delete the webhook and create it again.         |
+| Webhook tokens and secret parameters | Sent to the receiver, where set (ADR-0112).                                                | Set a new value with `webhooks change`                     |
+| SMTP credentials                     | Email relay.                                                                               | Per the relay's policy                                     |
+| Identity provider client secret      | If the confidential client is used.                                                        | Per the identity provider's policy                         |
 
 ### Encryption keys
 
@@ -81,56 +81,61 @@ keys come from the secret store at startup and are never written to the
 database. Each ciphertext records the key ID that encrypted it, stored next to
 the ciphertext.
 
-- The secrets ring seals webhook binding secrets. Set
-  `PROZESSWERK_SECRETS__ACTIVE` to the ID of the key for new secrets, and
-  `PROZESSWERK_SECRETS__KEYS` to a secret JSON object that maps key IDs to keys.
-  Webhook binding routes exist only while this ring is set. An identity provider
-  is not needed.
+- The secrets ring seals webhook secrets. Set `PROZESSWERK_SECRETS__ACTIVE` to
+  the ID of the key for new secrets, and `PROZESSWERK_SECRETS__KEYS` to a secret
+  JSON object that maps key IDs to keys. Webhook routes exist only while this
+  ring is set. An identity provider is not needed.
 - The federation ring seals OIDC provider refresh tokens. Its variables are
   `PROZESSWERK_FEDERATION__KEYS__ACTIVE` and
   `PROZESSWERK_FEDERATION__KEYS__KEYS` (see OIDC below).
 
 Each key is 32 random bytes, encoded in base64. Create one with
 `openssl rand -base64 32`. The server refuses to start with an invalid ring. If
-the secrets ring is not set, the server logs `Webhook bindings are off` at
-startup and does not serve the binding routes.
+the secrets ring is not set, the server logs `Webhooks are off` at startup and
+does not serve the webhook routes.
 
-#### Re-binding after the secrets ring is set
+#### Upgrading from webhook bindings
 
-Earlier versions sealed binding secrets under the federation ring. The secrets
-ring cannot open them. Their deliveries fail with error class `secret`, and the
-server log names each binding. Re-bind every such binding:
+Migration `0037` replaces webhook bindings with shared webhooks (ADR-0112). It
+deletes the bindings, because their secrets cannot be moved. It does not copy
+their URLs, so write them down first:
 
-1. Set `PROZESSWERK_SECRETS__ACTIVE` and `PROZESSWERK_SECRETS__KEYS`, then
-   restart the server.
-2. For each binding, run `pwk webhook-bindings remove PROCESS NAME`, then
-   `pwk webhook-bindings set PROCESS NAME --url URL`.
-3. Give the new secret, which `set` prints once, to the receiver. The old secret
-   stops working.
+1. Before the upgrade, run `pwk webhook-bindings list` and keep the output.
+2. Upgrade the engine and the database.
+3. Create each webhook with `pwk webhooks create NAME --url URL`. If two
+   processes used the same name for different URLs, give one of them a new name
+   and deploy its definition again.
+4. Give each receiver the new secret, which `create` prints once.
+5. Run `pwk webhooks declared`. Make sure that no name is `unbound`.
 
-Changing only the URL keeps the sealed secret, so it does not repair a binding.
+Until a webhook exists, its events are recorded as `unbound`. They are not sent
+later.
 
 #### Rotating the secrets ring
 
-Rotation adds a key. It does not yet re-encrypt existing bindings.
+Rotation adds a key. It does not yet re-encrypt existing secrets.
 
 1. Add the new key to `PROZESSWERK_SECRETS__KEYS`, set
    `PROZESSWERK_SECRETS__ACTIVE` to its ID, and restart. Keep the old key, so
-   existing bindings still open. New secrets use the new key.
-2. Check whether any binding still uses the old ID. In the database, run
-   `SELECT process_name, webhook_name FROM webhook_binding WHERE key_id = 'OLD_ID';`
-3. When that returns no rows, remove the old key from
+   existing secrets still open. New secrets use the new key.
+2. Find the secrets that still use the old ID. In the database, run
+   `SELECT webhook_name, kind, name FROM webhook_value WHERE key_id = 'OLD_ID';`
+3. Set each `bearer`, `header` and `query` secret again with
+   `pwk webhooks change`. For a `signing` secret, delete the webhook and create
+   it again.
+4. When the query returns no rows, remove the old key from
    `PROZESSWERK_SECRETS__KEYS` and restart.
 
-A binding that still uses a removed key cannot be opened. Re-bind it as above.
-The planned re-encryption job will replace steps 2 and the re-binding. It will
-also record the retirement in the system log, as ADR-0054 asks. Until then, no
-log entry records a retirement.
+If a secret uses a key that is no longer in the ring, its deliveries fail with
+error class `secret`. The server log names the webhook and the secret. Set the
+secret again as in step 3. The planned re-encryption job will replace steps 2
+and 3. It will also record the retirement in the system log, as ADR-0054 asks.
+Until then, no log entry records a retirement.
 
 ### Outbound webhook targets
 
-A binding's host must resolve only to public addresses (T-21). The engine checks
-the answers when a binding is set, and again at delivery, and connects only to
+A webhook's host must resolve only to public addresses (T-21). The engine checks
+the answers when a webhook is saved, and again at delivery, and connects only to
 an address it has checked. Private, link-local and other non-public addresses
 are refused. Loopback addresses are refused unless the
 [development flag](#development-flag) is on. URLs must use HTTPS, with no
@@ -516,9 +521,10 @@ restart the engine to remove that access.
 
 When the flag is on, a webhook target may also resolve to loopback: `localhost`,
 `127.0.0.1` or `::1`. Private, link-local and other non-public addresses stay
-refused. Deliveries still use HTTPS. An administrator can then bind a webhook to
-a service on the same machine, such as a database or admin port. The engine
-cannot tell what listens there, so use this only with a development server.
+refused. Deliveries still use HTTPS. A designer or administrator can then point
+a webhook at a service on the same machine, such as a database or admin port.
+The engine cannot tell what listens there, so use this only with a development
+server.
 
 ## Decisions
 

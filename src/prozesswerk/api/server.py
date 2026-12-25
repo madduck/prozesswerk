@@ -51,7 +51,7 @@ def create_server() -> FastAPI:
     settings = ServerSettings()
     if settings.secrets is None:
         logger.warning(
-            "Webhook bindings are off: set PROZESSWERK_SECRETS__ACTIVE and "
+            "Webhooks are off: set PROZESSWERK_SECRETS__ACTIVE and "
             "PROZESSWERK_SECRETS__KEYS."
         )
     engine = database_engine()

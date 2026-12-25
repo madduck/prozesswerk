@@ -10,6 +10,7 @@ from zipfile import ZipFile
 import pytest
 from sqlmodel import Session, select
 
+from prozesswerk.api.schemas import DefinitionView
 from prozesswerk.auth.sessions import RequestConflict
 from prozesswerk.db.audit import SystemEvent, SystemEventType
 from prozesswerk.db.definitions import DefinitionAsset, DefinitionParticipant
@@ -44,6 +45,11 @@ def designer(session: Session) -> GroupMembership:
     return grant
 
 
+def _stored(deployed: DefinitionView) -> DefinitionView:
+    """Drop the webhook warnings, which only the answer to a deployment has."""
+    return deployed.model_copy(update={"unbound_webhooks": None})
+
+
 @pytest.mark.story("US-DES-01")
 def test_versions(session: Session, designer: GroupMembership) -> None:
     actor, key = designer.user_id, uuid4()
@@ -75,7 +81,7 @@ def test_versions(session: Session, designer: GroupMembership) -> None:
     assert deploy(session, actor, raw, key, _AT + _TTL / 2, _TTL) == first
     assert deploy(session, actor, changed, key, _AT + _TTL, _TTL) == second
     session.expire_all()
-    assert show(session, first.id) == first
+    assert show(session, first.id) == _stored(first)
     events = session.exec(
         select(SystemEvent).where(
             SystemEvent.type == SystemEventType.DefinitionDeployed
@@ -84,10 +90,10 @@ def test_versions(session: Session, designer: GroupMembership) -> None:
     assert len(events) == 2
     assert all(event.actor == str(actor) for event in events)
     result = page(session, 1, None)
-    assert result.items == [second]
+    assert result.items == [_stored(second)]
     assert result.next_cursor == second.id
     last = page(session, 1, result.next_cursor)
-    assert last.items == [first]
+    assert last.items == [_stored(first)]
     assert last.next_cursor is None
 
 
@@ -105,7 +111,7 @@ def test_restore_older_content(session: Session, designer: GroupMembership) -> N
     assert fourth.version == 4
     # A retry reports its own result and does not restore the content again.
     assert deploy(session, actor, old, key, _AT, _TTL) == restored
-    assert page(session, 1, None, startable_by=actor).items == [fourth]
+    assert page(session, 1, None, startable_by=actor).items == [_stored(fourth)]
 
 
 @pytest.mark.story("US-DIS-07")

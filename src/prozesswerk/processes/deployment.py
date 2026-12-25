@@ -21,6 +21,7 @@ from ..db.definitions import (
     DefinitionStartRule,
     DeploymentReceipt,
 )
+from ..db.notifications import usable_webhook
 from .bpmn import BPMN, PW, parse_bpmn
 from .bundle import add_files
 from .checklist import Checklist, check_bundle
@@ -76,6 +77,18 @@ def _latest(db: Session, name: str, base: Base) -> Definition | None:
     return latest
 
 
+def _with_unbound(
+    db: Session, view: DefinitionView, checked: Checklist
+) -> DefinitionView:
+    """Name the declared webhooks that the definition cannot use (ADR-0112)."""
+    view.unbound_webhooks = [
+        webhook
+        for webhook in checked.webhooks
+        if usable_webhook(db, view.name, webhook) is None
+    ]
+    return view
+
+
 def deploy(
     db: Session,
     actor: UUID,
@@ -108,7 +121,7 @@ def deploy(
         result = show(db, receipt.definition_id)
         if result.bundle_hash != bundle.digest:
             raise RequestConflict
-        return result
+        return _with_unbound(db, result, checked)
 
     row = latest = _latest(db, name, base)
     if row is None or row.bundle_hash != bundle.digest:
@@ -176,7 +189,7 @@ def deploy(
         receipt.definition_id = row.id
         receipt.expires_at = at + retention
     db.flush()
-    return show(db, row.id)
+    return _with_unbound(db, show(db, row.id), checked)
 
 
 def validate(db: Session, actor: UUID, raw: bytes, base: Base = None) -> None:

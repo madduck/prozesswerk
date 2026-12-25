@@ -23,6 +23,7 @@ VIEW = {
     "participants": {"reviewer": "person"},
     "start_form": None,
     "candidates": {"responsible": [{"id": ID, "display_name": "Emily"}]},
+    "unbound_webhooks": None,
 }
 PAGE = {"items": [VIEW], "next_cursor": ID}
 

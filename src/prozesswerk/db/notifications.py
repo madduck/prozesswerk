@@ -1,22 +1,68 @@
-"""Deployment webhook bindings and the notification outbox (ADR-0049, ADR-0023)."""
+"""Deployment webhooks and the notification outbox (ADR-0112, ADR-0023)."""
 
 from datetime import datetime
 from uuid import UUID, uuid4
 
 import sqlalchemy as sa
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field, Session, SQLModel
 
 
-class WebhookBinding(SQLModel, table=True):
-    """A deployment's endpoint for one declared webhook, applying to every version."""
+class Webhook(SQLModel, table=True):
+    """An endpoint of this deployment that definitions name (ADR-0112)."""
 
-    __tablename__ = "webhook_binding"
-    process_name: str = Field(sa_type=sa.Text, primary_key=True)
-    webhook_name: str = Field(sa_type=sa.Text, primary_key=True)
+    __tablename__ = "webhook"
+    __table_args__ = (
+        sa.CheckConstraint("name ~ '^[a-z][a-z0-9-]{0,62}$'", name="webhook_name"),
+    )
+    name: str = Field(sa_type=sa.Text, primary_key=True)
+    description: str = Field(sa_type=sa.Text)
     url: str = Field(sa_type=sa.Text)
-    secret_ciphertext: bytes
-    key_id: str = Field(sa_type=sa.Text)
+    # The only definition that may use the webhook, or None for all of them.
+    process_name: str | None = Field(default=None, sa_type=sa.Text)
     updated_at: datetime = Field(sa_type=sa.DateTime(timezone=True))
+
+
+class WebhookValue(SQLModel, table=True):
+    """A signing secret, bearer token, header or query parameter of a webhook.
+
+    A secret value is stored sealed, with the ID of its key. Any other value is
+    stored as text.
+    """
+
+    __tablename__ = "webhook_value"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "kind IN ('signing', 'bearer', 'header', 'query')",
+            name="webhook_value_kind",
+        ),
+        sa.CheckConstraint(
+            "(value IS NULL) = (ciphertext IS NOT NULL) "
+            "AND (ciphertext IS NULL) = (key_id IS NULL)",
+            name="webhook_value_sealed",
+        ),
+        sa.CheckConstraint(
+            "kind IN ('header', 'query') OR (name = '' AND ciphertext IS NOT NULL)",
+            name="webhook_value_secret_kinds",
+        ),
+    )
+    webhook_name: str = Field(
+        sa_column=sa.Column(
+            sa.Text, sa.ForeignKey("webhook.name", ondelete="CASCADE"), primary_key=True
+        )
+    )
+    kind: str = Field(sa_type=sa.Text, primary_key=True)
+    name: str = Field(default="", sa_type=sa.Text, primary_key=True)
+    value: str | None = Field(default=None, sa_type=sa.Text)
+    ciphertext: bytes | None = None
+    key_id: str | None = Field(default=None, sa_type=sa.Text)
+
+
+def usable_webhook(db: Session, process: str, name: str) -> Webhook | None:
+    """Return the webhook a definition names, unless it is for another definition."""
+    webhook = db.get(Webhook, name)
+    if webhook is None or webhook.process_name not in (None, process):
+        return None
+    return webhook
 
 
 class Notification(SQLModel, table=True):

@@ -15,7 +15,7 @@ from pathlib import Path
 from stat import S_IMODE
 from tempfile import TemporaryDirectory
 from tomllib import TOMLDecodeError
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import quote
 from uuid import UUID
 
@@ -44,6 +44,7 @@ from ..api.admin_schemas import (
     UserPage,
     UserView,
 )
+from ..api.problems import BASE, Problem
 from ..api.schemas import (
     CancelRun,
     CurrentUser,
@@ -71,9 +72,11 @@ from ..api.schemas import (
     TaskPage,
     TaskView,
     TokenPair,
-    WebhookBindingList,
-    WebhookBindingRequest,
-    WebhookBindingResult,
+    WebhookChange,
+    WebhookDeclarationList,
+    WebhookList,
+    WebhookResult,
+    WebhookView,
 )
 
 logger = logging.getLogger(__name__)
@@ -169,6 +172,9 @@ class Get:
         | Deliverables
         | UserPage
         | GroupPage
+        | WebhookList
+        | WebhookView
+        | WebhookDeclarationList
     ]
     params: dict[str, str] | None = None
 
@@ -195,27 +201,25 @@ class ListWork:
 
 
 @dataclass(frozen=True)
-class ListBindings:
-    """Page through declared webhooks and whether each is bound."""
+class SaveWebhook:
+    """Create a webhook, or change the given settings of an existing one.
 
-    limit: int
-    cursor: str | None
+    `bearer` sets or clears the token. A header or query parameter mapped to None
+    is removed.
+    """
 
-
-@dataclass(frozen=True)
-class SetBinding:
-    """Bind a declared webhook to an HTTPS URL. A new binding prints its secret."""
-
-    process: str
     name: str
-    url: str
+    create: bool
+    settings: dict[str, object]
+    bearer: dict[str, str] | Literal["keep"] | None = field(repr=False)
+    headers: dict[str, dict[str, object] | None] = field(repr=False)
+    query: dict[str, dict[str, object] | None] = field(repr=False)
 
 
 @dataclass(frozen=True)
-class RemoveBinding:
-    """Remove a binding, so later events for the webhook record `unbound`."""
+class DeleteWebhook:
+    """Delete a webhook, so later events for its name record `unbound`."""
 
-    process: str
     name: str
 
 
@@ -263,9 +267,8 @@ Action = (
     | Reactivate
     | SetDisplayName
     | ListEvents
-    | ListBindings
-    | SetBinding
-    | RemoveBinding
+    | SaveWebhook
+    | DeleteWebhook
     | Deploy
     | Validate
     | ListDefinitions
@@ -418,6 +421,14 @@ async def _request(
             if isinstance(action, Deploy):
                 deployed = DefinitionView.model_validate_json(response.content)
                 typer.echo(deployed.model_dump_json())
+                for webhook in deployed.unbound_webhooks or []:
+                    typer.echo(
+                        _(
+                            "Warning: this definition cannot use the webhook "
+                            "{name}. Its events are not sent."
+                        ).format(name=webhook),
+                        err=True,
+                    )
         elif isinstance(action, ShowDefinition):
             response = await http.get(
                 f"definitions/{action.definition_id}", headers=headers
@@ -499,35 +510,29 @@ async def _request(
             response = await http.get(endpoint, headers=headers, params=params)
             response.raise_for_status()
             typer.echo(page.model_validate_json(response.content).model_dump_json())
-        elif isinstance(action, ListBindings):
-            params = {"limit": str(action.limit)}
-            if action.cursor is not None:
-                params["cursor"] = action.cursor
-            response = await http.get(
-                "webhook-bindings", headers=headers, params=params
-            )
-            response.raise_for_status()
-            typer.echo(
-                WebhookBindingList.model_validate_json(
-                    response.content
-                ).model_dump_json()
-            )
-        elif isinstance(action, SetBinding):
-            endpoint = f"webhook-bindings/{quote(action.process, safe='')}/{quote(action.name, safe='')}"
+        elif isinstance(action, SaveWebhook):
+            endpoint = f"webhooks/{quote(action.name, safe='')}"
+            stored: dict[str, Any] = {}
+            if not action.create:
+                response = await http.get(endpoint, headers=headers)
+                response.raise_for_status()
+                stored = WebhookView.model_validate_json(response.content).model_dump(
+                    include=set(WebhookChange.model_fields)
+                )
             response = await http.put(
                 endpoint,
-                json=WebhookBindingRequest(url=action.url).model_dump(),
+                json=_webhook_body(stored, action),
+                params={"create": "true"} if action.create else None,
                 headers=headers,
             )
             response.raise_for_status()
             typer.echo(
-                WebhookBindingResult.model_validate_json(
-                    response.content
-                ).model_dump_json()
+                WebhookResult.model_validate_json(response.content).model_dump_json()
             )
-        elif isinstance(action, RemoveBinding):
-            endpoint = f"webhook-bindings/{quote(action.process, safe='')}/{quote(action.name, safe='')}"
-            response = await http.delete(endpoint, headers=headers)
+        elif isinstance(action, DeleteWebhook):
+            response = await http.delete(
+                f"webhooks/{quote(action.name, safe='')}", headers=headers
+            )
             response.raise_for_status()
         elif isinstance(action, Revoke):
             headers["Idempotency-Key"] = action.key
@@ -566,6 +571,21 @@ async def _request(
                 MembershipResult.model_validate_json(response.content).model_dump_json()
             )
         return tokens.access_token
+
+
+def _webhook_body(stored: dict[str, Any], action: SaveWebhook) -> dict[str, Any]:
+    """Apply the changes to the stored settings. The server checks the result."""
+    body = {**stored, **action.settings}
+    if action.bearer != "keep":
+        body["bearer"] = action.bearer
+    for key, changes in (("headers", action.headers), ("query", action.query)):
+        items = {item["name"]: item for item in body.get(key, [])}
+        for name, item in changes.items():
+            items.pop(name, None)
+            if item is not None:
+                items[name] = {"name": name, **item}
+        body[key] = list(items.values())
+    return body
 
 
 async def _watch(origin: str, token: str) -> None:
@@ -610,9 +630,18 @@ def _status_error(exc: HTTPStatusError, origin: str, username: str | None) -> st
     if status == 429:
         return _("The server rate-limited this request. Wait, then try again.")
     request = exc.response.request
-    return _(
+    message = _(
         "The server at {origin} answered HTTP {status} for {method} {path}."
     ).format(origin=origin, status=status, method=request.method, path=request.url.path)
+    try:
+        problem = Problem.model_validate_json(exc.response.content)
+    except ValidationError:
+        return message
+    if not problem.type.startswith(BASE):
+        return message
+    details = problem.model_dump(exclude={"type", "title", "status"})
+    reason = " ".join([problem.type.removeprefix(BASE), *map(str, details.values())])
+    return _("{message} Reason: {reason}.").format(message=message, reason=reason)
 
 
 def run(

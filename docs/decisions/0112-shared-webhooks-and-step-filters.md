@@ -72,10 +72,11 @@ Binding changes leave no record in the system log (ADR-0043).
 15. Tokens and secret values are sealed under the secrets ring (ADR-0096), bound
     to the webhook and the field. The API accepts them but never returns them. A
     read shows only that a value is set.
-16. A change to the scheme, host or port of the URL removes the bearer token and
-    all secret values, unless the same request sets them again. Otherwise a
-    person could read a stored token by pointing the webhook at their own
-    server.
+16. A request replaces every setting of a webhook. A secret that it lists
+    without a value keeps the stored one. If the request also changes the host
+    or port of the URL, the engine refuses to keep a secret: the request must
+    set it again or leave it out. Otherwise a person could read a stored token
+    by pointing the webhook at their own server.
 
 ### Delivery
 
@@ -141,3 +142,7 @@ part is built, the specs describe the earlier behaviour.
 
 - 2026-12-25: Proposed.
 - 2026-12-25: Accepted.
+- 2026-12-25: Step filters built.
+- 2026-12-25: Shared webhooks built, in migration `0037`. Decision 16 refuses a
+  move that keeps a secret, instead of removing the secret. A webhook that lost
+  its token without notice would fail at the receiver.

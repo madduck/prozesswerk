@@ -16,6 +16,7 @@ from prozesswerk.cli import app
         ("runs", "Start, follow and inspect runs."),
         ("tasks", "List, show and submit your tasks."),
         ("sessions", "Manage user sessions."),
+        ("webhooks", "Manage the webhooks that definitions use."),
         ("system-events", "Read the administrator audit log."),
         ("completion", "Install or print the shell completion script."),
     ],

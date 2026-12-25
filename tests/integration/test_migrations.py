@@ -21,7 +21,7 @@ from prozesswerk.db.definitions import (
 )
 from prozesswerk.db.identity import Group, User
 from prozesswerk.db.login import DeviceGrant, LoginAttempt, LoginFailures
-from prozesswerk.db.notifications import Notification, WebhookBinding
+from prozesswerk.db.notifications import Notification, Webhook
 from prozesswerk.db.runs import (
     Activation,
     CommandReceipt,
@@ -337,14 +337,12 @@ def _proxy_task(session: Session) -> None:
     session.flush()
 
 
-def _webhook_binding(session: Session) -> None:
+def _webhook(session: Session) -> None:
     session.add(
-        WebhookBinding(
-            process_name="checklist",
-            webhook_name="ping",
+        Webhook(
+            name="ping",
+            description="",
             url="https://example.org/hook",
-            secret_ciphertext=b"x",
-            key_id="k1",
             updated_at=NOW,
         )
     )
@@ -541,9 +539,7 @@ _GUARDS = [
         "Cannot drop voting closures",
         id="0029-voting-closures",
     ),
-    pytest.param(
-        "0029", _webhook_binding, "Cannot drop webhook bindings", id="0030-bindings"
-    ),
+    pytest.param("0036", _webhook, "Cannot drop webhooks", id="0037-webhooks"),
     pytest.param(
         "0029",
         _notification,
@@ -662,6 +658,12 @@ _CONSTRAINTS = [
         "definition_declared_webhook_events",
         id="0036-step-filters",
     ),
+    pytest.param(
+        "0036",
+        partial(_audit_event, event_type="WebhookCreated"),
+        "system_event_type",
+        id="0037-webhook-events",
+    ),
 ]
 
 # Every downgrade must also run on an empty database, including the 0023 and
@@ -683,7 +685,7 @@ def test_downgrade_refuses_stored_data(
     with pytest.raises(DBAPIError, match=message), session.begin_nested():
         _downgrade(session, target)
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0036"
+    assert _revision(session.connection()) == "0037"
 
 
 _CHECKED_TABLE = re.compile(r'FROM\s+"?(\w+)"?')
@@ -747,7 +749,7 @@ def test_downgrade_refuses_rows_breaking_constraint(
         _downgrade(session, target)
     assert error.value.orig.diag.constraint_name == constraint
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0036"
+    assert _revision(session.connection()) == "0037"
 
 
 @pytest.mark.parametrize("target", _TARGETS)
@@ -769,6 +771,21 @@ def test_head_matches_models(connection: Connection) -> None:
     command.upgrade(config, "head")
     context = MigrationContext.configure(connection, opts={"include_object": _ours})
     assert compare_metadata(context, SQLModel.metadata) == []
+
+
+def test_downgrade_refuses_restored_webhook_bindings(session: Session) -> None:
+    """Bindings exist only before revision 0037, so seed them there."""
+    _downgrade(session, "0036")
+    session.connection().exec_driver_sql(
+        "INSERT INTO webhook_binding VALUES "
+        "('checklist', 'ping', 'https://example.org/hook', 'x', 'k1', now())"
+    )
+    with (
+        pytest.raises(DBAPIError, match="Cannot drop webhook bindings"),
+        session.begin_nested(),
+    ):
+        _downgrade(session, "0029")
+    assert _revision(session.connection()) == "0036"
 
 
 def test_activation_deadline_is_nullable_and_removable(connection: Connection) -> None:

@@ -512,16 +512,17 @@ when it is assigned to me.
 events a process declares, so I can react without polling.
 
 - A process declares named webhooks and their event types (US-DES-07).
-- My deployment binds each name to my endpoint, with its secret and auth mode.
+- My deployment has a webhook of that name, with my URL and its secrets
+  (US-NTF-07).
 - Each delivery is a CloudEvents envelope, signed under the Standard Webhooks
   specification. I can verify the signature and reject old timestamps.
-- A receiver that cannot verify signatures may use bearer authentication, chosen
-  explicitly on the binding.
+- A webhook can also send a bearer token, headers and query parameters, for a
+  receiver that cannot verify signatures.
 - Each event carries an id and its `seq`, so repeats can be ignored. A retried
   event may arrive after later ones, so I sort a run's events by `seq`.
 - Note, 2026-12-22: arrival order is no longer promised. Delivery order is per
   `seq`, and receivers must sort (ADR-0094).
-- A declared webhook with no binding records `unbound` for each event
+- A declared webhook that does not exist records `unbound` for each event
   (US-NTF-05).
 
 **US-NTF-03. Preventing internal requests.** As an operator, the engine refuses
@@ -539,10 +540,11 @@ sent, without its content in the event log.
 - `NotificationSent` records the channel and a delivery id only.
 
 **US-NTF-05. Unbound webhooks.** As a deployer, I can see which declared
-webhooks have no binding, so a missing endpoint is not discovered only when a
+webhooks do not exist, so a missing endpoint is not discovered only when a
 receiver complains.
 
-- `GET /webhook-bindings` lists each declared name with its binding status.
+- `GET /webhook-declarations` lists each declared name with its status.
+- The answer to a deployment names the webhooks that the definition cannot use.
 - Each matching event for an unbound name records a notification with reason
   `unbound`.
 
@@ -554,6 +556,18 @@ notification records when I no longer need them, without touching run history.
 - Pending notifications are never pruned.
 - The run's events are untouched.
 - The prune is recorded in the system log with the count and the age.
+
+**US-NTF-07. Managing webhooks.** As a designer or administrator, I manage the
+webhooks of the deployment in one place, so several processes can use the same
+receiver (ADR-0112).
+
+- I give a webhook a name, a URL and a description. I can add a bearer token,
+  headers and query parameters.
+- I can restrict a webhook to one definition.
+- I see which definitions use a webhook before I change or delete it.
+- Secrets are never shown again. They are not sent to a new host unless I enter
+  them again.
+- Each change is recorded in the system log with my name, without secrets.
 
 ## Audit and replay
 

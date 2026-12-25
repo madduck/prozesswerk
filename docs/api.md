@@ -319,48 +319,75 @@ Body: `{ "resolution": "supplied_result", "result": {...} }` or
 | -------------------------------- | -------------------------------------------------------- | ---------------- | ------------- |
 | `POST /data-records/{id}/redact` | Redacts a record (ADR-0024). Recorded as `DataRedacted`. | `Administrators` | `data redact` |
 
-## Notifications and webhooks (`notifications`, planned)
+## Notifications and system webhooks (`notifications`, planned)
 
-| Method and path                     | Purpose                                                                                                              | Who                                 | CLI                      |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | ------------------------ |
-| `POST /webhooks`                    | Creates a system webhook. Body includes `auth_mode`. The secret or token is returned once.                           | `Administrators`                    | `webhooks create`        |
-| `GET /webhooks`                     | Lists the caller's subscriptions.                                                                                    | The owner; `Administrators` see all | `webhooks list`          |
-| `GET /webhooks/{id}`                | One subscription. Never returns the secret.                                                                          | As above                            | `webhooks show`          |
-| `PATCH /webhooks/{id}`              | Changes event types, or disables the subscription.                                                                   | Owner                               | `webhooks update`        |
-| `GET /webhooks/{id}/deliveries`     | Recent notification rows for the subscription.                                                                       | Owner                               | `webhooks deliveries`    |
-| `POST /webhooks/{id}/rotate-secret` | Issues a new secret. The old one stays valid for 24 hours, then expires. Returned once.                              | Owner                               | `webhooks rotate-secret` |
-| `POST /notifications/prune`         | Deletes notification rows older than an age that are no longer pending. Dry run unless `"confirm": true` (ADR-0050). | `Administrators`                    | `notifications prune`    |
-| `GET /notifications`                | Every notification and its status, for administrators. Filters: channel, status, run.                                | `Administrators`                    | `notifications list`     |
+| Method and path                            | Purpose                                                                                                              | Who                                 | CLI                             |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | ------------------------------- |
+| `POST /system-webhooks`                    | Creates a system webhook. Body includes `auth_mode`. The secret or token is returned once.                           | `Administrators`                    | `system-webhooks create`        |
+| `GET /system-webhooks`                     | Lists the caller's subscriptions.                                                                                    | The owner; `Administrators` see all | `system-webhooks list`          |
+| `GET /system-webhooks/{id}`                | One subscription. Never returns the secret.                                                                          | As above                            | `system-webhooks show`          |
+| `PATCH /system-webhooks/{id}`              | Changes event types, or disables the subscription.                                                                   | Owner                               | `system-webhooks update`        |
+| `GET /system-webhooks/{id}/deliveries`     | Recent notification rows for the subscription.                                                                       | Owner                               | `system-webhooks deliveries`    |
+| `POST /system-webhooks/{id}/rotate-secret` | Issues a new secret. The old one stays valid for 24 hours, then expires. Returned once.                              | Owner                               | `system-webhooks rotate-secret` |
+| `POST /notifications/prune`                | Deletes notification rows older than an age that are no longer pending. Dry run unless `"confirm": true` (ADR-0050). | `Administrators`                    | `notifications prune`           |
+| `GET /notifications`                       | Every notification and its status, for administrators. Filters: channel, status, run.                                | `Administrators`                    | `notifications list`            |
 
-## Webhook bindings (`notifications`)
+## Webhooks (`notifications`)
 
-Declared webhooks come from the definition. Bindings connect them to endpoints
-in each deployment (ADR-0049, ADR-0093). Only administrators use these routes.
-They exist only when the secrets key ring is configured, with
-`PROZESSWERK_SECRETS__ACTIVE` and `PROZESSWERK_SECRETS__KEYS` (ADR-0096). An
-identity provider is not needed. A binding whose secret cannot be opened fails
-its deliveries until it is re-bound (`docs/operations.md`).
+A webhook is an endpoint of the deployment. Definitions refer to it by name, and
+several can share it (ADR-0112). The routes exist only when the secrets key ring
+is configured, with `PROZESSWERK_SECRETS__ACTIVE` and
+`PROZESSWERK_SECRETS__KEYS` (ADR-0096). An identity provider is not needed.
 
-A `PUT` body holds one value, `url`. It must be HTTPS, without credentials or a
-fragment, and its host must resolve only to public addresses. A new binding
-returns its `secret` once, with status 201. Changing the URL keeps the secret
-and returns 200 with no `secret`. The list returns every declared name of the
-latest version of each process, with `status` (`bound` or `unbound`) and `url`.
-It never returns a secret. The list takes `limit` (1–200, default 50) and
-`cursor`, and returns `next_cursor`. Pass the cursor back unchanged: it is a
-string, the last `process/name` of the page. A cursor without `/` returns 422.
+| Method and path             | Purpose                                                                                                                | Who                           | CLI                                  |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ------------------------------------ |
+| `GET /webhooks`             | Lists one page of webhooks by name.                                                                                    | `Designers`, `Administrators` | `webhooks list`                      |
+| `GET /webhooks/{name}`      | One webhook.                                                                                                           | `Designers`, `Administrators` | `webhooks show`                      |
+| `PUT /webhooks/{name}`      | Replaces every setting. With `?create=true`, creates the webhook and returns its signing `secret` once, with 201.      | `Designers`, `Administrators` | `webhooks create`, `webhooks change` |
+| `DELETE /webhooks/{name}`   | Deletes a webhook and its secrets. Matching events then record `unbound`.                                              | `Designers`, `Administrators` | `webhooks delete`                    |
+| `GET /webhook-declarations` | Lists the names that the latest version of each definition declares, with `events` and `status`: `bound` or `unbound`. | `Designers`, `Administrators` | `webhooks declared`                  |
+
+A `PUT` body holds every setting. A setting that is left out is cleared:
+
+```json
+{
+  "url": "https://example.org/hooks/finance",
+  "description": "Ledger",
+  "process": null,
+  "bearer": { "value": "TOKEN" },
+  "headers": [{ "name": "x-team", "value": "books" }],
+  "query": [{ "name": "code", "value": "CODE", "secret": true }]
+}
+```
+
+- `url` must be HTTPS, without credentials or a fragment, and its host must
+  resolve only to public addresses. Everyone who can list webhooks sees the
+  whole URL. Put a token in a secret query parameter, not in `url`.
+- `process` restricts the webhook to one definition. `null` lets all of them use
+  it. A definition that may not use a webhook is treated as if it did not exist.
+- `headers` and `query` take up to 20 entries each. Header names are stored in
+  lower case. Headers that the engine sets are refused, for example
+  `authorization`, `host`, `content-*` and `webhook-*`.
+- Secrets are never returned. A read shows a secret with `"value": null`. Send
+  it back like that to keep the stored value. If the host or port of `url`
+  changes, this returns 422 `webhook_secret_required`: set the secret again or
+  leave it out.
+- A read lists the definitions that use the webhook in `used_by`: their latest
+  version names it, or a version with a running run does.
+
+Without `create`, a `PUT` for a name that does not exist returns 404. With it, a
+name that exists returns 409 `webhook_exists`. Every change is recorded in the
+system log, with the host but without secrets or the full URL.
+
+Both lists take `limit` (1–200, default 50) and `cursor`, and return
+`next_cursor`. Send the cursor back unchanged.
 
 Each delivery is a CloudEvents envelope with a top-level `seq` (processes.md,
 Webhooks). Deliveries are not in sequence order: a retried event can arrive
 after later events of its run. Receivers sort by `seq`.
 
-Not built: bearer auth mode, secret rotation, and the subscription routes.
-
-| Method and path                             | Purpose                                                                                           | Who              | CLI                       |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------- | ------------------------- |
-| `GET /webhook-bindings`                     | Lists one page of declared webhook names with their status and URL. Secrets are never returned.   | `Administrators` | `webhook-bindings list`   |
-| `PUT /webhook-bindings/{process}/{name}`    | Creates or changes a binding: the HTTPS `url`. A new binding returns its `secret` once, with 201. | `Administrators` | `webhook-bindings set`    |
-| `DELETE /webhook-bindings/{process}/{name}` | Removes a binding. Matching events then record `unbound`.                                         | `Administrators` | `webhook-bindings remove` |
+Not built: rotation of the signing secret. Delete the webhook and create it
+again to replace it.
 
 ## Administration (`admin`)
 
@@ -533,6 +560,9 @@ has the type `https://prozesswerk.example/problems/<name>`. Other errors use
 | `user_has_waiting_tasks`     | 409    | Reassign the account’s waiting tasks, then deactivate it again.                                    |
 | `current_password_incorrect` | 403    | The current password is wrong. Repeated failures are limited.                                      |
 | `invalid_request`            | 422    | `fields` maps each invalid field to an error code.                                                 |
+| `webhook_exists`             | 409    | A webhook with this name exists. Change it, or choose another name.                                |
+| `webhook_process_unknown`    | 422    | The webhook is restricted to a definition that was never deployed.                                 |
+| `webhook_secret_required`    | 422    | `field` names a secret that cannot be kept. Set it again or leave it out (ADR-0112).               |
 | `webhook_target_refused`     | 422    | The host of the webhook URL does not resolve only to public addresses (ADR-0093).                  |
 | Definition errors            | 422    | For example `invalid_archive`. See [Definitions](#definitions-processes).                          |
 

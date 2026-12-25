@@ -88,14 +88,9 @@ Limits:
 - It does not verify `webhook-signature`. Do not use it as a real receiver.
 - It has no size limit on request bodies.
 
-The engine cannot send to it yet. Webhook delivery and bindings are planned, not
-built. `src/prozesswerk` has no webhook code, and `docs/api.md` lists the
-webhook routes as planned. Two more points block the binding:
-
-- The process declaration is not specified. `docs/processes.md` says a
-  definition names its webhooks and their event types, but gives no syntax.
-- The engine refuses loopback addresses and requires TLS for webhooks
-  (`docs/processes.md`, Notifications; ADR-0023). A binding to
-  `http://127.0.0.1:8765/` would be refused. A real setup needs a TLS endpoint
-  that forwards to this receiver. Whether the engine should allow loopback for
-  local testing is a decision for the owner.
+This process does not declare a webhook, so the engine sends nothing to the
+receiver. To try it, see
+[declared webhooks](../../docs/processes.md#declared-webhooks). The engine sends
+webhooks over HTTPS only, and refuses loopback addresses unless the
+[development flag](../../docs/operations.md#development-flag) is on. Therefore
+you need an HTTPS endpoint that forwards to this receiver.

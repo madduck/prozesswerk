@@ -110,13 +110,11 @@ retention rule that requires it.
 
 ## Deferred from the webhook slice (ADR-0093)
 
-- **Bearer auth mode.** Receivers that cannot verify signatures (ADR-0023).
-  Trigger: the first receiver that cannot verify.
-- **Secret rotation.** Today a binding's secret is replaced by deleting and
-  setting it again. Trigger: the first receiver that cannot accept a new secret
-  without downtime. The 24-hour overlap in `docs/api.md` stays planned until
-  then.
-- **Deliveries endpoint.** `GET /webhooks/{id}/deliveries`. Trigger: the first
+- **Signing secret rotation.** Today a signing secret is replaced by deleting
+  the webhook and creating it again, with all its settings (ADR-0112). Trigger:
+  the first receiver that cannot accept a new secret without downtime. The
+  24-hour overlap in `docs/api.md` stays planned until then.
+- **Deliveries endpoint.** `GET /webhooks/{name}/deliveries`. Trigger: the first
   integrator who asks for delivery history over the API.
 - **Pruning notifications (ADR-0050).** Rows grow without bound. Trigger: the
   outbox passes a size an administrator wants to bound.
@@ -132,17 +130,17 @@ retention rule that requires it.
   Recording deliveries in the run's log. These events would change the run's
   head sequence from the worker, so they need their own design. Trigger: an
   auditor asks for delivery in the run's log.
-- **System webhooks and `/api/v1/webhooks` (ADR-0023, ADR-0043).** Trigger: the
-  first system event that an integrator needs.
+- **System webhooks, `/api/v1/system-webhooks` (ADR-0023, ADR-0043).** Trigger:
+  the first system event that an integrator needs.
 - **Email.** Trigger: a process needs a message that a webhook cannot serve
   (ADR-0023, ADR-0048).
 - **A worker process of its own.** Delivery runs in the server process
   (ADR-0093). Trigger: delivery competes with requests for resources, or a
   second server process runs.
-- **Rotation job for the secrets ring (ADR-0096).** Re-encrypts bindings under
-  the active key, then retires the old key and records it in the system log
-  (ADR-0054). Until then, an operator re-binds the bindings that still use a
-  retired key. Trigger: first key rotation of the secrets ring.
+- **Rotation job for the secrets ring (ADR-0096).** Re-encrypts webhook secrets
+  under the active key, then retires the old key and records it in the system
+  log (ADR-0054). Until then, an operator sets each secret that uses a retired
+  key again. Trigger: first key rotation of the secrets ring.
 
 ## Deferred from the voting design
 

@@ -23,6 +23,9 @@ class SystemEventType(StrEnum):
     UserReactivated = "UserReactivated"
     DisplayNameChanged = "DisplayNameChanged"
     PasswordChanged = "PasswordChanged"
+    WebhookCreated = "WebhookCreated"
+    WebhookChanged = "WebhookChanged"
+    WebhookDeleted = "WebhookDeleted"
 
 
 class SystemEvent(SQLModel, table=True):

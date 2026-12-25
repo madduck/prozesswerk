@@ -5,7 +5,8 @@ import logging
 from datetime import UTC, datetime
 from gettext import gettext as _
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
+from urllib.parse import quote
 from uuid import UUID, uuid4
 
 import typer
@@ -26,6 +27,9 @@ from ..api.schemas import (
     StartRun,
     Submission,
     TaskView,
+    WebhookDeclarationList,
+    WebhookList,
+    WebhookView,
 )
 from ..auth.bootstrap import AdministratorExists, UsernameTaken, bootstrap
 from ..config.auth import AuthSettings
@@ -54,14 +58,14 @@ tasks = typer.Typer(no_args_is_help=True, help=_("List, show and submit your tas
 app.add_typer(tasks, name="tasks")
 sessions = typer.Typer(no_args_is_help=True, help=_("Manage user sessions."))
 app.add_typer(sessions, name="sessions")
-webhook_bindings = typer.Typer(
-    no_args_is_help=True, help=_("Bind declared webhooks to HTTPS endpoints.")
+webhooks = typer.Typer(
+    no_args_is_help=True, help=_("Manage the webhooks that definitions use.")
 )
 system_events = typer.Typer(
     no_args_is_help=True, help=_("Read the administrator audit log.")
 )
 app.add_typer(system_events, name="system-events")
-app.add_typer(webhook_bindings, name="webhook-bindings")
+app.add_typer(webhooks, name="webhooks")
 completion = typer.Typer(
     no_args_is_help=True, help=_("Install or print the shell completion script.")
 )
@@ -444,31 +448,174 @@ def revoke(
     client.run(client.Revoke(user_id, reason, idempotency_key or str(uuid4())), server)
 
 
-@webhook_bindings.command("list", help=_("List declared webhooks and their bindings."))
-def list_bindings(
+def _page(limit: int, cursor: str | None) -> dict[str, str]:
+    return {"limit": str(limit)} | ({} if cursor is None else {"cursor": cursor})
+
+
+@webhooks.command("list", help=_("List webhooks and the definitions that use them."))
+def list_webhooks(
     limit: Limit = 50, cursor: str | None = None, server: Server = None
 ) -> None:
-    """Print one page of declared webhooks and their status. Never shows secrets."""
-    client.run(client.ListBindings(limit, cursor), server)
+    """Print one page of webhooks. Never shows secrets."""
+    client.run(client.Get("webhooks", WebhookList, _page(limit, cursor)), server)
 
 
-@webhook_bindings.command(
-    "set", help=_("Bind a declared webhook to an HTTPS URL. Prints a new secret once.")
+@webhooks.command(
+    "declared", help=_("List the webhooks that definitions name, and missing ones.")
 )
-def set_binding(
-    process: str,
+def list_declared_webhooks(
+    limit: Limit = 50, cursor: str | None = None, server: Server = None
+) -> None:
+    """Print one page of declared names. An `unbound` name has no webhook."""
+    client.run(
+        client.Get(
+            "webhook-declarations", WebhookDeclarationList, _page(limit, cursor)
+        ),
+        server,
+    )
+
+
+@webhooks.command("show", help=_("Show one webhook, without its secrets."))
+def show_webhook(name: str, server: Server = None) -> None:
+    """Print one webhook and the definitions that use it."""
+    client.run(client.Get(f"webhooks/{quote(name, safe='')}", WebhookView), server)
+
+
+Description = Annotated[
+    str | None, typer.Option("--description", help=_("What the webhook is for."))
+]
+OnlyFor = Annotated[
+    str | None,
+    typer.Option("--only-for", help=_("The only definition that may use it.")),
+]
+Bearer = Annotated[
+    bool, typer.Option("--bearer", help=_("Ask for a bearer token to send."))
+]
+PlainHeaders = Annotated[
+    list[str] | None, typer.Option("--header", help=_("A header, as NAME=VALUE."))
+]
+SecretHeaders = Annotated[
+    list[str] | None,
+    typer.Option("--secret-header", help=_("Ask for the value of this header.")),
+]
+PlainQuery = Annotated[
+    list[str] | None,
+    typer.Option("--query", help=_("A query parameter, as NAME=VALUE.")),
+]
+SecretQuery = Annotated[
+    list[str] | None,
+    typer.Option(
+        "--secret-query", help=_("Ask for the value of this query parameter.")
+    ),
+]
+Parameters = dict[str, dict[str, object] | None]
+
+
+def _ask(name: str) -> str:
+    """Prompt for a secret, so it stays out of the shell history."""
+    secret: str = typer.prompt(name, hide_input=True, err=True)
+    return secret
+
+
+def _parameters(plain: list[str] | None, secret: list[str] | None) -> Parameters:
+    """Read NAME=VALUE pairs, and prompt for the value of each secret name."""
+    items: Parameters = {}
+    for pair in plain or []:
+        name, separator, value = pair.partition("=")
+        if not separator:
+            raise typer.BadParameter(_("Use NAME=VALUE."))
+        items[name] = {"value": value, "secret": False}
+    for name in secret or []:
+        items[name] = {"value": _ask(name), "secret": True}
+    return items
+
+
+def _lower(headers: Parameters) -> Parameters:
+    """Match the lower-case header names that the server stores."""
+    return {name.lower(): value for name, value in headers.items()}
+
+
+@webhooks.command("create", help=_("Create a webhook. Prints its secret once."))
+def create_webhook(
     name: str,
     url: Annotated[str, typer.Option("--url")],
+    description: Description = None,
+    only_for: OnlyFor = None,
+    bearer: Bearer = False,
+    header: PlainHeaders = None,
+    secret_header: SecretHeaders = None,
+    query: PlainQuery = None,
+    secret_query: SecretQuery = None,
     server: Server = None,
 ) -> None:
-    """Create or re-point a binding. Only a new binding gets a secret."""
-    client.run(client.SetBinding(process, name, url), server)
+    """Create a webhook and print its signing secret."""
+    client.run(
+        client.SaveWebhook(
+            name,
+            create=True,
+            settings={
+                "url": url,
+                "description": description or "",
+                "process": only_for,
+            },
+            bearer={"value": _ask(_("Bearer token"))} if bearer else None,
+            headers=_lower(_parameters(header, secret_header)),
+            query=_parameters(query, secret_query),
+        ),
+        server,
+    )
 
 
-@webhook_bindings.command("remove", help=_("Remove the binding of a declared webhook."))
-def remove_binding(process: str, name: str, server: Server = None) -> None:
-    """Remove a binding. Matching events then record `unbound`."""
-    client.run(client.RemoveBinding(process, name), server)
+@webhooks.command("change", help=_("Change the given settings of a webhook."))
+def change_webhook(
+    name: str,
+    url: Annotated[str | None, typer.Option("--url")] = None,
+    description: Description = None,
+    only_for: OnlyFor = None,
+    shared: Annotated[
+        bool, typer.Option("--shared", help=_("Let every definition use it."))
+    ] = False,
+    bearer: Bearer = False,
+    no_bearer: Annotated[
+        bool, typer.Option("--no-bearer", help=_("Remove the bearer token."))
+    ] = False,
+    header: PlainHeaders = None,
+    secret_header: SecretHeaders = None,
+    remove_header: Annotated[list[str] | None, typer.Option("--remove-header")] = None,
+    query: PlainQuery = None,
+    secret_query: SecretQuery = None,
+    remove_query: Annotated[list[str] | None, typer.Option("--remove-query")] = None,
+    server: Server = None,
+) -> None:
+    """Keep every setting that is not given."""
+    if (only_for is not None and shared) or (bearer and no_bearer):
+        raise typer.BadParameter(_("These options contradict each other."))
+    given: dict[str, object] = {"url": url, "description": description}
+    settings = {key: value for key, value in given.items() if value is not None}
+    if only_for is not None or shared:
+        settings["process"] = only_for
+    token: dict[str, str] | Literal["keep"] | None = None if no_bearer else "keep"
+    if bearer:
+        token = {"value": _ask(_("Bearer token"))}
+    removed: Parameters = dict.fromkeys(remove_header or [])
+    dropped: Parameters = dict.fromkeys(remove_query or [])
+    client.run(
+        client.SaveWebhook(
+            name,
+            create=False,
+            settings=settings,
+            bearer=token,
+            headers=_lower(removed | _parameters(header, secret_header)),
+            query=dropped | _parameters(query, secret_query),
+        ),
+        server,
+    )
+
+
+@webhooks.command("delete", help=_("Delete a webhook and its secrets."))
+def delete_webhook(name: str, server: Server = None) -> None:
+    """Delete a webhook. Matching events then record `unbound`."""
+    client.run(client.DeleteWebhook(name), server)
 
 
 @admin.command(

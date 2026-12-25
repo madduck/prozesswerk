@@ -68,8 +68,8 @@ def test_t14_cli_covers_api_and_rotates(
         path = request.url.path.replace(str(target_id), "{user_id}")
         for resource_id in resource_ids:
             path = path.replace(resource_id, "{id}")
-        if path.startswith("/api/v1/webhook-bindings/"):
-            path = "/api/v1/webhook-bindings/{process}/{name}"
+        if path.startswith("/api/v1/webhooks/"):
+            path = "/api/v1/webhooks/{name}"
         calls.add((request.method.lower(), path))
         assert request.url.host == "example.org"
         if request.method == "GET" and request.url.path in {
@@ -77,9 +77,12 @@ def test_t14_cli_covers_api_and_rotates(
             "/api/v1/definitions",
             "/api/v1/runs",
             "/api/v1/tasks",
-            "/api/v1/webhook-bindings",
+            "/api/v1/webhooks",
+            "/api/v1/webhook-declarations",
         }:
             assert set(request.url.params) <= {"limit", "cursor"}
+        elif path == "/api/v1/webhooks/{name}":
+            assert set(request.url.params) <= {"create"}
         elif path == "/api/v1/runs/{id}/events":
             assert set(request.url.params) <= {"limit", "after_seq"}
         elif path == "/api/v1/runs/{id}/tasks":
@@ -187,6 +190,9 @@ def test_t14_cli_covers_api_and_rotates(
     )
     assert deployed.exit_code == 0, deployed.output
     view = json.loads(deployed.stdout)
+    assert view["unbound_webhooks"] == ["finance"]
+    assert "cannot use the webhook finance" in deployed.stderr
+    view["unbound_webhooks"] = None
     definition_id = view["id"]
     resource_ids.add(definition_id)
     assert view["version"] == 1 and view["start_ref"] == "author"
@@ -202,24 +208,21 @@ def test_t14_cli_covers_api_and_rotates(
         assert result.exit_code == 0, result.output
         return json.loads(result.stdout)
 
-    bound = command(
-        "webhook-bindings",
-        "set",
-        "Draft",
-        "finance",
-        "--url",
-        "https://example.org/hooks/finance",
+    url = "https://example.org/hooks/finance"
+    created = command("webhooks", "create", "finance", "--url", url)
+    assert str(created["secret"]).startswith("whsec_")
+    assert created["used_by"] == ["Draft"]
+    renamed = command("webhooks", "change", "finance", "--description", "Ledger")
+    assert (renamed["description"], renamed["secret"]) == ("Ledger", None)
+    del renamed["secret"]
+    assert command("webhooks", "show", "finance") == renamed
+    assert command("webhooks", "list")["items"] == [renamed]
+    (declared,) = command("webhooks", "declared")["items"]
+    assert (declared["name"], declared["status"]) == ("finance", "bound")
+    deleted = runner.invoke(
+        app, ["webhooks", "delete", "finance"], catch_exceptions=False
     )
-    assert bound["status"] == "bound" and str(bound["secret"]).startswith("whsec_")
-    bindings = command("webhook-bindings", "list")
-    assert [(item["name"], item["status"]) for item in bindings["items"]] == [
-        ("finance", "bound")
-    ]
-    assert "secret" not in bindings["items"][0]
-    unbound = runner.invoke(
-        app, ["webhook-bindings", "remove", "Draft", "finance"], catch_exceptions=False
-    )
-    assert unbound.exit_code == 0, unbound.output
+    assert deleted.exit_code == 0, deleted.output
     started = command("runs", "start", definition_id)
     run_id = str(started["id"])
     resource_ids.add(run_id)

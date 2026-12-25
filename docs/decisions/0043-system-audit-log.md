@@ -54,3 +54,5 @@ up.
 - 2026-12-20: `PasswordChanged` added with local password changes (ADR-0078).
 - 2026-12-21: `UserReactivated` added with account reactivation (ADR-0085).
 - 2026-12-21: `DisplayNameChanged` added with display name changes (ADR-0086).
+- 2026-12-25: `WebhookCreated`, `WebhookChanged` and `WebhookDeleted` added
+  (ADR-0112).

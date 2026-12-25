@@ -20,16 +20,16 @@ from sqlmodel import Session, select
 from prozesswerk.api.server import create_server
 from prozesswerk.auth.credentials import CredentialKeys
 from prozesswerk.config.dev import ALLOW_HTTP_LOCALHOST
-from prozesswerk.db.notifications import Notification, WebhookBinding
-from prozesswerk.notifications.bindings import seal
+from prozesswerk.db.notifications import Notification, Webhook, WebhookValue
 from prozesswerk.notifications.delivery import DeliveryFailed, deliver, sign
+from prozesswerk.notifications.registry import seal
 from prozesswerk.notifications.targets import Resolver
 from prozesswerk.processes.execution import start
 from prozesswerk.queue.worker import serve
 
 from .test_api import NOW
 from .test_provider_credentials import KEYS
-from .test_webhook_outbox import _AT, _bind, _deploy
+from .test_webhook_outbox import _AT, _deploy, _register
 
 _SECRET = "whsec_test"
 _PUBLIC = "93.184.216.34"
@@ -50,8 +50,8 @@ def _clock() -> datetime:
 
 
 def _queue_row(engine: Engine, url: str = _HOOK) -> UUID:
-    """Bind the draft's webhook, start a run, and return its outbox row ID."""
-    _bind(engine, url)
+    """Create the draft's webhook, start a run, and return its outbox row ID."""
+    _register(engine, url)
     access, definition_id = _deploy(engine)
     with Session(engine) as db, db.begin():
         start(db, definition_id, access, _AT)
@@ -123,6 +123,52 @@ def test_signed_cloudevent_is_posted_to_the_checked_address(
     assert row.last_error_class is None
     deliver(app_database, KEYS, _transport(seen), resolve, _clock, row_id)
     assert len(seen) == 1
+
+
+@pytest.mark.story("US-NTF-02")
+def test_token_headers_and_query_are_sent_but_not_logged(
+    app_database: Engine, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    row_id = _queue_row(app_database, f"{_HOOK}?fixed=1")
+    with Session(app_database) as db, db.begin():
+        for kind, name, secret in [
+            ("bearer", "", "token"),
+            ("header", "x-key", "key"),
+            ("query", "code", "a b&c"),
+        ]:
+            key_id, sealed = seal(KEYS, "finance", kind, name, secret)
+            db.add(
+                WebhookValue(
+                    webhook_name="finance",
+                    kind=kind,
+                    name=name,
+                    key_id=key_id,
+                    ciphertext=sealed,
+                )
+            )
+        for kind, name in [("header", "x-team"), ("query", "team")]:
+            db.add(
+                WebhookValue(
+                    webhook_name="finance", kind=kind, name=name, value="books"
+                )
+            )
+    seen: list[httpx2.Request] = []
+    resolve = _resolver({"example.org": [_PUBLIC]})
+    deliver(app_database, KEYS, _transport(seen), resolve, _clock, row_id)
+    (request,) = seen
+    assert request.headers["authorization"] == "Bearer token"
+    assert request.headers["x-key"] == "key"
+    assert request.headers["x-team"] == "books"
+    assert sorted(request.url.params.multi_items()) == [
+        ("code", "a b&c"),
+        ("fixed", "1"),
+        ("team", "books"),
+    ]
+    assert request.headers["webhook-signature"] == sign(
+        _SECRET, str(row_id), int(NOW.timestamp()), request.content
+    )
+    assert "hooks/finance" not in caplog.text
 
 
 @pytest.mark.story("US-NTF-03")
@@ -333,9 +379,9 @@ def test_terminal_status_fails_at_once_without_a_retry(
 def test_unreadable_secret_is_recorded_as_a_failure(app_database: Engine) -> None:
     row_id = _queue_row(app_database)
     with Session(app_database) as db, db.begin():
-        binding = db.get_one(WebhookBinding, ("Draft", "finance"))
-        sealed = binding.secret_ciphertext
-        binding.secret_ciphertext = sealed[:-1] + bytes([sealed[-1] ^ 1])
+        row = db.get_one(WebhookValue, ("finance", "signing", ""))
+        assert row.ciphertext is not None
+        row.ciphertext = row.ciphertext[:-1] + bytes([row.ciphertext[-1] ^ 1])
     seen: list[httpx2.Request] = []
     resolve = _resolver({"example.org": [_PUBLIC]})
     with pytest.raises(DeliveryFailed) as failure:
@@ -344,12 +390,17 @@ def test_unreadable_secret_is_recorded_as_a_failure(app_database: Engine) -> Non
     assert seen == []
 
 
-def test_removed_binding_records_unbound_without_sending(
-    app_database: Engine,
+@pytest.mark.parametrize("change", ["deleted", "restricted"])
+def test_webhook_that_became_unusable_records_unbound_without_sending(
+    app_database: Engine, change: str
 ) -> None:
     row_id = _queue_row(app_database)
     with Session(app_database) as db, db.begin():
-        db.delete(db.get_one(WebhookBinding, ("Draft", "finance")))
+        webhook = db.get_one(Webhook, "finance")
+        if change == "deleted":
+            db.delete(webhook)
+        else:
+            webhook.process_name = "Other"
     seen: list[httpx2.Request] = []
     resolve = _resolver({"example.org": [_PUBLIC]})
     deliver(app_database, KEYS, _transport(seen), resolve, _clock, row_id)
@@ -473,8 +524,8 @@ def test_server_starts_webhook_features_only_with_the_secrets_ring(
     with caplog.at_level(logging.WARNING):
         app = create_server()
     paths = {getattr(route, "path", None) for route in app.routes}
-    assert ("/api/v1/webhook-bindings" in paths) is (ring == "secrets")
-    assert ("Webhook bindings are off" in caplog.text) is (ring != "secrets")
+    assert ("/api/v1/webhooks" in paths) is (ring == "secrets")
+    assert ("Webhooks are off" in caplog.text) is (ring != "secrets")
     assert "Traceback" not in caplog.text
 
     async def exercise() -> None:
@@ -485,7 +536,7 @@ def test_server_starts_webhook_features_only_with_the_secrets_ring(
 
 
 @pytest.mark.parametrize("case", ["unknown_key", "wrong_key"])
-def test_unreadable_binding_is_logged_by_name_with_a_rebind_request(
+def test_unreadable_secret_is_logged_by_name_with_the_repair(
     app_database: Engine, caplog: pytest.LogCaptureFixture, case: str
 ) -> None:
     row_id = _queue_row(app_database)
@@ -493,14 +544,13 @@ def test_unreadable_binding_is_logged_by_name_with_a_rebind_request(
         active="old", keys={"old": SecretStr(b64encode(b"b" * 32).decode())}
     )
     with Session(app_database) as db, db.begin():
-        binding = db.get_one(WebhookBinding, ("Draft", "finance"))
+        row = db.get_one(WebhookValue, ("finance", "signing", ""))
         if case == "unknown_key":
-            binding.key_id = "retired"
+            row.key_id = "retired"
         else:
-            binding.key_id, binding.secret_ciphertext = seal(
-                other, "Draft", "finance", _SECRET
-            )
-        sealed = binding.secret_ciphertext
+            row.key_id, row.ciphertext = seal(other, "finance", "signing", "", _SECRET)
+        assert row.ciphertext is not None
+        sealed = row.ciphertext
     seen: list[httpx2.Request] = []
     with caplog.at_level(logging.ERROR), pytest.raises(DeliveryFailed) as failure:
         deliver(
@@ -514,8 +564,10 @@ def test_unreadable_binding_is_logged_by_name_with_a_rebind_request(
     assert failure.value.error_class == "secret"
     assert _row(app_database, row_id).status == "failed"
     assert seen == []
-    assert "Webhook binding Draft/finance cannot be opened" in caplog.text
-    assert "Re-bind it" in caplog.text
+    assert "Webhook finance has a secret that the secrets ring cannot open" in (
+        caplog.text
+    )
+    assert "delete the webhook and create it again" in caplog.text
     assert sealed.hex() not in caplog.text
 
 

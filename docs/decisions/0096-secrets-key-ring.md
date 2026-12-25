@@ -55,3 +55,6 @@ record waits for the rotation job.
 ## History
 
 - 2026-12-22: Accepted.
+- 2026-12-25: The ring seals the secrets of shared webhooks (ADR-0112). To
+  repair an unreadable bearer token or parameter, set it again. An unreadable
+  signing secret still needs the webhook to be created again.

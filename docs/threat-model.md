@@ -14,7 +14,7 @@ needed.
   webhook receivers, and the external services that service tasks call.
 - Designers are trusted to write processes, but not trusted to reach beyond the
   engine's configured boundaries. A designer can write a bad process; the
-  deployer's bindings and the engine's limits contain it.
+  engine's limits and the system log contain it.
 
 ## Trust boundaries
 
@@ -128,10 +128,17 @@ RFC 5322 allows for folding. A line break can then only continue the header,
 never start a new one. _Test:_ a value containing ` Bcc:` produces one header,
 with no new `Bcc` line.
 
-**T-18. Designer routes webhooks to an attacker.** A designer declares a webhook
-whose URL is an attacker's endpoint. _Control:_ declarations contain no URLs;
-only a deployer's binding does (ADR-0049). _Test:_ a bundle containing a URL is
-refused.
+**T-18. Designer routes webhooks to an attacker.** A designer points a webhook
+at an attacker's endpoint, or moves an existing webhook there. _Control:_
+designers are trusted to choose where run events go (ADR-0112). The system log
+records who changed a webhook and its old and new host. Stored secrets do not
+follow a webhook to another host or port. Bundles contain no URLs. _Test:_
+`test_t18_secrets_do_not_follow_a_webhook_to_another_origin`,
+`test_changes_are_audited_without_secrets_or_full_urls`, and a bundle containing
+a URL is refused. _Residual:_ a designer can send run events of any definition
+to any public address. The events hold user IDs, run names and free-text
+reasons, but no form values. A restriction to one definition prevents mistakes
+only, because any designer can remove it.
 
 **T-19. Designer escalates through start rules.** _Control:_ only `Designers`
 and `Administrators` may deploy (ADR-0035), and start rules are fixed per
@@ -147,25 +154,28 @@ is refused, and a reassignment outside the declared set is refused.
 
 **T-21. Server-side request forgery.** A webhook URL points at an internal
 address, or resolves to one after the check. _Control:_ the private-address
-rule, applied after DNS resolution when the binding is set and again at delivery
+rule, applied after DNS resolution when a webhook is saved and again at delivery
 (ADR-0023, ADR-0093). Loopback is allowed only while the development flag is on
 (ADR-0095). Redirects are not followed. Connections are made to the address that
 was checked. _Test:_ `tests/unit/test_webhook_targets.py` and
 `tests/integration/test_webhook_delivery.py`. They refuse loopback without the
 flag, refuse link-local and private addresses with or without it, and refuse a
 changed answer at delivery. A redirect is refused, not followed
-(`test_redirect_is_not_followed`). _Residual:_ with the flag on, an
-administrator can aim a binding at a service on the same machine.
+(`test_redirect_is_not_followed`). _Residual:_ with the flag on, a designer or
+administrator can aim a webhook at a service on the same machine.
 
 **T-22. Webhook receiver replays old messages (planned).** _Control:_ Standard
 Webhooks timestamp, with a five-minute tolerance, and the event id for
 de-duplication (ADR-0023). _Test:_ an old timestamp is refused.
 
-**T-23. Webhook secret leaks at rest.** _Control:_ signing secrets are encrypted
-at rest, under a key held outside the database (ADR-0054, ADR-0093, ADR-0096).
-Bearer tokens are not built. _Test:_ the database holds ciphertext only, and the
-API never returns a secret after creation
-(`tests/integration/test_webhook_bindings.py`).
+**T-23. Webhook secret leaks at rest.** _Control:_ signing secrets, bearer
+tokens and secret headers and query parameters are encrypted at rest, under a
+key held outside the database (ADR-0054, ADR-0096, ADR-0112). The server does
+not log the URLs of deliveries, because they can contain secret parameters.
+_Test:_ the database holds ciphertext only, and the API never returns a secret
+after creation (`tests/integration/test_webhook_registry.py`). _Residual:_ a
+token that someone puts in the URL itself is stored as text and shown to every
+designer.
 
 **T-24. Notification flood.** A process sends many emails to one person.
 _Control:_ none for now. Accepted by decision: notification volume is low, and

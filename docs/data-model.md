@@ -474,20 +474,20 @@ are kept until an administrator prunes them (ADR-0050). Pruning is planned. No
 body is stored: the envelope is rebuilt from the event when it is sent. Email
 columns are planned, and are not in the schema yet.
 
-| Column             | Type                  | Notes                                                                           |
-| ------------------ | --------------------- | ------------------------------------------------------------------------------- |
-| `id`               | uuid, primary key     | Also the delivery id (`webhook-id`).                                            |
-| `channel`          | text                  | Only `webhook` for now. Email is planned.                                       |
-| `run_id`           | uuid                  | The run whose event caused the row. With `event_seq`, a foreign key to `event`. |
-| `event_seq`        | integer               | The event that caused it.                                                       |
-| `process_name`     | text                  | With `webhook_name`, the binding that receives the row.                         |
-| `webhook_name`     | text                  | The declared name.                                                              |
-| `reason`           | text, nullable        | `unbound` when the declared webhook has no binding. Such rows are `failed`.     |
-| `status`           | text                  | `pending` while a retry waits. `sent` is set only with `sent_at`.               |
-| `attempts`         | integer               | Attempts made. Starts at 0.                                                     |
-| `last_error_class` | text, nullable        | Why the latest failed attempt failed. Kept after a later success.               |
-| `created_at`       | timestamptz           |                                                                                 |
-| `sent_at`          | timestamptz, nullable | Set when `status` is `sent`.                                                    |
+| Column             | Type                  | Notes                                                                                    |
+| ------------------ | --------------------- | ---------------------------------------------------------------------------------------- |
+| `id`               | uuid, primary key     | Also the delivery id (`webhook-id`).                                                     |
+| `channel`          | text                  | Only `webhook` for now. Email is planned.                                                |
+| `run_id`           | uuid                  | The run whose event caused the row. With `event_seq`, a foreign key to `event`.          |
+| `event_seq`        | integer               | The event that caused it.                                                                |
+| `process_name`     | text                  | The definition whose run caused the event.                                               |
+| `webhook_name`     | text                  | The declared name.                                                                       |
+| `reason`           | text, nullable        | `unbound` when the definition cannot use a webhook of that name. Such rows are `failed`. |
+| `status`           | text                  | `pending` while a retry waits. `sent` is set only with `sent_at`.                        |
+| `attempts`         | integer               | Attempts made. Starts at 0.                                                              |
+| `last_error_class` | text, nullable        | Why the latest failed attempt failed. Kept after a later success.                        |
+| `created_at`       | timestamptz           |                                                                                          |
+| `sent_at`          | timestamptz, nullable | Set when `status` is `sent`.                                                             |
 
 Constraints:
 
@@ -497,34 +497,45 @@ Constraints:
 - **Email (planned):** unique `(recipient_id, task_id, template)`. A reminder
   for the same task uses a new template key, so it is not blocked.
 
-### webhook_binding
+### webhook
 
-A deployment's endpoint for a declared webhook (ADR-0049, ADR-0093). Keyed by
-process name, so it applies to every version. Only the `hmac` auth mode exists.
-Bearer mode is planned.
+An endpoint of the deployment that definitions name (ADR-0112).
 
-| Column              | Type        | Notes                                                                                                  |
-| ------------------- | ----------- | ------------------------------------------------------------------------------------------------------ |
-| `process_name`      | text        | Primary key with `webhook_name`. The definition name.                                                  |
-| `webhook_name`      | text        | The declared name.                                                                                     |
-| `url`               | text        | HTTPS. The host must resolve only to public addresses, checked at binding and at delivery.             |
-| `secret_ciphertext` | bytea       | Nonce and AES-256-GCM ciphertext of the signing secret, bound to the process and name. Never returned. |
-| `key_id`            | text        | The key ring entry that sealed the secret (ADR-0054).                                                  |
-| `updated_at`        | timestamptz | Bindings change without a new version.                                                                 |
+| Column         | Type           | Notes                                                                                   |
+| -------------- | -------------- | --------------------------------------------------------------------------------------- |
+| `name`         | text           | Primary key. The declared name, `[a-z][a-z0-9-]{0,62}`. It cannot change.               |
+| `description`  | text           |                                                                                         |
+| `url`          | text           | HTTPS. The host must resolve only to public addresses, checked on save and at delivery. |
+| `process_name` | text, nullable | The only definition that may use the webhook. Null means all of them.                   |
+| `updated_at`   | timestamptz    | Webhooks change without a new version of a definition.                                  |
+
+### webhook_value
+
+The secrets, headers and query parameters of a webhook. Primary key
+`(webhook_name, kind, name)`. Rows are deleted with their webhook.
+
+| Column         | Type                       | Notes                                                                                                  |
+| -------------- | -------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `webhook_name` | text, references `webhook` |                                                                                                        |
+| `kind`         | text                       | `signing`, `bearer`, `header` or `query`.                                                              |
+| `name`         | text                       | The header or parameter name. Empty for `signing` and `bearer`.                                        |
+| `value`        | text, nullable             | A plain value. Never set for `signing` and `bearer`.                                                   |
+| `ciphertext`   | bytea, nullable            | A secret value: nonce and AES-256-GCM ciphertext, bound to the webhook, kind and name. Never returned. |
+| `key_id`       | text, nullable             | The key ring entry that sealed the secret (ADR-0054). Set only with `ciphertext`.                      |
 
 ### webhook_subscription
 
 System webhooks only (ADR-0043). Owner must be in `Administrators`.
 
-| Column              | Type                    | Notes            |
-| ------------------- | ----------------------- | ---------------- |
-| `id`                | uuid, primary key       |                  |
-| `owner_id`          | uuid, references `user` |                  |
-| `url`               | text                    | As for bindings. |
-| `auth_mode`         | enum: `hmac`, `bearer`  |                  |
-| `secret_ciphertext` | bytea                   | As for bindings. |
-| `created_at`        | timestamptz             |                  |
-| `disabled_at`       | timestamptz, nullable   |                  |
+| Column              | Type                    | Notes             |
+| ------------------- | ----------------------- | ----------------- |
+| `id`                | uuid, primary key       |                   |
+| `owner_id`          | uuid, references `user` |                   |
+| `url`               | text                    | As for `webhook`. |
+| `auth_mode`         | enum: `hmac`, `bearer`  |                   |
+| `secret_ciphertext` | bytea                   | As for `webhook`. |
+| `created_at`        | timestamptz             |                   |
+| `disabled_at`       | timestamptz, nullable   |                   |
 
 ## Decisions made in this section
 

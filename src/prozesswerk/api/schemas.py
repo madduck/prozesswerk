@@ -1,7 +1,8 @@
 """Wire models shared by the API and command-line client."""
 
+import re
 from datetime import UTC, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -12,6 +13,7 @@ from pydantic import (
     ConfigDict,
     Field,
     field_validator,
+    model_validator,
 )
 
 from ..auth.fields import StoredText
@@ -82,6 +84,8 @@ class DefinitionView(BaseModel):
     start_form: dict[str, object] | None
     # Filled only for a caller who may start this version (ADR-0110).
     candidates: dict[str, list[Person]] = Field(default_factory=dict)
+    # Declared webhooks it cannot use. Only the answer to a deployment has them.
+    unbound_webhooks: list[str] | None = None
 
 
 class DefinitionPage(BaseModel):
@@ -322,10 +326,63 @@ class RevokeResult(BaseModel):
     revoked: int
 
 
-class WebhookBindingRequest(BaseModel):
-    """The HTTPS endpoint a deployment binds to a declared webhook (ADR-0093)."""
+# Headers that the engine sets, or that control the connection or the body.
+_RESERVED_HEADERS = {
+    "accept",
+    "accept-encoding",
+    "authorization",
+    "connection",
+    "expect",
+    "host",
+    "keep-alive",
+    "te",
+    "trailer",
+    "transfer-encoding",
+    "upgrade",
+    "user-agent",
+}
+_RESERVED_PREFIXES = ("content-", "proxy-", "webhook-")
+WebhookName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,62}$")]
 
+
+class WebhookParameter(BaseModel):
+    """A header or query parameter. A secret without a value keeps the stored one."""
+
+    model_config = ConfigDict(hide_input_in_errors=True, extra="forbid")
+    name: str = Field(min_length=1, max_length=128)
+    value: str | None = Field(default=None, min_length=1, max_length=4096, repr=False)
+    secret: bool = False
+
+    @model_validator(mode="after")
+    def check_value(self) -> Self:
+        """Require a plain value, and refuse control characters."""
+        if self.value is None and not self.secret:
+            raise ValueError("value_required")
+        if not (self.name + (self.value or "")).isprintable():
+            raise ValueError("control_character")
+        return self
+
+
+class WebhookBearer(BaseModel):
+    """A bearer token. Without a value, the stored token stays."""
+
+    model_config = ConfigDict(hide_input_in_errors=True, extra="forbid")
+    value: str | None = Field(
+        default=None, max_length=4096, pattern=r"^[\x21-\x7e]+$", repr=False
+    )
+
+
+class WebhookChange(BaseModel):
+    """Every setting of a webhook. An omitted setting is cleared (ADR-0112)."""
+
+    model_config = ConfigDict(hide_input_in_errors=True, extra="forbid")
+    description: StoredText = Field(default="", max_length=500)
     url: str = Field(max_length=2048)
+    # The only definition that may use the webhook, or null for all of them.
+    process: StoredText | None = None
+    bearer: WebhookBearer | None = None
+    headers: list[WebhookParameter] = Field(default_factory=list, max_length=20)
+    query: list[WebhookParameter] = Field(default_factory=list, max_length=20)
 
     @field_validator("url")
     @classmethod
@@ -335,6 +392,7 @@ class WebhookBindingRequest(BaseModel):
         if (
             parts.scheme != "https"
             or not parts.hostname
+            or parts.port == 0  # Reading an invalid port raises ValueError.
             or parts.username is not None
             or parts.password is not None
             or "#" in url
@@ -343,27 +401,65 @@ class WebhookBindingRequest(BaseModel):
             raise ValueError("invalid_webhook_url")
         return url
 
+    @field_validator("headers")
+    @classmethod
+    def check_headers(cls, headers: list[WebhookParameter]) -> list[WebhookParameter]:
+        """Require valid, unreserved headers, and store their names in lower case."""
+        for header in headers:
+            header.name = header.name.lower()
+            value = header.value or ""
+            if (
+                re.fullmatch(r"[a-z0-9!#$%&'*+.^_`|~-]+", header.name) is None
+                or header.name in _RESERVED_HEADERS
+                or header.name.startswith(_RESERVED_PREFIXES)
+                or not value.isascii()
+                or value != value.strip()
+            ):
+                raise ValueError("invalid_header")
+        return headers
 
-class WebhookBindingView(BaseModel):
-    """A declared webhook and its binding status. Never the secret (ADR-0049)."""
+    @field_validator("headers", "query")
+    @classmethod
+    def check_unique(cls, items: list[WebhookParameter]) -> list[WebhookParameter]:
+        """Refuse a name that appears twice."""
+        if len({item.name for item in items}) != len(items):
+            raise ValueError("duplicate_name")
+        return items
+
+
+class WebhookView(WebhookChange):
+    """A webhook without its secret values, and the definitions that use it."""
+
+    name: WebhookName
+    used_by: list[str]
+
+
+class WebhookResult(WebhookView):
+    """A saved webhook. The signing secret is present only on creation."""
+
+    secret: str | None = Field(default=None, repr=False)
+
+
+class WebhookList(BaseModel):
+    """One page of the deployment's webhooks, by name."""
+
+    items: list[WebhookView]
+    next_cursor: str | None
+
+
+class WebhookDeclaration(BaseModel):
+    """A webhook name that a definition declares, and whether it may use one."""
 
     process: str
     name: str
     events: list[str]
     status: Literal["bound", "unbound"]
-    url: str | None
 
 
-class WebhookBindingResult(WebhookBindingView):
-    """A binding after a change. The secret is present only when it was generated."""
-
-    secret: str | None = Field(default=None, repr=False)
-
-
-class WebhookBindingList(BaseModel):
+class WebhookDeclarationList(BaseModel):
     """One page of declared webhooks of the latest version of each process."""
 
-    items: list[WebhookBindingView]
+    items: list[WebhookDeclaration]
     next_cursor: str | None
 
 
