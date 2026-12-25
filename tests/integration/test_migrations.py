@@ -604,10 +604,10 @@ _GUARDS = [
         id="0009-device-grants",
     ),
     pytest.param(
-        "0037",
+        "0038",
         _people_list,
         "Cannot drop people lists",
-        id="0038-people-lists",
+        id="0039-people-lists",
     ),
     pytest.param(
         "0012",
@@ -706,7 +706,7 @@ def test_downgrade_refuses_stored_data(
     with pytest.raises(DBAPIError, match=message), session.begin_nested():
         _downgrade(session, target)
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0038"
+    assert _revision(session.connection()) == "0039"
 
 
 _CHECKED_TABLE = re.compile(r'FROM\s+"?(\w+)"?')
@@ -770,7 +770,7 @@ def test_downgrade_refuses_rows_breaking_constraint(
         _downgrade(session, target)
     assert error.value.orig.diag.constraint_name == constraint
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0038"
+    assert _revision(session.connection()) == "0039"
 
 
 @pytest.mark.parametrize("target", _TARGETS)
@@ -830,14 +830,14 @@ def test_people_list_upgrade_keeps_existing_participants(
 ) -> None:
     config = Config("alembic.ini")
     config.attributes["connection"] = connection
-    command.upgrade(config, "0037")
+    command.upgrade(config, "0038")
     connection.exec_driver_sql("""INSERT INTO "user" (id,display_name,is_active) VALUES
       ('00000000-0000-0000-0000-000000000001','Jane',true)""")
     connection.exec_driver_sql("""INSERT INTO definition (id,name,version,bundle_hash,deployed_by,deployed_at) VALUES
       ('00000000-0000-0000-0000-000000000002','checklist',1,'a','00000000-0000-0000-0000-000000000001','2026-01-01T00:00:00Z')""")
     connection.exec_driver_sql("""INSERT INTO definition_participant (definition_id,name,kind,ref) VALUES
       ('00000000-0000-0000-0000-000000000002','jane','person','00000000-0000-0000-0000-000000000001')""")
-    command.upgrade(config, "0038")
+    command.upgrade(config, "0039")
     assert inspect(connection).has_table("definition_member")
     assert (
         connection.exec_driver_sql(
@@ -845,5 +845,5 @@ def test_people_list_upgrade_keeps_existing_participants(
         ).scalar_one()
         == "person:00000000-0000-0000-0000-000000000001"
     )
-    command.downgrade(config, "0037")
+    command.downgrade(config, "0038")
     assert not inspect(connection).has_table("definition_member")

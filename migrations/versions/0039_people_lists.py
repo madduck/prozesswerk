@@ -1,10 +1,10 @@
-"""Name several chosen people as one participant (ADR-0114)."""
+"""Name several chosen people as one participant (ADR-0115)."""
 
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0038"
-down_revision = "0037"
+revision = "0039"
+down_revision = "0038"
 
 _PARTICIPANT_KINDS = ("person", "group")
 _START_KINDS = ("group", "person", "any_authenticated")

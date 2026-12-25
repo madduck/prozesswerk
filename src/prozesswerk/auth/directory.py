@@ -1,4 +1,4 @@
-"""The logins and groups that a process can name (ADR-0112)."""
+"""The logins and groups that a process can name (ADR-0114)."""
 
 from collections import defaultdict
 from uuid import UUID

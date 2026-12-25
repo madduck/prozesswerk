@@ -49,7 +49,7 @@ def test_unknown_binding(session: Session, attr: str) -> None:
 
 @pytest.mark.story("US-DES-10")
 def test_people_list_binds_each_user_once(session: Session) -> None:
-    """Two identities of one user name that user once (ADR-0114)."""
+    """Two identities of one user name that user once (ADR-0115)."""
     jane = User(display_name="Jane")
     ben = User(display_name="Ben")
     session.add_all([jane, ben])

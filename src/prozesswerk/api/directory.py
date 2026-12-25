@@ -1,4 +1,4 @@
-"""Designer-readable list of the logins and groups a process can name (ADR-0112)."""
+"""Designer-readable list of the logins and groups a process can name (ADR-0114)."""
 
 from typing import Annotated
 

@@ -108,7 +108,7 @@ def test_reject_invalid_task_assignment(assignment: str, code: str) -> None:
 
 @pytest.mark.story("US-DES-10")
 def test_people_list_names_each_member() -> None:
-    """A people list names members by subject and provider, without a group (ADR-0114)."""
+    """A people list names members by subject and provider, without a group (ADR-0115)."""
     participants = declared_participants(
         parse_bpmn(
             _example(

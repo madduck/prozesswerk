@@ -1,4 +1,4 @@
-# ADR-0114: People lists as participants
+# ADR-0115: People lists as participants
 
 - **Status:** Accepted
 - **Specs:** `docs/processes.md`, `docs/data-model.md`, `docs/api.md`,

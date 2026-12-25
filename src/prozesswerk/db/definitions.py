@@ -28,7 +28,7 @@ class Definition(SQLModel, table=True):
 class DefinitionParticipant(SQLModel, table=True):
     """A participant bound to a user or group ID at deployment.
 
-    A people list has no ref; its users are in `DefinitionMember` (ADR-0114).
+    A people list has no ref; its users are in `DefinitionMember` (ADR-0115).
     """
 
     __tablename__ = "definition_participant"
@@ -53,7 +53,7 @@ class DefinitionParticipant(SQLModel, table=True):
 
 
 class DefinitionMember(SQLModel, table=True):
-    """A user named by a people list, bound at deployment (ADR-0114)."""
+    """A user named by a people list, bound at deployment (ADR-0115)."""
 
     __tablename__ = "definition_member"
     __table_args__ = (

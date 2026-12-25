@@ -25,7 +25,7 @@ class Member:
 class Participant:
     """A fixed reference, not a snapshot of the group’s members.
 
-    A people list names its members instead of a group (ADR-0114).
+    A people list names its members instead of a group (ADR-0115).
     """
 
     kind: Literal["person", "group", "people"]

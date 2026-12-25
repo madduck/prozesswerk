@@ -225,7 +225,7 @@ people.
   deployment.
 - Each active listed person takes the steps that name the list, and may start a
   run if the list is the start rule.
-- The list does not follow later changes to any group (ADR-0114).
+- The list does not follow later changes to any group (ADR-0115).
 
 ## Running processes
 

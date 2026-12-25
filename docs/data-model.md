@@ -71,14 +71,14 @@ The declared participants of a definition (ADR-0052). Primary key
 | ------ | --------------------------------- | --------------------------------------------------------------------------------- |
 | `name` | text                              | The participant name steps refer to.                                              |
 | `kind` | enum: `person`, `group`, `people` |                                                                                   |
-| `ref`  | uuid, nullable                    | User or group ID resolved at deployment (ADR-0052). Null for `people` (ADR-0114). |
+| `ref`  | uuid, nullable                    | User or group ID resolved at deployment (ADR-0052). Null for `people` (ADR-0115). |
 
 A `people` participant has a null `ref`, and the database refuses any other
 combination. Its users are in `definition_member`.
 
 ### definition_member
 
-The users a people list names, bound at deployment (ADR-0114). Primary key
+The users a people list names, bound at deployment (ADR-0115). Primary key
 `(definition_id, name, user_id)`. `(definition_id, name)` references
 `definition_participant`, so only a `people` participant has members. `user_id`
 references `user`.

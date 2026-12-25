@@ -1,4 +1,4 @@
-"""Name several chosen people as one participant, without a group (ADR-0114)."""
+"""Name several chosen people as one participant, without a group (ADR-0115)."""
 
 from io import BytesIO
 from zipfile import ZipFile

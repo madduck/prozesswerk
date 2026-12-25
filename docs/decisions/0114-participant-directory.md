@@ -1,4 +1,4 @@
-# ADR-0112: Designers read a directory of logins and groups
+# ADR-0114: Designers read a directory of logins and groups
 
 - **Status:** Accepted
 - **Specs:** `docs/api.md`, `docs/user-stories.md`

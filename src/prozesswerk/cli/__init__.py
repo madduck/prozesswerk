@@ -236,7 +236,7 @@ def list_directory(
     ] = False,
     server: Server = None,
 ) -> None:
-    """Show the logins and groups a designer can name (ADR-0112)."""
+    """Show the logins and groups a designer can name (ADR-0114)."""
     params = {"include_inactive": str(include_inactive).lower()}
     client.run(client.Get("directory", Directory, params), server)
 

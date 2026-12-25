@@ -498,7 +498,7 @@ class DirectoryGroup(BaseModel):
 
 
 class Directory(BaseModel):
-    """The logins and groups a designer can name in a process (ADR-0112)."""
+    """The logins and groups a designer can name in a process (ADR-0114)."""
 
     people: list[DirectoryPerson]
     groups: list[DirectoryGroup]

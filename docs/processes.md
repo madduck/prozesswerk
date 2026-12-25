@@ -270,7 +270,7 @@ Sequence flow conditions are CEL. CEL is deterministic and not Turing-complete.
 ## Actors
 
 A definition declares its participants by name, each a person, a group or a
-people list (ADR-0052, ADR-0114). Steps refer to participants by name. The
+people list (ADR-0052, ADR-0115). Steps refer to participants by name. The
 declared participants are the complete set of people the process can involve.
 
 ```xml
@@ -301,7 +301,7 @@ attribute. Each `pw:member` names a `person`, and may name a `provider` (default
 provider may not appear twice. Deployment resolves each member to a user ID and
 fails on an unknown one. A people list does not follow changes to any group, and
 each active member acts as the person would. It is a fixed set, not a group with
-exclusions (ADR-0114).
+exclusions (ADR-0115).
 
 A user task has one `pw:actor`. Set `source="participant"` and `ref` to the
 participant name, not the group name or username. For `source="starter"`, omit
