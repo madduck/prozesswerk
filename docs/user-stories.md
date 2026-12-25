@@ -130,6 +130,16 @@ once, so every interface I sign in to can use it.
 - The value is a language tag such as `de` or `de-CH`. Anything else is refused.
 - My language is null until I choose one.
 
+**US-AUTH-11. Keeping interface settings.** As an account holder, I find my
+settings for an interface again in another browser, so I do not have to set them
+twice.
+
+- An interface can store, change and remove single settings. Changes from two
+  open windows to different settings are both kept.
+- I can read and change only my own settings. Each interface has its own.
+- A change past the size limit, or for too many interfaces, is refused and
+  changes nothing.
+
 ## Designing processes
 
 **US-DES-01. Deploying a definition.** As a holder of the deployment privilege,
@@ -439,10 +449,11 @@ values that the designer shared with my step, so I know what to do.
 run, I open its reference data without an error, even while no step has
 finished, so the run page loads for the starter at once.
 
-- I get the records I am owed. When I am owed none, the reference data is
-  empty, and that is not an error.
+- I get the records I am owed. When I am owed none, the reference data is empty,
+  and that is not an error.
 - Someone who cannot see the run gets 404 (ADR-0074).
-- A person declared for a step ahead (ADR-0106) and a past actor can see the run.
+- A person declared for a step ahead (ADR-0106) and a past actor can see the
+  run.
 
 **US-RUN-21. Naming a run.** As a starter, I give a run a name when I start it,
 and I change the name later, so I can tell it apart from other runs of the same

@@ -137,3 +137,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0116](0116-own-password-change.md)                             | Own password change and the local-password flag   | Accepted                                                                      |
 | [0117](0117-schemas-outside-the-api-package.md)                 | Shared schemas live outside the API package       | Accepted                                                                      |
 | [0118](0118-user-language.md)                                   | An account holds its owner’s language             | Accepted                                                                      |
+| [0119](0119-interface-preferences.md)                           | Interfaces store opaque settings per person       | Accepted                                                                      |

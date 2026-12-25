@@ -20,7 +20,7 @@ from prozesswerk.db.definitions import (
     DefinitionParticipant,
     DeploymentReceipt,
 )
-from prozesswerk.db.identity import Group, User
+from prozesswerk.db.identity import Group, User, UserPreferences
 from prozesswerk.db.login import DeviceGrant, LoginAttempt, LoginFailures
 from prozesswerk.db.notifications import Notification, Webhook
 from prozesswerk.db.runs import (
@@ -247,6 +247,14 @@ def _people_list(session: Session) -> None:
 
 def _user_locale(session: Session) -> None:
     session.add(User(display_name="Jane", locale="de"))
+    session.flush()
+
+
+def _user_preferences(session: Session) -> None:
+    user = User(display_name="Jane")
+    session.add(user)
+    session.flush()
+    session.add(UserPreferences(user_id=user.id, client="werkbank", data={"a": 1}))
     session.flush()
 
 
@@ -621,6 +629,12 @@ _GUARDS = [
         id="0040-user-locale",
     ),
     pytest.param(
+        "0040",
+        _user_preferences,
+        "Cannot drop user preferences",
+        id="0041-user-preferences",
+    ),
+    pytest.param(
         "0012",
         _deployment_receipt,
         "Cannot drop deployment receipts",
@@ -717,7 +731,7 @@ def test_downgrade_refuses_stored_data(
     with pytest.raises(DBAPIError, match=message), session.begin_nested():
         _downgrade(session, target)
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0040"
+    assert _revision(session.connection()) == "0041"
 
 
 _CHECKED_TABLE = re.compile(r'FROM\s+"?(\w+)"?')
@@ -781,7 +795,7 @@ def test_downgrade_refuses_rows_breaking_constraint(
         _downgrade(session, target)
     assert error.value.orig.diag.constraint_name == constraint
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0040"
+    assert _revision(session.connection()) == "0041"
 
 
 @pytest.mark.parametrize("target", _TARGETS)

@@ -74,7 +74,7 @@ class AuthRoute(APIRoute):
 
         async def bounded(request: Request) -> Response:
             if (
-                request.method in {"POST", "PUT", "DELETE"}
+                request.method in {"POST", "PUT", "PATCH", "DELETE"}
                 and request.headers.get("X-Prozesswerk-Request") != "1"
             ):
                 raise HTTPException(403)
@@ -172,7 +172,7 @@ def create_app(
             BrowserCORS,
             allow_origins=tuple(auth.browser_origins),
             allow_credentials=True,
-            allow_methods=("GET", "POST", "PUT", "DELETE"),
+            allow_methods=("GET", "POST", "PUT", "PATCH", "DELETE"),
             allow_headers=(
                 "Content-Type",
                 "Idempotency-Key",

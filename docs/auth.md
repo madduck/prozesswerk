@@ -221,6 +221,14 @@ identity-provider accounts work the same way. Login and refresh never change it,
 and the provider’s `locale` claim is ignored. The engine does not use the value
 yet.
 
+## Interface settings
+
+`user_preferences` holds one JSON object per person and interface: `user_id`,
+`client` and `data`, with primary key `(user_id, client)` (ADR-0119). A person
+reads and changes only their own, through `/auth/me/preferences/{client}`. An
+object may have 16 KiB, and a person may have 10. The engine never reads the
+values, and they never affect access.
+
 ## Group membership
 
 Migration `0002` creates the identity and membership tables. The `group` table
@@ -301,8 +309,8 @@ both login and refresh.
   does not query the session table.
 - By default the API sends no CORS headers. For a trusted sibling in
   `AuthConfig.browser_origins`, `/api/v1/` allows credentialed `GET`, `POST`,
-  `PUT` and `DELETE` requests (ADR-0064), with the origin rule below. Preflight
-  needs no session. Every POST, PUT and DELETE requires
+  `PUT`, `PATCH` and `DELETE` requests (ADR-0064), with the origin rule below.
+  Preflight needs no session. Every POST, PUT, PATCH and DELETE requires
   `X-Prozesswerk-Request: 1`. Cookies stay on the engine host.
 - Cookie-authenticated WebSocket upgrades must match an exact `Origin` in
   `browser_origins` or `websocket_origins`. Browsers send cookies on

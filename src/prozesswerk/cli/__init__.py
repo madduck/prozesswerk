@@ -26,6 +26,7 @@ from ..schemas import (
     EventPage,
     LocalCredentials,
     LocaleChange,
+    Preferences,
     RenameRun,
     ReplayReport,
     RunTaskList,
@@ -201,6 +202,36 @@ def set_locale(
             _("Enter a language tag such as de or de-CH."), param_hint="LOCALE"
         ) from None
     client.run(client.SetLocale(body), server)
+
+
+Interface = Annotated[
+    str, typer.Argument(help=_("The interface that owns the settings, e.g. werkbank."))
+]
+
+
+@auth.command("show-preferences", help=_("Show what an interface stored for you."))
+def show_preferences(interface: Interface, server: Server = None) -> None:
+    """Show the caller’s settings for one interface (ADR-0119)."""
+    endpoint = f"auth/me/preferences/{quote(interface, safe='')}"
+    client.run(client.Get(endpoint, Preferences), server)
+
+
+@auth.command("set-preferences", help=_("Change what an interface stored for you."))
+def set_preferences(
+    interface: Interface,
+    changes: Annotated[
+        str, typer.Argument(help=_("A JSON object. A null value removes its key."))
+    ],
+    server: Server = None,
+) -> None:
+    """Merge changes into the caller’s settings and show the result."""
+    try:
+        body = Preferences.model_validate(json.loads(changes))
+    except ValueError:
+        raise typer.BadParameter(
+            _("Enter a JSON object."), param_hint="CHANGES"
+        ) from None
+    client.run(client.SetPreferences(interface, body), server)
 
 
 @definitions.command(help=_("Deploy a definition: a ZIP bundle or a .bpmn file."))

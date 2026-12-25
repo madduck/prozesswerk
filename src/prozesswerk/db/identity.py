@@ -4,6 +4,7 @@ from enum import StrEnum
 from uuid import UUID, uuid4
 
 import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, SQLModel
 
 
@@ -15,6 +16,15 @@ class User(SQLModel, table=True):
     email: str | None = None
     is_active: bool = True
     locale: str | None = None
+
+
+class UserPreferences(SQLModel, table=True):
+    """Settings one interface keeps for one person, opaque to the engine."""
+
+    __tablename__ = "user_preferences"
+    user_id: UUID = Field(foreign_key="user.id", primary_key=True)
+    client: str = Field(primary_key=True)
+    data: dict[str, object] = Field(sa_type=JSONB)
 
 
 class Identity(SQLModel, table=True):

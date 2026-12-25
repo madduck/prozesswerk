@@ -70,6 +70,8 @@ def test_t14_cli_covers_api_and_rotates(
             path = path.replace(resource_id, "{id}")
         if path.startswith("/api/v1/webhooks/"):
             path = "/api/v1/webhooks/{name}"
+        if path.startswith("/api/v1/auth/me/preferences/"):
+            path = "/api/v1/auth/me/preferences/{client}"
         calls.add((request.method.lower(), path))
         assert request.url.host == "example.org"
         if request.method == "GET" and request.url.path in {
@@ -230,6 +232,14 @@ def test_t14_cli_covers_api_and_rotates(
         assert (chosen.exit_code, chosen.output) == (0, "")
         assert command("auth", "whoami")["locale"] == locale
     assert runner.invoke(app, ["auth", "set-locale", "German"]).exit_code == 2
+    for change, stored in (
+        ('{"theme": "dark"}', {"theme": "dark"}),
+        ("{}", {"theme": "dark"}),
+    ):
+        assert command("auth", "set-preferences", "werkbank", change) == stored
+        assert command("auth", "show-preferences", "werkbank") == stored
+    refused = runner.invoke(app, ["auth", "set-preferences", "werkbank", "[1]"])
+    assert refused.exit_code == 2
     listed = command("directory", "list")
     assert "jane" in [person["subject"] for person in listed["people"]]
     assert "Administrators" in [group["name"] for group in listed["groups"]]

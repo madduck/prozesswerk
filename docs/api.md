@@ -10,7 +10,8 @@ and ADR-0012 for CLI coverage.
 
 - Authentication: a bearer token, or the `HttpOnly` cookie for browsers
   (ADR-0019).
-- All clients must send `X-Prozesswerk-Request: 1` on POST, PUT and DELETE.
+- All clients must send `X-Prozesswerk-Request: 1` on POST, PUT, PATCH and
+  DELETE.
 - Outside `/auth`, POST requests require `Idempotency-Key`. Use a UUID unless
   noted otherwise. Receipts expire after the configured retention period.
 - API errors use `application/problem+json` (RFC 9457). Branch on `type`. See
@@ -71,19 +72,28 @@ not retry a spent token. Use `Authorization: Bearer <access_token>` for `me` and
 `is_admin` and `locale`. Logout returns 204. Invalid credentials return 401 and
 limited attempts return 429.
 
-| Method and path           | Purpose                                                                                                                                             | CLI                                         |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| `GET /auth/login`         | Seamless login redirect. `?all=1` shows the chooser (ADR-0005).                                                                                     | Exempt: browser                             |
-| `GET /auth/callback`      | OIDC callback. Checks `state` and `nonce`.                                                                                                          | Exempt: browser                             |
-| `POST /auth/local/login`  | Local password login. 404 when local auth is disabled.                                                                                              | `auth login --local USERNAME`               |
-| `POST /auth/refresh`      | Rotates the refresh token and returns a new access token (ADR-0006).                                                                                | Automatic before authenticated CLI requests |
-| `POST /auth/logout`       | Revokes the current session.                                                                                                                        | `auth logout`                               |
-| `GET /auth/methods`       | Enabled sign-in methods and `password_min_length`, e.g. `{"oidc": bool, "local": bool, "password_min_length": int}`. No token (ADR-0076, ADR-0090). | Exempt: read before login                   |
-| `GET /auth/me`            | The current user, groups, rights and whether the account has a local password (`has_local_password`).                                               | `auth whoami`                               |
-| `PUT /auth/me/locale`     | Sets the caller’s language from `{"locale": "de-CH"}`, or clears it with null. Returns 204. No `Idempotency-Key` (ADR-0118).                        | `auth set-locale [LOCALE]`                  |
-| `POST /auth/cli/device`   | Starts the device flow (ADR-0011).                                                                                                                  | `auth login`                                |
-| `POST /auth/cli/token`    | Polls the device flow until approved.                                                                                                               | `auth login`                                |
-| `POST /auth/cli/loopback` | **Planned:** exchanges a one-time loopback code.                                                                                                    | `auth login --loopback`                     |
+An interface can keep its own settings for the caller under
+`/auth/me/preferences/{client}`, for example `werkbank`. The name has 1 to 63
+lower-case letters, digits or hyphens and starts with a letter. Send only the
+keys that change. The engine does not check what the values mean, so check them
+when you read them. Any client signed in as the person can read them. Do not
+store secrets.
+
+| Method and path                       | Purpose                                                                                                                                             | CLI                                         |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `GET /auth/login`                     | Seamless login redirect. `?all=1` shows the chooser (ADR-0005).                                                                                     | Exempt: browser                             |
+| `GET /auth/callback`                  | OIDC callback. Checks `state` and `nonce`.                                                                                                          | Exempt: browser                             |
+| `POST /auth/local/login`              | Local password login. 404 when local auth is disabled.                                                                                              | `auth login --local USERNAME`               |
+| `POST /auth/refresh`                  | Rotates the refresh token and returns a new access token (ADR-0006).                                                                                | Automatic before authenticated CLI requests |
+| `POST /auth/logout`                   | Revokes the current session.                                                                                                                        | `auth logout`                               |
+| `GET /auth/methods`                   | Enabled sign-in methods and `password_min_length`, e.g. `{"oidc": bool, "local": bool, "password_min_length": int}`. No token (ADR-0076, ADR-0090). | Exempt: read before login                   |
+| `GET /auth/me`                        | The current user, groups, rights and whether the account has a local password (`has_local_password`).                                               | `auth whoami`                               |
+| `PUT /auth/me/locale`                 | Sets the caller’s language from `{"locale": "de-CH"}`, or clears it with null. Returns 204. No `Idempotency-Key` (ADR-0118).                        | `auth set-locale [LOCALE]`                  |
+| `GET /auth/me/preferences/{client}`   | What one interface stored for the caller, or `{}` (ADR-0119).                                                                                       | `auth show-preferences INTERFACE`           |
+| `PATCH /auth/me/preferences/{client}` | Merges top-level keys and returns the result. Null removes a key. No `Idempotency-Key` (ADR-0119).                                                  | `auth set-preferences INTERFACE CHANGES`    |
+| `POST /auth/cli/device`               | Starts the device flow (ADR-0011).                                                                                                                  | `auth login`                                |
+| `POST /auth/cli/token`                | Polls the device flow until approved.                                                                                                               | `auth login`                                |
+| `POST /auth/cli/loopback`             | **Planned:** exchanges a one-time loopback code.                                                                                                    | `auth login --loopback`                     |
 
 ## Definitions (`processes`)
 
@@ -568,6 +578,7 @@ has the type `https://prozesswerk.example/problems/<name>`. Other errors use
 | `last_active_administrator`  | 409    | The change would leave no administrator who can log in.                                            |
 | `user_has_waiting_tasks`     | 409    | Reassign the account’s waiting tasks, then deactivate it again.                                    |
 | `current_password_incorrect` | 403    | The current password is wrong. Repeated failures are limited.                                      |
+| `preferences_limit`          | 422    | The settings would exceed 16 KiB, or the person has settings for 10 interfaces already (ADR-0119). |
 | `invalid_request`            | 422    | `fields` maps each invalid field to an error code.                                                 |
 | `webhook_exists`             | 409    | A webhook with this name exists. Change it, or choose another name.                                |
 | `webhook_process_unknown`    | 422    | The webhook is restricted to a definition that was never deployed.                                 |

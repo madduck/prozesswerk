@@ -1,5 +1,6 @@
 """Wire models shared by the API and command-line client."""
 
+import json
 import re
 from datetime import UTC, datetime
 from typing import Annotated, Literal, Self
@@ -12,6 +13,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    RootModel,
     field_validator,
     model_validator,
 )
@@ -494,6 +496,19 @@ class LocaleChange(BaseModel):
         ]
         | None
     )
+
+
+def _encodable(data: dict[str, object]) -> dict[str, object]:
+    """Reject numbers and text that Python parses but JSONB cannot hold."""
+    json.dumps(data, allow_nan=False, ensure_ascii=False).encode()
+    return data
+
+
+class Preferences(RootModel[Annotated[StoredData, AfterValidator(_encodable)]]):
+    """One interface’s settings for the caller, or changes to them (ADR-0119).
+
+    In changes, a null value removes its key.
+    """
 
 
 class DirectoryPerson(BaseModel):

@@ -59,6 +59,7 @@ from ..schemas import (
     LocalCredentials,
     LocaleChange,
     Pending,
+    Preferences,
     RefreshRequest,
     RenameRun,
     ReplayReport,
@@ -116,6 +117,14 @@ class SetLocale:
     """The caller’s new language, or none."""
 
     body: LocaleChange
+
+
+@dataclass(frozen=True)
+class SetPreferences:
+    """Changes to the settings one interface keeps for the caller."""
+
+    interface: str
+    changes: Preferences
 
 
 @dataclass(frozen=True)
@@ -180,6 +189,7 @@ class Get:
         | RunTaskList
         | Deliverables
         | Directory
+        | Preferences
         | UserPage
         | GroupPage
         | WebhookList
@@ -277,6 +287,7 @@ Action = (
     | Reactivate
     | SetDisplayName
     | SetLocale
+    | SetPreferences
     | ListEvents
     | SaveWebhook
     | DeleteWebhook
@@ -569,6 +580,16 @@ async def _request(
                 "auth/me/locale", json=action.body.model_dump(), headers=headers
             )
             response.raise_for_status()
+        elif isinstance(action, SetPreferences):
+            response = await http.patch(
+                f"auth/me/preferences/{quote(action.interface, safe='')}",
+                json=action.changes.model_dump(),
+                headers=headers,
+            )
+            response.raise_for_status()
+            typer.echo(
+                Preferences.model_validate_json(response.content).model_dump_json()
+            )
         elif isinstance(action, Reactivate):
             headers["Idempotency-Key"] = action.key
             response = await http.post(

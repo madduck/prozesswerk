@@ -87,8 +87,8 @@ session (ADR-0006). _Test:_ `test_t10_reuse_after_multiple_rotations` in
 `tests/integration/test_sessions.py`.
 
 **T-11. Cross-site request on a state change.** _Control:_ the custom header,
-and `SameSite=Lax` cookies (ADR-0045, ADR-0019). _Test:_ a POST without the
-header is refused.
+and `SameSite=Lax` cookies (ADR-0045, ADR-0019). _Test:_ a POST and a PATCH
+without the header are refused.
 
 **T-12. Cross-site WebSocket hijack.** _Control:_ `Origin` allow-list on
 cookie-authenticated upgrades (ADR-0019), with HTTP only for listed `localhost`

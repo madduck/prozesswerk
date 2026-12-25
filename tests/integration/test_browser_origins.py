@@ -153,6 +153,7 @@ def test_t35_t36_credentialed_cors() -> None:
         "GET",
         "POST",
         "PUT",
+        "PATCH",
         "DELETE",
     }
     post = client.post(path, headers={"Origin": UI})
@@ -161,7 +162,7 @@ def test_t35_t36_credentialed_cors() -> None:
         assert response.headers["access-control-allow-origin"] == UI
         assert response.headers["access-control-allow-credentials"] == "true"
         assert "Origin" in response.headers["vary"]
-    for key, value in [("Method", "PATCH"), ("Headers", "X-Other")]:
+    for key, value in [("Method", "TRACE"), ("Headers", "X-Other")]:
         assert (
             client.options(
                 path, headers={**PREFLIGHT, f"Access-Control-Request-{key}": value}
