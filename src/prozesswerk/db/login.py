@@ -26,6 +26,8 @@ class LoginAttempt(SQLModel, table=True):
     nonce: str
     return_to: str
     redirect_uri: str
+    # Where a failure leads, or null for a JSON problem (ADR-0122).
+    failure_to: str | None = None
     expires_at: datetime = Field(sa_type=sa.DateTime(timezone=True), index=True)
 
 

@@ -73,13 +73,18 @@ relative to `/api/v1`, so `GET /auth/login` means `GET /api/v1/auth/login`.
   so a client can show the sign-in controls the deployment enables and the
   password minimum (ADR-0076, ADR-0090).
 - `?all=1` changes what is shown and nothing else. No other query parameter may
-  change authentication behaviour.
+  change authentication behaviour. `return_to` and `failure_to` change only
+  where the browser goes.
 - `return_to` defaults to `/`. Use a path starting with one slash, or an
   absolute URL whose exact origin is in `AuthConfig.browser_origins`. The origin
   must use HTTPS, or HTTP on host `localhost` when the development flag is on
   (ADR-0089, ADR-0095). The check rejects paths that start with `//`, contain a
   backslash, or contain ASCII control characters (U+0000 to U+001F), including
   after percent decoding. It runs when login starts at `GET /auth/login`.
+- `failure_to` follows the rules of `return_to`. If single sign-on fails, the
+  engine redirects there and adds `login_error` to the query: `cancelled`,
+  `refused`, `unavailable` or `expired`. Without it, and for an unknown attempt,
+  a failure is a problem response (ADR-0122).
 - The OIDC redirect uses PKCE, plus `state` and `nonce`, all verified on the
   callback. The `__Host-pw-login` cookie holds the verifier. Migration `0008`
   stores a digest of the request and its browser binding, the nonce, return

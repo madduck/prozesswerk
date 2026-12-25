@@ -246,9 +246,10 @@ or matching by suffix lets other origins read responses. _Control:_ exact-match
 comparison; a startup check rejects wildcard and suffix entries (ADR-0064).
 _Test:_ `null`, suffix and unlisted-subdomain origins receive no CORS headers.
 
-**T-37. Open redirect through `return_to`.** _Control:_ exact origin match on
-the browser allow-list; HTTPS only for absolute URLs; path checks unchanged
-(ADR-0064). _Test:_ `//evil`, userinfo, backslash and suffix forms are refused.
+**T-37. Open redirect through `return_to` or `failure_to`.** _Control:_ exact
+origin match on the browser allow-list; HTTPS only for absolute URLs; path
+checks unchanged (ADR-0064, ADR-0122). Text from the provider never reaches the
+address. _Test:_ `//evil`, userinfo, backslash and suffix forms are refused.
 
 **T-38. Forwarded or replayed guest invitation (planned).** Possession can
 transfer to another person. Do not treat it as verified identity. Restrict it to

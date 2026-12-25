@@ -36,6 +36,16 @@ straight away.
 - An HTTP callback is valid only for `localhost`, and only while the development
   flag `PROZESSWERK_DEV_ALLOW_HTTP_LOCALHOST` is on (ADR-0068, ADR-0095).
 
+**US-AUTH-12. Failed single sign-on.** As someone whose sign-in fails or who
+cancels it, I return to the interface I came from and learn what happened, so I
+can try again.
+
+- The interface learns whether I cancelled, the sign-in was refused, the
+  provider was unavailable or the attempt expired. It learns no more than that
+  (ADR-0122).
+- The engine leads back only to an address that it checked when I started.
+- An interface that names no address gets a problem response instead.
+
 **US-AUTH-02. Choosing a login method.** As a local account holder, I choose my
 login method, so I can sign in when the identity provider is unavailable.
 

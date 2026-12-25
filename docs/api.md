@@ -38,6 +38,11 @@ explicitly allowed browser origin: HTTPS, or HTTP on `localhost` (ADR-0064,
 ADR-0089). The callback sets host-only cookies and redirects to that target.
 Start again if the login attempt expires.
 
+To get the person back when single sign-on fails, send `failure_to` as well,
+under the same rules. The engine then redirects there with `login_error` in the
+query: `cancelled`, `refused`, `unavailable` or `expired` (ADR-0122). Without
+it, a failure is a problem response in the browser window.
+
 `callback` is the absolute URL of the engine's `/api/v1/auth/callback` as the
 browser sees it, for example `https://example.org/api/v1/auth/callback`, or
 `http://localhost:5174/api/v1/auth/callback` through a development proxy. It is

@@ -320,3 +320,122 @@ def test_chooser_link_carries_the_callback(app_database: Engine) -> None:
             )
 
     asyncio.run(exercise())
+
+
+@pytest.mark.story("US-AUTH-12")
+@pytest.mark.parametrize("origin", ["", "https://ui.example.org"])
+def test_failed_sign_on_returns_to_the_interface(
+    app_database: Engine, origin: str
+) -> None:
+    """Each failure leads to the checked address, with a code and nothing else."""
+    now = NOW
+    outage = False
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        if outage:
+            raise httpx2.ConnectTimeout("test")
+        if request.method == "GET":
+            return httpx2.Response(200, json=METADATA)
+        return httpx2.Response(400, json={"error": "invalid_grant"})
+
+    app = create_app(
+        app_database,
+        AuthConfig(browser_origins=frozenset({origin}) if origin else frozenset()),
+        SESSIONS,
+        clock=lambda: now,
+        federation=Federation(provider=CONFIG, keys=KEYS),
+        provider_transport=httpx2.MockTransport(respond),
+    )
+    page = origin + "/login?next=%2Fruns"
+
+    async def exercise() -> None:
+        nonlocal now, outage
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url=URL
+        ) as client:
+
+            async def begin(failure_to: str | None = page) -> httpx2.Response:
+                params = {"callback": CALLBACK}
+                if failure_to is not None:
+                    params["failure_to"] = failure_to
+                return await client.get("login", params=params)
+
+            async def state(failure_to: str | None = page) -> str:
+                location = (await begin(failure_to)).headers["location"]
+                return parse_qs(urlsplit(location).query)["state"][0]
+
+            async def back(**answer: str) -> httpx2.Response:
+                return await client.get("callback", params=answer)
+
+            def leads_back(response: httpx2.Response, outcome: str) -> None:
+                assert response.status_code == 303
+                assert response.headers["location"] == f"{page}&login_error={outcome}"
+                assert response.headers["cache-control"] == "no-store"
+
+            # An unknown attempt has no checked address, even with one in the request.
+            known = await state()
+            unknown = await back(state="other", error="access_denied", failure_to="/x")
+            assert unknown.status_code == 400
+
+            # The provider's own words stay out of the address.
+            cancelled = await back(
+                state=known, error="access_denied", error_description="secret text"
+            )
+            leads_back(cancelled, "cancelled")
+            assert "__Host-pw-login" not in client.cookies
+            assert (await back(state=known, error="access_denied")).status_code == 400
+
+            for error, outcome in [
+                ("server_error", "unavailable"),
+                ("temporarily_unavailable", "unavailable"),
+                ("invalid_scope", "refused"),
+            ]:
+                leads_back(await back(state=await state(), error=error), outcome)
+            leads_back(await back(state=await state(), code="rejected"), "refused")
+
+            old = await state()
+            now += timedelta(minutes=11)
+            leads_back(await back(state=old, code="late"), "expired")
+
+            # Neither an answer nor an error is not a provider's response.
+            assert (await back(state=await state())).status_code == 422
+
+            # Without the parameter, a failure stays a JSON problem.
+            plain = await back(state=await state(None), error="access_denied")
+            assert plain.status_code == 401
+            assert plain.headers["content-type"] == "application/problem+json"
+
+            pending = await state()
+            outage = True
+            leads_back(await back(state=pending, code="offline"), "unavailable")
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.story("US-AUTH-12")
+def test_sign_on_that_cannot_start_returns_to_the_interface(
+    app_database: Engine,
+) -> None:
+    """The provider is asked for its endpoints first, and may already fail then."""
+    app = create_app(
+        app_database,
+        AuthConfig(),
+        SESSIONS,
+        clock=lambda: NOW,
+        federation=Federation(provider=CONFIG, keys=KEYS),
+        provider_transport=httpx2.MockTransport(lambda _: httpx2.Response(503)),
+    )
+
+    async def exercise() -> None:
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url=URL
+        ) as client:
+            params = {"callback": CALLBACK, "failure_to": "/login"}
+            response = await client.get("login", params=params)
+            assert response.status_code == 303
+            assert response.headers["location"] == "/login?login_error=unavailable"
+            # The chooser hands the address on to its own link.
+            chooser = await client.get("login", params={**params, "all": 1})
+            assert "failure_to=%2Flogin" in chooser.text
+
+    asyncio.run(exercise())

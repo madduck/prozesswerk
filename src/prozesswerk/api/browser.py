@@ -7,7 +7,8 @@ from gettext import gettext as _
 from hashlib import sha256
 from html import escape
 from secrets import token_urlsafe
-from urllib.parse import unquote, urlencode
+from typing import Literal
+from urllib.parse import unquote, urlencode, urlsplit, urlunsplit
 
 import httpx2
 import jwt
@@ -44,7 +45,41 @@ class BrowserCORS(CORSMiddleware):
         await self.app(scope, receive, send)
 
 
-def _chooser(local: bool, oidc: bool, target: str, callback: str) -> HTMLResponse:
+Outcome = Literal["cancelled", "refused", "unavailable", "expired"]
+_STATUS: dict[Outcome, int] = {
+    "cancelled": 401,
+    "refused": 401,
+    "unavailable": 503,
+    "expired": 400,
+}
+# RFC 6749, section 4.1.2.1. Every other error means that the provider refused.
+_PROVIDER_ERRORS: dict[str, Outcome] = {
+    "access_denied": "cancelled",
+    "server_error": "unavailable",
+    "temporarily_unavailable": "unavailable",
+}
+
+
+def _failure(outcome: Outcome, target: str | None) -> Response:
+    """Send the browser to the address checked at the start, if it named one.
+
+    Raises:
+        HTTPException: The login named no address (ADR-0122).
+    """
+    if not target:
+        raise HTTPException(_STATUS[outcome])
+    parts = urlsplit(target)
+    query = "&".join(filter(None, (parts.query, f"login_error={outcome}")))
+    response = RedirectResponse(
+        urlunsplit(parts._replace(query=query)), status_code=303, headers=_HEADERS
+    )
+    response.delete_cookie(_COOKIE, secure=True, httponly=True)
+    return response
+
+
+def _chooser(
+    local: bool, oidc: bool, target: str, callback: str, failure_to: str
+) -> HTMLResponse:
     nonce = token_urlsafe(24)
     headers = {
         **_HEADERS,
@@ -58,6 +93,7 @@ def _chooser(local: bool, oidc: bool, target: str, callback: str) -> HTMLRespons
     if oidc:
         url = "/api/v1/auth/login?" + urlencode(
             {"return_to": target, "callback": callback}
+            | ({"failure_to": failure_to} if failure_to else {})
         )
         page += f'<a href="{escape(url)}">{escape(_("Sign in with OIDC"))}</a>'
     if local:
@@ -104,14 +140,14 @@ def register_browser(
 ) -> None:
     """Install the browser entry point without depending on provider availability at startup."""
 
-    @app.get("/api/v1/auth/login", responses=problems(400, 422, 503))
-    def begin(return_to: str = "/", all: str = "", callback: str = "") -> Response:
-        path = return_to
+    def check_target(target: str) -> None:
+        """Accept a path, or an absolute URL on a listed origin (ADR-0064)."""
+        path = target
         # Compare the raw authority before any URL parser can normalise it.
-        if origin := re.match(r"https?://[^/?#]*", return_to):
+        if origin := re.match(r"https?://[^/?#]*", target):
             if not trusted_origin(origin[0], origins):
                 raise HTTPException(400)
-            path = return_to[origin.end() :]
+            path = target[origin.end() :]
         elif not path.startswith("/"):
             raise HTTPException(400)
         decoded = unquote(path)
@@ -121,8 +157,16 @@ def register_browser(
             or any(ord(c) < 32 for c in decoded)
         ):
             raise HTTPException(400)
+
+    @app.get("/api/v1/auth/login", responses=problems(400, 422, 503))
+    def begin(
+        return_to: str = "/", all: str = "", callback: str = "", failure_to: str = ""
+    ) -> Response:
+        check_target(return_to)
+        if failure_to:
+            check_target(failure_to)
         if login is None or all == "1":
-            return _chooser(local, login is not None, return_to, callback)
+            return _chooser(local, login is not None, return_to, callback, failure_to)
         config = login.config
         try:
             redirect_uri = checked_callback(callback)
@@ -134,7 +178,7 @@ def register_browser(
                 state=state, nonce=nonce, verifier=verifier, redirect_uri=redirect_uri
             )
         except (httpx2.HTTPError, ValueError, AuthlibBaseError):
-            raise HTTPException(503) from None
+            return _failure("unavailable", failure_to)
         now = clock()
         with Session(engine) as db, db.begin():
             db.execute(delete(LoginAttempt).where(col(LoginAttempt.expires_at) <= now))
@@ -144,6 +188,7 @@ def register_browser(
                     nonce=nonce,
                     return_to=return_to,
                     redirect_uri=redirect_uri,
+                    failure_to=failure_to or None,
                     expires_at=now + timedelta(minutes=10),
                 )
             )
@@ -154,9 +199,13 @@ def register_browser(
         return response
 
     @app.get("/api/v1/auth/callback", responses=problems(400, 401, 404, 422, 503))
-    def callback(request: Request, state: str, code: str) -> Response:
+    def callback(
+        request: Request, state: str, code: str = "", error: str = ""
+    ) -> Response:
         if login is None:
             raise HTTPException(404)
+        if not code and not error:
+            raise HTTPException(422)
         config = login.config
         verifier = request.cookies.get(_COOKIE, "")
         with Session(engine) as db, db.begin():
@@ -167,11 +216,16 @@ def register_browser(
                     col(LoginAttempt.nonce),
                     col(LoginAttempt.return_to),
                     col(LoginAttempt.redirect_uri),
+                    col(LoginAttempt.failure_to),
                     col(LoginAttempt.expires_at),
                 )
             ).one_or_none()
-        if attempt is None or attempt.expires_at <= clock():
+        if attempt is None:
             raise HTTPException(400)
+        if attempt.expires_at <= clock():
+            return _failure("expired", attempt.failure_to)
+        if error:
+            return _failure(_PROVIDER_ERRORS.get(error, "refused"), attempt.failure_to)
         try:
             upstream = login.provider.exchange(code, verifier, attempt.redirect_uri)
             claims = login.ids.login(
@@ -188,9 +242,9 @@ def register_browser(
                     at=clock(),
                 )
         except (httpx2.HTTPError, jwt.PyJWKClientConnectionError):
-            raise HTTPException(503) from None
+            return _failure("unavailable", attempt.failure_to)
         except (jwt.PyJWTError, ValueError, AuthlibBaseError, PermissionError):
-            raise HTTPException(401) from None
+            return _failure("refused", attempt.failure_to)
         response = RedirectResponse(
             attempt.return_to, status_code=303, headers=_HEADERS
         )

@@ -715,7 +715,7 @@ _CONSTRAINTS = [
 # Every downgrade must also run on an empty database, including the 0023 and
 # 0024 downgrades, which only pin a constraint.
 _TARGETS = sorted(
-    {case.values[0] for case in _GUARDS + _CONSTRAINTS} | {"0022", "0023"}
+    {case.values[0] for case in _GUARDS + _CONSTRAINTS} | {"0022", "0023", "0041"}
 )
 
 
@@ -731,7 +731,7 @@ def test_downgrade_refuses_stored_data(
     with pytest.raises(DBAPIError, match=message), session.begin_nested():
         _downgrade(session, target)
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0041"
+    assert _revision(session.connection()) == "0042"
 
 
 _CHECKED_TABLE = re.compile(r'FROM\s+"?(\w+)"?')
@@ -795,7 +795,7 @@ def test_downgrade_refuses_rows_breaking_constraint(
         _downgrade(session, target)
     assert error.value.orig.diag.constraint_name == constraint
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0041"
+    assert _revision(session.connection()) == "0042"
 
 
 @pytest.mark.parametrize("target", _TARGETS)

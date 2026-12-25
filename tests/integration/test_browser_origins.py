@@ -216,4 +216,5 @@ def test_t37_return_targets() -> None:
         "https://ui.example.org:8443\t/",
         "https://[bad/",
     ):
-        assert client.get(LOGIN, params={"return_to": target}).status_code == 400
+        for name in ("return_to", "failure_to"):
+            assert client.get(LOGIN, params={name: target}).status_code == 400
