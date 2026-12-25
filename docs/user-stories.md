@@ -398,6 +398,12 @@ person.
 - A step can take its actor from the start form, including the first step.
 - Each person picked becomes an appointee and sees the run (ADR-0110).
 
+**US-RUN-23. Reading what the starter wrote.** As an actor, I read the start
+values that the designer shared with my step, so I know what to do.
+
+- I see only the fields that my step declares, and only while my task waits.
+- Nobody else gains access to the values (ADR-0111).
+
 **US-RUN-21. Naming a run.** As a starter, I give a run a name when I start it,
 and I change the name later, so I can tell it apart from other runs of the same
 process.

@@ -17,7 +17,8 @@
             "responsible": {"type": "array", "title": "Person responsible",
               "minItems": 1, "maxItems": 1,
               "items": {"type": "string", "maxLength": 36},
-              "x-pw-people": "board"}}}</pw:startForm>
+              "x-pw-people": "board"},
+            "note": {"type": "string", "title": "What to do", "maxLength": 2000}}}</pw:startForm>
       </extensionElements>
     </startEvent>
     <sequenceFlow id="f0" sourceRef="start" targetRef="do_work"/>
@@ -27,6 +28,7 @@
         <pw:actor source="field" step="start" field="responsible"/>
         <pw:label action="Mark as done" done="Done"/>
         <pw:completion expr="one"/>
+        <pw:input step="start" field="note"/>
       </extensionElements>
     </userTask>
     <sequenceFlow id="f1" sourceRef="do_work" targetRef="end"/>

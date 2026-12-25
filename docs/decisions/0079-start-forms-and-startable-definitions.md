@@ -58,6 +58,7 @@ Processes can still use a start form for other fields.
 
 ## History
 
+- 2026-12-25: Amended by ADR-0111. Later steps may read declared start values.
 - 2026-12-25: Amended by ADR-0110. A start form may pick people, and a step may
   take its actor from it.
 - 2026-12-20: Accepted. Implements the kickoff part of ADR-0036 for checklists.

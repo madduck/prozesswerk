@@ -34,3 +34,4 @@ protect against a compromised server.
 
 - 2026-12-17: Accepted for single-submission checklists.
 - 2026-12-22: The response also names each visible step (ADR-0101).
+- 2026-12-25: Amended by ADR-0111. An input may also name a start form field.

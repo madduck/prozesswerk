@@ -41,7 +41,10 @@ def deliverables(
     xml = db.get_one(DefinitionAsset, (run.definition_id, "process.bpmn")).content
     grants: dict[str, set[str]] = defaultdict(set)
     names: dict[str, str | None] = {}
-    for node in parse_bpmn(xml).process.findall(f"{{{BPMN}}}userTask"):
+    process = parse_bpmn(xml).process
+    (start,) = process.findall(f"{{{BPMN}}}startEvent")
+    names[start.attrib["id"]] = start.get("name")
+    for node in process.findall(f"{{{BPMN}}}userTask"):
         step = node.attrib["id"]
         names[step] = node.get("name")
         extensions = f"{{{BPMN}}}extensionElements/{{{PW}}}"
@@ -65,6 +68,9 @@ def deliverables(
         for task, step in rows
         if task.data_ref is not None and (task.id in own or step in grants)
     }
+    if run.kickoff_ref is not None and start.attrib["id"] in grants:
+        # `start` always records kickoff values with the first event (ADR-0111).
+        records[run.kickoff_ref, 1] = (start.attrib["id"], False)
     if not records:
         return schemas.Deliverables(steps={}, names={}, head_seq=run.head_seq)
     if reader is None:

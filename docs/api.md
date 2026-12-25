@@ -195,7 +195,8 @@ codes itself.
 
 Use `GET /runs/{id}/deliverables` or `pwk runs deliverables RUN_ID` to read your
 own submissions, the inputs to your waiting tasks and completed outputs shared
-with you (ADR-0066). The response groups fields by step, for example
+with you (ADR-0066). Start form values shared with your step appear under the
+start event's ID (ADR-0111). The response groups fields by step, for example
 `{"steps":{"joe_task":{"result":"Draft"}},"names":{"joe_task":"Joe's task"},"head_seq":5}`.
 The keys of `steps` are the step IDs from the definition, which are unique
 within it. `names` gives the label of each of those steps, or null if the

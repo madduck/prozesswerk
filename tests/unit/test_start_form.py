@@ -146,7 +146,7 @@ def test_a_start_form_may_name_the_first_actor() -> None:
         ('"x-pw-people": "board"', '"x-pw-person": "other"', "invalid_person"),
         ('"required": ["responsible"]', '"required": []', "invalid_actor"),
         ('field="responsible"', 'field="other"', "invalid_actor"),
-        ('step="start"', 'step="end"', "invalid_actor"),
+        ('source="field" step="start"', 'source="field" step="end"', "invalid_actor"),
         (
             '"items": {"type": "string",',
             '"items": {"x-pw-people": "board", "type": "string",',
@@ -160,3 +160,30 @@ def test_people_in_start_forms_are_checked(old: str, new: str, code: str) -> Non
     with pytest.raises(DefinitionError) as error:
         check_bundle(_archive(_ASSIGN.replace(old, new)))
     assert error.value.code == code
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ('field="note"', 'field="other"'),
+        ('<pw:input step="start"', '<pw:input step="end"'),
+    ],
+)
+def test_inputs_from_the_start_form_are_checked(old: str, new: str) -> None:
+    """An input must name a field that the start form declares (ADR-0111)."""
+    assert _ASSIGN.count(old) == 1
+    with pytest.raises(DefinitionError) as error:
+        check_bundle(_archive(_ASSIGN.replace(old, new)))
+    assert error.value.code == "invalid_input"
+
+
+def test_inputs_need_a_start_form() -> None:
+    """Without a start form, the start event has no fields to share."""
+    xml = _EXAMPLE.replace(
+        '<pw:completion expr="one"/>',
+        '<pw:completion expr="one"/><pw:input step="start" field="note"/>',
+        1,
+    )
+    with pytest.raises(DefinitionError) as error:
+        check_bundle(_archive(xml))
+    assert error.value.code == "invalid_input"

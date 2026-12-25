@@ -36,6 +36,8 @@ tasks, shared tasks, parallel branches and optional forms.
 - A starter can name people from a group in the start form or in a task form,
   and a later step can go to one of them. The people named can see the run and
   get its notices.
+- A step can show its actor the start form values that the designer chose to
+  share with it.
 - A person declared for a step that is still ahead, or a member of a group
   declared for one, sees the running run before that step opens (ADR-0106).
 - Everyone who can see a run sees its open steps and who each step waits on.

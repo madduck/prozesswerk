@@ -174,7 +174,7 @@ class RunPage(BaseModel):
 
 
 class InputRef(BaseModel):
-    """An earlier step's field that a waiting task may read."""
+    """A field of an earlier step or the start form that a waiting task may read."""
 
     step: str
     field: str

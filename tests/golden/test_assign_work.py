@@ -17,7 +17,7 @@ def test_the_person_picked_at_start_does_the_first_step(process: Any) -> None:
     """Ben picks Mary when he starts the run, so the only task goes to her."""
     run = process.deploy("assign-work", groups={"Technical Board": ["ben", "mary"]})
 
-    run.start(by="ben", at="09:00", responsible=[str(_USERS["mary"])])
+    run.start(by="ben", at="09:00", responsible=[str(_USERS["mary"])], note="Draft it")
     run.task("do_work").act(by="mary", at="10:00", choice="count")
 
     assert run.status == "completed"

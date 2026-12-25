@@ -165,7 +165,8 @@ def check_bundle(raw: bytes) -> Checklist:
     forms = task_forms(doc)
     kickoff = start_form(doc)
     (start,) = process.findall(_B + "startEvent")
-    actor_forms = forms | ({start.attrib["id"]: kickoff[1]} if kickoff else {})
+    # Later steps may use the start form as if the start event were a step.
+    sources = forms | ({start.attrib["id"]: kickoff[1]} if kickoff else {})
 
     for node in doc.lines:
         if node.tag not in _ATTRIBUTES or node.attrib.keys() - _ATTRIBUTES[node.tag]:
@@ -242,7 +243,7 @@ def check_bundle(raw: bytes) -> Checklist:
                         raise doc.error("invalid_deliverable", child)
                     if target != "starter" and target not in participants:
                         raise doc.error("invalid_deliverable", child)
-                properties = forms.get(source, {}).get("properties")
+                properties = sources.get(source, {}).get("properties")
                 if (
                     not field
                     or not isinstance(properties, dict)
@@ -267,7 +268,7 @@ def check_bundle(raw: bytes) -> Checklist:
                     _check_field_actor(
                         doc,
                         child,
-                        actor_forms,
+                        sources,
                         _upstream(predecessors, node.attrib["id"]),
                     )
                 elif source not in ("participant", "starter"):

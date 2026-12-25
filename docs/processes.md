@@ -460,8 +460,9 @@ its notices (ADR-0072, ADR-0092).
 
 Inside a user task’s `extensionElements`, use
 `<pw:input step="draft" field="summary"/>` to give its waiting actors access to
-the named upstream field. Access ends when the task closes. This does not
-prefill a form. Each submitter can read their own submission.
+the named upstream field. To share a start form field, name the start event as
+the `step` (ADR-0111). Access ends when the task closes. This does not prefill a
+form. Each submitter can read their own submission.
 
 On the producing task, use
 `<pw:deliverable field="report" recipient="starter"/>` to share a field with the

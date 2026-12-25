@@ -1,4 +1,4 @@
-"""Pick people in a start form, and give the first step to the person picked."""
+"""Pick people in a start form, and share its values with the steps that ask for them."""
 
 from io import BytesIO
 from pathlib import Path
@@ -6,10 +6,13 @@ from uuid import UUID
 from zipfile import ZipFile
 
 import pytest
+from sqlalchemy import create_engine
 from sqlmodel import Session, select
 
+from prozesswerk.api.schemas import Deliverables
 from prozesswerk.db.identity import Group, GroupMembership, Source, User
 from prozesswerk.db.runs import Event, Run, RunAppointee
+from prozesswerk.processes.deliverables import deliverables
 
 from .test_kickoff import _Api, api  # noqa: F401
 
@@ -140,3 +143,47 @@ def test_only_a_starter_sees_whom_they_can_pick(
         assert listed["candidates"] == {}
         shown = client(name, "GET", f"definitions/{deployed['id']}")
         assert shown["candidates"] == {}
+
+
+@pytest.mark.story("US-RUN-23")
+def test_a_step_reads_only_the_start_values_it_declares(
+    board: tuple[_Api, dict[str, str]],
+) -> None:
+    """The actor reads the note while the task waits, and nobody else ever does."""
+    client, ids = board
+    xml = _EXAMPLE.replace(
+        '<startEvent id="start">', '<startEvent id="start" name="Request">'
+    )
+    definition = client("jane", "POST", "definitions", upload=_bundle(xml))["id"]
+
+    def start(**values: object) -> str:
+        kickoff = {"responsible": [ids["emily"]], **values}
+        body = {"definition_id": definition, "kickoff": kickoff}
+        return client("ben", "POST", "runs", body=body)["id"]
+
+    reader = create_engine(
+        client.engine.url.set(username="reader"), hide_parameters=True
+    )
+
+    def read(name: str, run: str) -> Deliverables:
+        with Session(client.engine) as db:
+            return deliverables(db, reader, UUID(ids[name]), UUID(run))
+
+    run = start(note="Confidential")
+    (task,) = client("emily", "GET", f"tasks?run={run}")["items"]
+    assert task["inputs"] == [{"step": "start", "field": "note"}]
+    try:
+        # `responsible` is not declared as an input, so it stays out.
+        shown = read("emily", run)
+        assert shown.steps == {"start": {"note": "Confidential"}}
+        assert shown.names == {"start": "Request"}
+        for name in ("ben", "alice", "joe"):
+            with pytest.raises(LookupError):
+                read(name, run)
+        assert read("emily", start()).steps == {"start": {}}
+
+        submission = {"head_seq": task["head_seq"], "data": {}}
+        client("emily", "POST", f"tasks/{task['id']}/submissions", body=submission)
+        assert read("emily", run).steps == {}
+    finally:
+        reader.dispose()
