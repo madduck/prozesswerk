@@ -428,6 +428,15 @@ values that the designer shared with my step, so I know what to do.
 - Each field shows the title that the form gives it (ADR-0101).
 - Nobody else gains access to the values (ADR-0111).
 
+**US-RUN-24. Opening a run before its steps finish.** As someone who can see a
+run, I open its reference data without an error, even while no step has
+finished, so the run page loads for the starter at once.
+
+- I get the records I am owed. When I am owed none, the reference data is
+  empty, and that is not an error.
+- Someone who cannot see the run gets 404 (ADR-0074).
+- A person declared for a step ahead (ADR-0106) and a past actor can see the run.
+
 **US-RUN-21. Naming a run.** As a starter, I give a run a name when I start it,
 and I change the name later, so I can tell it apart from other runs of the same
 process.

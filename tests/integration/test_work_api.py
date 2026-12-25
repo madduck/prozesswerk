@@ -25,6 +25,7 @@ from .test_api import AUTH, HEADERS, NOW, SESSIONS
 @pytest.mark.story("US-AUD-02")
 @pytest.mark.story("US-DES-03")
 @pytest.mark.story("US-RUN-14")
+@pytest.mark.story("US-RUN-24")
 @pytest.mark.story("US-DIS-06")
 def test_restart_and_parallel_work(app_database: Engine) -> None:
     reader = create_engine(
