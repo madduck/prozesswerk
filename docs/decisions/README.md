@@ -134,3 +134,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0113](0113-date-defaults.md)                                   | Date defaults on forms                            | Accepted                                                                      |
 | [0114](0114-participant-directory.md)                           | Designers read a directory of logins and groups   | Accepted                                                                      |
 | [0115](0115-people-lists-as-participants.md)                    | People lists as participants                      | Accepted                                                                      |
+| [0116](0116-own-password-change.md)                             | Own password change and the local-password flag   | Accepted                                                                      |
