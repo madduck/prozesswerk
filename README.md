@@ -47,7 +47,8 @@ tasks, shared tasks, parallel branches and optional forms.
   a people list declared for one, sees the running run before that step opens
   (ADR-0106). Deactivated accounts do not. A people list names chosen people,
   not a group (ADR-0115).
-- Everyone who can see a run sees its open steps and who each step waits on.
+- Everyone who can see a run sees its finished, open and coming steps, who has
+  done each step and who it waits on. `pwk runs activations RUN_ID` shows it.
 - Each person can store their language with `pwk auth set-locale`. Interfaces
   can read it; the engine does not translate anything yet. An interface can also
   keep its own settings for a person on the server.

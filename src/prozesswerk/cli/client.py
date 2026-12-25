@@ -68,6 +68,7 @@ from ..schemas import (
     RevokeResult,
     RunNotice,
     RunPage,
+    RunProgress,
     RunStatus,
     RunTaskList,
     RunView,
@@ -189,6 +190,7 @@ class Get:
         | TaskView
         | ReplayReport
         | RunTaskList
+        | RunProgress
         | Deliverables
         | Directory
         | Preferences

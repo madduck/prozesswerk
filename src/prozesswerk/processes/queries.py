@@ -23,6 +23,7 @@ from . import cursors
 from .bpmn import BPMN, PW, parse_bpmn
 from .execution import active_members
 from .forms import PERSON, POOL, task_forms, with_defaults
+from .graph import steps_in_order
 from .verification import compare
 
 _RUN_KEY = TypeAdapter(tuple[AwareDatetime, UUID])
@@ -243,6 +244,75 @@ def run_detail(db: Session, user_id: UUID, run_id: UUID) -> schemas.RunView:
     if not visible(db, user_id, run_id):
         raise LookupError
     return _run_views(db, [row])[0]
+
+
+def progress(db: Session, user_id: UUID, run_id: UUID) -> schemas.RunProgress:
+    """Show how far a run is to everyone who can see it (ADR-0123)."""
+    run = db.exec(
+        select(Run).where(Run.id == run_id).with_for_update(read=True)
+    ).one_or_none()
+    if run is None or not visible(db, user_id, run_id):
+        raise LookupError
+    xml = db.get_one(DefinitionAsset, (run.definition_id, "process.bpmn")).content
+    names = {
+        step.attrib["id"]: step.get("name") for step in steps_in_order(parse_bpmn(xml))
+    }
+    waiting: dict[UUID, list[schemas.Person]] = defaultdict(list)
+    done: dict[UUID, list[schemas.Contributor]] = defaultdict(list)
+    for task, user in db.exec(
+        select(Task, User)
+        .join(Activation, col(Activation.id) == Task.activation_id)
+        .join(User, col(User.id) == Task.actor_id)
+        .where(Activation.run_id == run_id)
+        .order_by(col(Task.submitted_seq).asc(), col(User.display_name), col(User.id))
+    ):
+        if task.status == "submitted":
+            done[task.activation_id].append(
+                schemas.Contributor(
+                    id=user.id,
+                    display_name=user.display_name,
+                    proxy=task.source == "proxy",
+                )
+            )
+        elif task.status == "waiting":
+            waiting[task.activation_id].append(
+                schemas.Person(id=user.id, display_name=user.display_name)
+            )
+    order = {step: position for position, step in enumerate(names)}
+    # Branches open at the same moment, so the flow decides between them.
+    activations = sorted(
+        db.exec(select(Activation).where(Activation.run_id == run_id)),
+        key=lambda opened: (opened.activated_at, order[opened.step_id]),
+    )
+    running = run.status == "running"
+    reached = {opened.step_id for opened in activations}
+    return schemas.RunProgress(
+        items=[
+            schemas.ActivationView(
+                id=opened.id,
+                step_id=opened.step_id,
+                step_name=names[opened.step_id],
+                status="done"
+                if opened.status == "closed"
+                else "open"
+                if running
+                else "stopped",
+                activated_at=opened.activated_at,
+                closed_at=opened.closed_at,
+                deadline_at=opened.deadline_at,
+                waiting_on=waiting[opened.id],
+                done_by=done[opened.id],
+            )
+            for opened in activations
+        ],
+        # A run that has ended reaches no further step.
+        upcoming=[
+            schemas.StepRef(id=step, name=name)
+            for step, name in names.items()
+            if running and step not in reached
+        ],
+        head_seq=run.head_seq,
+    )
 
 
 def run_tasks(

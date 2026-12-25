@@ -132,6 +132,12 @@ def test_start_rejects_malformed_kickoff(data: str) -> None:
             {"items": [], "next_seq": None},
         ),
         (
+            ["runs", "activations", ID],
+            f"runs/{ID}/activations",
+            None,
+            {"items": [], "upcoming": [], "head_seq": 1},
+        ),
+        (
             ["runs", "tasks", ID],
             f"runs/{ID}/tasks?limit=50",
             None,

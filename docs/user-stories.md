@@ -377,7 +377,8 @@ what holds up the run without opening each task.
 - The same people who can see the run see this. It gives nobody access to a run.
 - Each open step shows its ID and its name from the pinned definition.
 - Each person the step still waits on is shown by ID and display name only.
-- People who have finished, or whose task was cancelled, are not shown.
+- People who have finished are not on this list. The progress of the run names
+  them (US-RUN-26).
 - The run list shows the same information, so a client needs one request.
 
 **US-RUN-15. Completing a step for an absent person.** As an administrator, I
@@ -484,6 +485,16 @@ where it is.
 - Readers of the value learn which fields are links. A value that was stored
   before the check and does not pass it is not reported as one.
 - The engine never opens the link (ADR-0082).
+
+**US-RUN-26. Following a run.** As someone who can see a run, I see its
+finished, open and coming steps in order, so I know how far it is.
+
+- Each step that has opened shows when, and who has done it or still has to.
+- If an administrator recorded a submission for someone, that is visible.
+- Steps that have not opened show their names. A run that has ended has none.
+- A step that was open when the run was cancelled is shown as stopped.
+- I see no submitted values, and for a vote only who has voted (ADR-0123).
+- Nobody gains access to a run this way.
 
 **US-RUN-21. Naming a run.** As a starter, I give a run a name when I start it,
 and I change the name later, so I can tell it apart from other runs of the same

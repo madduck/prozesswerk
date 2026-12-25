@@ -184,6 +184,43 @@ class RunView(BaseModel):
     active_steps: list[ActiveStep]
 
 
+class Contributor(Person):
+    """Someone whose part of a step is done, by themselves or on their behalf."""
+
+    # An administrator recorded it for them (ADR-0083).
+    proxy: bool
+
+
+class ActivationView(BaseModel):
+    """One opening of a step, with the people on it and no submitted values."""
+
+    id: UUID
+    step_id: str
+    step_name: str | None
+    # ``stopped`` means that the run was cancelled while the step was open.
+    status: Literal["open", "done", "stopped"]
+    activated_at: AwareDatetime
+    closed_at: AwareDatetime | None
+    deadline_at: AwareDatetime | None
+    waiting_on: list[Person]
+    done_by: list[Contributor]
+
+
+class StepRef(BaseModel):
+    """A step of the definition that the run has not reached."""
+
+    id: str
+    name: str | None
+
+
+class RunProgress(BaseModel):
+    """Every step of a run that has opened, oldest first, and those to come."""
+
+    items: list[ActivationView]
+    upcoming: list[StepRef]
+    head_seq: int
+
+
 class RunNotice(BaseModel):
     """A run changed; fetch it again if ``head_seq`` is newer than yours."""
 

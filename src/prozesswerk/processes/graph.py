@@ -8,6 +8,23 @@ from .bpmn import BPMN, Document
 _PREFIX = f"{{{BPMN}}}"
 
 
+def steps_in_order(doc: Document) -> list[Element]:
+    """Return the user tasks of a checked process so that each follows its sources."""
+    nodes = {
+        node.attrib["id"]: node
+        for node in doc.process
+        if node.tag not in (_PREFIX + "extensionElements", _PREFIX + "sequenceFlow")
+    }
+    order: TopologicalSorter[str] = TopologicalSorter({key: () for key in nodes})
+    for flow in doc.process.findall(_PREFIX + "sequenceFlow"):
+        order.add(flow.attrib["targetRef"], flow.attrib["sourceRef"])
+    return [
+        nodes[key]
+        for key in order.static_order()
+        if nodes[key].tag == _PREFIX + "userTask"
+    ]
+
+
 def validate_graph(doc: Document) -> None:
     """Check the acyclic graph, flow endpoints, timer attachments and defaults.
 

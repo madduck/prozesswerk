@@ -141,3 +141,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0120](0120-engine-in-containers.md)                            | Run the engine in containers                      | Accepted                                                                      |
 | [0121](0121-process-icons.md)                                   | Process icons as opaque names                     | Accepted                                                                      |
 | [0122](0122-failed-single-sign-on.md)                           | Where a browser goes when single sign-on fails    | Accepted                                                                      |
+| [0123](0123-progress-of-a-run.md)                               | Everyone on a run sees its whole progress         | Accepted                                                                      |

@@ -279,6 +279,8 @@ def test_t14_cli_covers_api_and_rotates(
         "RunCompleted",
     ]
     assert command("runs", "tasks", run_id) == {"items": [], "next_cursor": None}
+    (written,) = command("runs", "activations", run_id)["items"]
+    assert (written["step_id"], written["status"]) == ("write", "done")
     cancelled = command("runs", "start", definition_id)
     cancelled_id = str(cancelled["id"])
     resource_ids.add(cancelled_id)

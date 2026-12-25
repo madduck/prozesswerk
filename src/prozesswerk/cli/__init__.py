@@ -29,6 +29,7 @@ from ..schemas import (
     Preferences,
     RenameRun,
     ReplayReport,
+    RunProgress,
     RunStatus,
     RunTaskList,
     RunView,
@@ -431,6 +432,12 @@ def run_deliverables(run_id: UUID, server: Server = None) -> None:
 def replay_run(run_id: UUID, server: Server = None) -> None:
     """Report differences without modifying the run."""
     client.run(client.Get(f"runs/{run_id}/replay", ReplayReport), server)
+
+
+@runs.command("activations", help=_("Show the finished, open and coming steps."))
+def run_activations(run_id: UUID, server: Server = None) -> None:
+    """Show how far a run is, and who has done or still has to do each step."""
+    client.run(client.Get(f"runs/{run_id}/activations", RunProgress), server)
 
 
 @runs.command("tasks", help=_("List the open tasks of a run and their assignees."))

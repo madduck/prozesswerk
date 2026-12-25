@@ -35,6 +35,7 @@ from ..schemas import (
     RenameRun,
     ReplayReport,
     RunPage,
+    RunProgress,
     RunStatus,
     RunTaskList,
     RunView,
@@ -262,6 +263,10 @@ def register_work(
     @app.get("/api/v1/runs/{id}/replay", responses=problems(401, 403, 404, 422))
     def replay_run(id: UUID, access: Principal, db: Database) -> ReplayReport:
         return queries.verify_run(db, access.user_id, id)
+
+    @app.get("/api/v1/runs/{id}/activations", responses=problems(401, 403, 404, 422))
+    def activations(id: UUID, access: Principal, db: Database) -> RunProgress:
+        return queries.progress(db, access.user_id, id)
 
     @app.get("/api/v1/runs/{id}/tasks", responses=problems(401, 403, 404, 422))
     def run_tasks(
