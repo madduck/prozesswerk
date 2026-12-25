@@ -24,15 +24,15 @@ not the members of a group.
 4. `RunStarted` gains `named`, as `TaskSubmitted` has, and then uses schema
    version 2. The people picked become appointees of the run from its first
    event (ADR-0109).
-5. `GET /definitions?startable=true` returns `candidates` for each definition:
-   the active members of each pool that its start form draws from, by user ID
-   and display name. Someone trusted to start a process for a group may see who
-   is in it. The full list and `GET /definitions/{id}` are open to every
-   signed-in user, so their `candidates` are always empty.
+5. `GET /definitions?startable=true` and `GET /definitions/{id}` return
+   `candidates`: the active members of each pool that the start form draws from,
+   by user ID and display name. Someone trusted to start a process for a group
+   may see who is in it. For anyone who may not start that version, `candidates`
+   is empty. That includes everyone for an older version, because only the
+   latest can be started. The full list never names anyone.
 
-Alternative rejected: a separate route for candidates. The startable list
-already applies the start rule, so a second route would repeat the same check
-and add a request.
+Alternative rejected: a separate route for candidates. The definition already
+carries the start form, so a second route would only add a request.
 
 ## Consequences
 

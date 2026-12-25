@@ -78,7 +78,7 @@ class DefinitionView(BaseModel):
     start_ref: str | None
     participants: dict[str, str]
     start_form: dict[str, object] | None
-    # Filled only in the list of definitions the caller may start (ADR-0110).
+    # Filled only for a caller who may start this version (ADR-0110).
     candidates: dict[str, list[Person]] = Field(default_factory=dict)
 
 

@@ -148,7 +148,7 @@ def register_definitions(
         response.headers["Cache-Control"] = "no-store"
         with Session(engine) as db:
             try:
-                return deployment.show(db, id)
+                return deployment.show(db, id, access.user_id)
             except LookupError:
                 raise HTTPException(404) from None
 

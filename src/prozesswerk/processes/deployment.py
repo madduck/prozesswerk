@@ -5,7 +5,7 @@ from hashlib import sha256
 from typing import Literal
 from uuid import UUID
 
-from sqlalchemy import func, tuple_
+from sqlalchemy import ColumnElement, and_, func, tuple_
 from sqlalchemy.orm import aliased
 from sqlmodel import Session, col, select
 
@@ -234,6 +234,13 @@ def _views(db: Session, rows: list[Definition]) -> list[DefinitionView]:
     ]
 
 
+def _may_start(user_id: UUID) -> ColumnElement[bool]:
+    """Match the latest version of each name that the user may start (ADR-0079)."""
+    newer = aliased(Definition)
+    latest = select(func.max(newer.version)).where(newer.name == Definition.name)
+    return and_(startable(user_id), col(Definition.version) == latest.scalar_subquery())
+
+
 def page(
     db: Session, limit: int, cursor: UUID | None, startable_by: UUID | None = None
 ) -> DefinitionPage:
@@ -246,12 +253,7 @@ def page(
         raise ValueError("invalid_limit")
     query = select(Definition)
     if startable_by is not None:
-        newer = aliased(Definition)
-        latest = select(func.max(newer.version)).where(newer.name == Definition.name)
-        query = query.where(
-            startable(startable_by),
-            Definition.version == latest.scalar_subquery(),
-        )
+        query = query.where(_may_start(startable_by))
     if cursor is not None:
         previous = db.get(Definition, cursor)
         if previous is None:
@@ -295,9 +297,21 @@ def bundle_files(
     )
 
 
-def show(db: Session, definition_id: UUID) -> DefinitionView:
-    """Return one immutable version or raise LookupError if it does not exist."""
+def show(
+    db: Session, definition_id: UUID, reader: UUID | None = None
+) -> DefinitionView:
+    """Return one immutable version or raise LookupError if it does not exist.
+
+    If `reader` may start it, include the people its start form offers (ADR-0110).
+    """
     row = db.get(Definition, definition_id)
     if row is None:
         raise LookupError(definition_id)
-    return _views(db, [row])[0]
+    (view,) = _views(db, [row])
+    if reader is not None:
+        admitted = select(Definition.id).where(
+            Definition.id == definition_id, _may_start(reader)
+        )
+        if db.exec(admitted).first() is not None:
+            view.candidates = candidates(db, view.id, view.start_form)
+    return view

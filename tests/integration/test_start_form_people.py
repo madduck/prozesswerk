@@ -126,7 +126,7 @@ def test_a_person_picked_twice_gets_one_task(
 def test_only_a_starter_sees_whom_they_can_pick(
     board: tuple[_Api, dict[str, str]],
 ) -> None:
-    """The startable list offers active members; open listings never name them."""
+    """Only someone who may start the version sees its candidates, in list and detail."""
     client, ids = board
     deployed = client("jane", "POST", "definitions", upload=_bundle())
     with Session(client.engine) as db, db.begin():
@@ -138,11 +138,16 @@ def test_only_a_starter_sees_whom_they_can_pick(
     }
     assert client("joe", "GET", "definitions?startable=true")["items"] == []
     assert deployed["candidates"] == {}
-    for name in ("ben", "joe"):
+    for name, seen in [("ben", offered["candidates"]), ("joe", {})]:
         (listed,) = client(name, "GET", "definitions")["items"]
         assert listed["candidates"] == {}
         shown = client(name, "GET", f"definitions/{deployed['id']}")
-        assert shown["candidates"] == {}
+        assert shown["candidates"] == seen
+
+    newer = _bundle(_EXAMPLE.replace("What to do", "Task"))
+    client("jane", "POST", "definitions", upload=newer)
+    superseded = client("ben", "GET", f"definitions/{deployed['id']}")
+    assert superseded["candidates"] == {}
 
 
 @pytest.mark.story("US-RUN-23")
