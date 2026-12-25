@@ -491,9 +491,10 @@ class DirectoryPerson(BaseModel):
 
 
 class DirectoryGroup(BaseModel):
-    """A group a process can name."""
+    """A group a process can name, with the logins of its members."""
 
     name: str
+    members: list[DirectoryPerson]
 
 
 class Directory(BaseModel):

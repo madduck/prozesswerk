@@ -8,6 +8,7 @@ from sqlmodel import Session
 
 from ..auth.directory import list_directory
 from ..auth.tokens import Access
+from ..db.identity import Identity, User
 from .authentication import Authentication
 from .problems import problems
 from .schemas import Directory, DirectoryGroup, DirectoryPerson
@@ -33,14 +34,22 @@ def register_directory(
             except PermissionError:
                 raise HTTPException(403) from None
             return Directory(
-                people=[
-                    DirectoryPerson(
-                        provider=identity.provider,
-                        subject=identity.subject,
-                        display_name=user.display_name,
-                        is_active=user.is_active,
+                people=[_login(identity, user) for identity, user in logins],
+                groups=[
+                    DirectoryGroup(
+                        name=group.name,
+                        members=[_login(identity, user) for identity, user in members],
                     )
-                    for identity, user in logins
+                    for group, members in groups
                 ],
-                groups=[DirectoryGroup(name=group.name) for group in groups],
             )
+
+
+def _login(identity: Identity, user: User) -> DirectoryPerson:
+    """Show a login by its reference and the display name of its account."""
+    return DirectoryPerson(
+        provider=identity.provider,
+        subject=identity.subject,
+        display_name=user.display_name,
+        is_active=user.is_active,
+    )

@@ -43,7 +43,8 @@ tasks, shared tasks, parallel branches and optional forms.
   share with it.
 - A person declared for a step that is still ahead, or a member of a group or of
   a people list declared for one, sees the running run before that step opens
-  (ADR-0106). A people list names chosen people, not a group (ADR-0114).
+  (ADR-0106). Deactivated accounts do not. A people list names chosen people,
+  not a group (ADR-0114).
 - Everyone who can see a run sees its open steps and who each step waits on.
 - PostgreSQL stores progress between requests and across server restarts. The
   starter, auditors and administrators can read the ordered history of a run.

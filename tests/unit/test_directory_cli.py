@@ -20,7 +20,19 @@ DIRECTORY = {
             "is_active": True,
         }
     ],
-    "groups": [{"name": "Finance"}],
+    "groups": [
+        {
+            "name": "Finance",
+            "members": [
+                {
+                    "provider": "local",
+                    "subject": "emily",
+                    "display_name": "Emily",
+                    "is_active": True,
+                }
+            ],
+        }
+    ],
 }
 
 

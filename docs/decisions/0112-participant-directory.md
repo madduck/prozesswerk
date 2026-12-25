@@ -35,5 +35,7 @@ for designers, so it needs the same care as the other designer reads.
 ## History
 
 - 2026-12-25: Accepted.
+- 2026-12-25: Each group lists its members' logins, so a designer can fill a
+  people list from a group. Deactivated members follow the same flag.
 - 2026-12-25: `pwk directory list` added, with the same flag. The route no
   longer has a CLI exemption.

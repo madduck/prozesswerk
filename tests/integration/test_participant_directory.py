@@ -79,7 +79,12 @@ def test_the_directory_carries_no_sign_in_data(directory_api: _Api) -> None:
         set(person) == {"provider", "subject", "display_name", "is_active"}
         for person in body["people"]
     )
-    assert all(set(group) == {"name"} for group in body["groups"])
+    assert all(set(group) == {"name", "members"} for group in body["groups"])
+    assert all(
+        set(member) == {"provider", "subject", "display_name", "is_active"}
+        for group in body["groups"]
+        for member in group["members"]
+    )
 
 
 @pytest.mark.story("US-DES-09")
@@ -118,3 +123,31 @@ def test_only_designers_and_administrators_read_the_directory(
         )
     body = directory_api("alice", "GET", "directory")
     assert len(body["groups"]) == 5
+
+
+@pytest.mark.story("US-DES-09")
+def test_groups_list_their_members_and_deactivated_ones_only_when_asked(
+    directory_api: _Api,
+) -> None:
+    """Finance lists Ben's two logins. Joe is listed in Empty only with the flag."""
+    with Session(directory_api.engine) as db, db.begin():
+        empty = db.exec(select(Group).where(Group.name == "Empty")).one()
+        joe = db.exec(select(Identity.user_id).where(Identity.subject == "joe")).one()
+        db.add(
+            GroupMembership(
+                user_id=joe,
+                group_id=empty.id,
+                source=Source.local,
+            )
+        )
+    default = directory_api("jane", "GET", "directory")
+    members = {g["name"]: g["members"] for g in default["groups"]}
+    assert [(m["provider"], m["subject"]) for m in members["Finance"]] == [
+        ("local", "ben"),
+        ("oidc:https://example.org", "ben-sub"),
+    ]
+    assert members["Empty"] == []
+    everyone = directory_api("jane", "GET", "directory?include_inactive=true")
+    listed = {g["name"]: g["members"] for g in everyone["groups"]}
+    assert [m["subject"] for m in listed["Empty"]] == ["joe"]
+    assert listed["Empty"][0]["is_active"] is False

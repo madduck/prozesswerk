@@ -329,9 +329,10 @@ Rules:
   the definition. A start form offers the choice through a `first_participant`
   enum, and only when the start event leads straight to a user task (ADR-0079).
 - Visibility follows the people who have been actors on a run, and the people
-  declared for a step still ahead (ADR-0106). A person in no declared
-  participant never sees the run through the process. Once a step opens, its
-  declared participant no longer makes the run visible; the step's tasks do.
+  declared for a step still ahead (ADR-0106). Deactivated accounts do not count.
+  A person in no declared participant never sees the run through the process.
+  Once a step opens, its declared participant no longer makes the run visible;
+  the step's tasks do.
 
 ## Completing work
 
