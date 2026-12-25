@@ -152,8 +152,8 @@ JSON to standard error and exit with status 1.
 | `GET /definitions/{id}/summary` | **Planned:** each step with its actor source, form, retry and escalation summary, and any unsupported element (US-DIS-02).                                                                                            | Any authenticated user        | `definitions summary`    |
 | `GET /definitions/{id}/xml`     | The deployed `process.bpmn` as XML (ADR-0084).                                                                                                                                                                        | `Designers`, `Administrators` | `definitions show --xml` |
 | `GET /definitions/{id}/bundle`  | The deployed bundle as a ZIP, with every stored file (ADR-0084). Browser download; no CLI command yet.                                                                                                                | `Designers`, `Administrators` | —                        |
-| `GET /directory`                | Lists active logins (`provider`, `subject`, `display_name`) and every group with the logins of its members, for choosing participants (ADR-0113). `include_inactive=true` adds deactivated accounts. No sign-in data. | `Designers`, `Administrators` | `directory list`         |
-| `POST /definitions/validate`    | **Planned:** validates a bundle without deploying: BPMN subset, templates, variables. Used by the modeler (ADR-0033).                                                                                                 | `Designers`, `Administrators` | `definitions validate`   |
+| `GET /directory`                | Lists active logins (`provider`, `subject`, `display_name`) and every group with the logins of its members, for choosing participants (ADR-0114). `include_inactive=true` adds deactivated accounts. No sign-in data. | `Designers`, `Administrators` | `directory list`         |
+| `POST /definitions/validate`    | Validates a bundle or a plain BPMN file as a deployment does, and stores nothing. Used by the modeler (ADR-0033).                                                                                                     | `Designers`, `Administrators` | `definitions validate`   |
 
 ## Guest tasks (planned)
 
@@ -568,6 +568,7 @@ has the type `https://prozesswerk.example/problems/<name>`. Other errors use
 | `run_not_running`            | 409    | The run is cancelled or completed, so nothing more can be submitted or cancelled.                  |
 | `run_not_cancelled`          | 409    | Only a cancelled run can be archived. Cancel the run first.                                        |
 | `run_already_archived`       | 409    | The run is archived already. Nothing more to do.                                                   |
+| `use_own_submission`         | 409    | A proxy submission named your own task. Submit it without a reason (ADR-0083).                     |
 | `already_submitted`          | 409    | You already submitted this task.                                                                   |
 | `activation_closed`          | 409    | The step closed before your submission, for example another member signed off.                     |
 | `superseded_definition`      | 409    | A newer version of the definition exists. Start the latest one.                                    |
