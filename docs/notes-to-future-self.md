@@ -387,10 +387,6 @@ retention rule that requires it.
 - **Process editor.** Built in Werkbank (ADR-0033, ADR-0107, ADR-0108). Open:
   - US-DIS-03 stays pending. It needs errors for unrouted outcomes, and the
     engine has no outcomes yet. Trigger: conditional routing (ADR-0029).
-  - Forms are edited as JSON Schema text. Trigger: a designer who cannot write
-    JSON Schema.
-  - Renaming a participant does not change the steps that name it. Validation
-    reports them one at a time.
 - **Lower-level data model decisions.** Exact table definitions are part of the
   data model spec, not yet written.
 

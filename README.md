@@ -27,10 +27,11 @@ tasks, shared tasks, parallel branches and optional forms.
   Existing runs keep their original version. `pwk definitions validate` checks a
   file without deploying it.
 - A process can name a Lucide icon with `<pw:icon name="clipboard-check"/>`. The
-  definition returns it as `icon`. Werkbank does not show it yet.
+  definition returns it as `icon`. Werkbank shows it in its start lists.
 - In Werkbank, the separate browser interface, designers and administrators can
   draw a process, set its participants, steps and forms, and deploy it. Forms
-  are edited as JSON Schema text. Templates and assets still need a ZIP bundle.
+  have a visual designer, or are edited as JSON Schema text. Templates and
+  assets still need a ZIP bundle.
 - An authorised starter starts a run from the latest version. A start form can
   collect kickoff values and choose the first actor. Starters can list the
   definitions they may start. Each actor can list their waiting tasks, inspect a
