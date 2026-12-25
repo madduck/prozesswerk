@@ -123,6 +123,13 @@ local account, so the name people see is correct.
 - The change is recorded in the system log as `DisplayNameChanged`.
 - A retry with the same key does not rename again.
 
+**US-AUTH-10. Choosing my language.** As an account holder, I store my language
+once, so every interface I sign in to can use it.
+
+- I can set, change and clear the language of my own account only.
+- The value is a language tag such as `de` or `de-CH`. Anything else is refused.
+- My language is null until I choose one.
+
 ## Designing processes
 
 **US-DES-01. Deploying a definition.** As a holder of the deployment privilege,

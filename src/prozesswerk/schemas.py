@@ -480,6 +480,20 @@ class CurrentUser(BaseModel):
     groups: list[str]
     is_admin: bool
     has_local_password: bool
+    locale: str | None
+
+
+class LocaleChange(BaseModel):
+    """The holder’s language as a BCP 47 tag, or null for no choice (ADR-0118)."""
+
+    model_config = ConfigDict(extra="forbid")
+    locale: (
+        Annotated[
+            str,
+            Field(pattern=r"^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$"),
+        ]
+        | None
+    )
 
 
 class DirectoryPerson(BaseModel):

@@ -57,6 +57,7 @@ from .authentication import ACCESS_COOKIE, Authentication
 from .browser import BrowserCORS, register_browser
 from .definitions import register_definitions
 from .directory import register_directory
+from .preferences import register_preferences
 from .problems import problem_type, problems
 from .webhooks import register_webhooks
 from .work import register_work
@@ -233,6 +234,7 @@ def create_app(
     )
     register_definitions(app, engine, authentication, clock, retention)
     register_directory(app, engine, authentication)
+    register_preferences(app, engine, authentication)
     register_work(app, engine, authentication, clock, retention, data_engine)
     if secrets is not None:
         register_webhooks(
@@ -383,6 +385,7 @@ def create_app(
                 groups=sorted(groups),
                 is_admin="Administrators" in groups,
                 has_local_password=has_local,
+                locale=user.locale,
             )
 
     @app.post("/api/v1/auth/logout", status_code=204, responses=problems(401))

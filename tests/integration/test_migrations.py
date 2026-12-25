@@ -245,6 +245,11 @@ def _people_list(session: Session) -> None:
     session.flush()
 
 
+def _user_locale(session: Session) -> None:
+    session.add(User(display_name="Jane", locale="de"))
+    session.flush()
+
+
 def _restored_definition(session: Session) -> None:
     first = _definition(session)
     session.add(Definition(**first.model_dump(exclude={"id", "version"}), version=2))
@@ -610,6 +615,12 @@ _GUARDS = [
         id="0039-people-lists",
     ),
     pytest.param(
+        "0039",
+        _user_locale,
+        "Cannot drop user languages",
+        id="0040-user-locale",
+    ),
+    pytest.param(
         "0012",
         _deployment_receipt,
         "Cannot drop deployment receipts",
@@ -706,7 +717,7 @@ def test_downgrade_refuses_stored_data(
     with pytest.raises(DBAPIError, match=message), session.begin_nested():
         _downgrade(session, target)
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0039"
+    assert _revision(session.connection()) == "0040"
 
 
 _CHECKED_TABLE = re.compile(r'FROM\s+"?(\w+)"?')
@@ -770,7 +781,7 @@ def test_downgrade_refuses_rows_breaking_constraint(
         _downgrade(session, target)
     assert error.value.orig.diag.constraint_name == constraint
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0039"
+    assert _revision(session.connection()) == "0040"
 
 
 @pytest.mark.parametrize("target", _TARGETS)

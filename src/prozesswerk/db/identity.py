@@ -14,6 +14,7 @@ class User(SQLModel, table=True):
     display_name: str
     email: str | None = None
     is_active: bool = True
+    locale: str | None = None
 
 
 class Identity(SQLModel, table=True):

@@ -367,7 +367,8 @@ retention rule that requires it.
 ## Later
 
 - **Translation.** Process labels, email text and any interface text will need
-  locales. Not now. The bundle is the place for them (ADR-0051).
+  locales. Not now. The bundle is the place for them (ADR-0051). Then choose the
+  text by `user.locale`, which nothing in the engine reads yet (ADR-0118).
 - **Engine codes in event names.** Resolved: the API stays in English, including
   event type names (ADR-0051).
 - **Voting scenarios for UI test data.** Need a second small bundle with

@@ -15,8 +15,8 @@ token. Only refresh talks to the IdP, and only for OIDC sessions.
 
 Three tables, deliberately separate:
 
-- `user`: `id`, `display_name`, `email`, `is_active`. Email is an attribute,
-  never a key.
+- `user`: `id`, `display_name`, `email`, `is_active`, `locale`. Email is an
+  attribute, never a key.
 - `identity`: `user_id`, `provider`, `subject`. Primary key
   `(provider, subject)`. Provider is `oidc:<issuer>` or `local`. For OIDC,
   subject is the `sub` claim. For local, subject is the username.
@@ -212,6 +212,14 @@ needs an `Idempotency-Key`.
   change to the name the account already has records nothing.
 - A retry with the same key returns 204 and does not rename again. A different
   name under that key returns 409 `idempotency_conflict`.
+
+## Language
+
+`PUT /auth/me/locale` stores the caller’s language as a tag such as `de` or
+`de-CH`, or clears it with null (ADR-0118). `GET /auth/me` returns it. Local and
+identity-provider accounts work the same way. Login and refresh never change it,
+and the provider’s `locale` claim is ignored. The engine does not use the value
+yet.
 
 ## Group membership
 

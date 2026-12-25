@@ -25,6 +25,7 @@ from ..schemas import (
     Directory,
     EventPage,
     LocalCredentials,
+    LocaleChange,
     RenameRun,
     ReplayReport,
     RunTaskList,
@@ -182,6 +183,24 @@ def whoami(server: Server = None) -> None:
 def logout(server: Server = None) -> None:
     """Revoke the current session over HTTP."""
     client.run("logout", server)
+
+
+@auth.command("set-locale", help=_("Choose your language, or clear the choice."))
+def set_locale(
+    locale: Annotated[
+        str | None,
+        typer.Argument(help=_("A language tag such as de or de-CH. Omit to clear.")),
+    ] = None,
+    server: Server = None,
+) -> None:
+    """Store the language of the signed-in account (ADR-0118)."""
+    try:
+        body = LocaleChange(locale=locale)
+    except ValueError:
+        raise typer.BadParameter(
+            _("Enter a language tag such as de or de-CH."), param_hint="LOCALE"
+        ) from None
+    client.run(client.SetLocale(body), server)
 
 
 @definitions.command(help=_("Deploy a definition: a ZIP bundle or a .bpmn file."))

@@ -67,9 +67,9 @@ By default, login takes `username` and `password`. Refresh takes
 `refresh_token`. Each returns `access_token` and `refresh_token` with
 `Cache-Control: no-store`. Replace the previous refresh token immediately. Do
 not retry a spent token. Use `Authorization: Bearer <access_token>` for `me` and
-`logout`. The `me` response contains `id`, `display_name`, `email`, `groups` and
-`is_admin`. Logout returns 204. Invalid credentials return 401 and limited
-attempts return 429.
+`logout`. The `me` response contains `id`, `display_name`, `email`, `groups`,
+`is_admin` and `locale`. Logout returns 204. Invalid credentials return 401 and
+limited attempts return 429.
 
 | Method and path           | Purpose                                                                                                                                             | CLI                                         |
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
@@ -80,6 +80,7 @@ attempts return 429.
 | `POST /auth/logout`       | Revokes the current session.                                                                                                                        | `auth logout`                               |
 | `GET /auth/methods`       | Enabled sign-in methods and `password_min_length`, e.g. `{"oidc": bool, "local": bool, "password_min_length": int}`. No token (ADR-0076, ADR-0090). | Exempt: read before login                   |
 | `GET /auth/me`            | The current user, groups, rights and whether the account has a local password (`has_local_password`).                                               | `auth whoami`                               |
+| `PUT /auth/me/locale`     | Sets the caller’s language from `{"locale": "de-CH"}`, or clears it with null. Returns 204. No `Idempotency-Key` (ADR-0118).                        | `auth set-locale [LOCALE]`                  |
 | `POST /auth/cli/device`   | Starts the device flow (ADR-0011).                                                                                                                  | `auth login`                                |
 | `POST /auth/cli/token`    | Polls the device flow until approved.                                                                                                               | `auth login`                                |
 | `POST /auth/cli/loopback` | **Planned:** exchanges a one-time loopback code.                                                                                                    | `auth login --loopback`                     |
@@ -215,8 +216,7 @@ empty `steps` object means you have access but there are no records to read. A
 null step means the referenced record is missing. A run you cannot see, and an
 unknown run, both give 404 (ADR-0074). A run you can see but have no grant for
 gives 200 with an empty `steps` object. Expect 503 if a required reader is
-unavailable. Do not cache
-these responses.
+unavailable. Do not cache these responses.
 
 Auditors and administrators can call `GET /runs/{id}/replay` or use
 `runs replay RUN_ID`. The response contains `run_id`, `head_seq` (the number of

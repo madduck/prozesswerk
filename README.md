@@ -46,6 +46,8 @@ tasks, shared tasks, parallel branches and optional forms.
   (ADR-0106). Deactivated accounts do not. A people list names chosen people,
   not a group (ADR-0115).
 - Everyone who can see a run sees its open steps and who each step waits on.
+- Each person can store their language with `pwk auth set-locale`. Interfaces can
+  read it; the engine does not translate anything yet.
 - PostgreSQL stores progress between requests and across server restarts. The
   starter, auditors and administrators can read the ordered history of a run.
 - Auditors and administrators can use `pwk runs replay RUN_ID` to compare the

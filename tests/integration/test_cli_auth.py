@@ -225,6 +225,11 @@ def test_t14_cli_covers_api_and_rotates(
         app, ["webhooks", "delete", "finance"], catch_exceptions=False
     )
     assert deleted.exit_code == 0, deleted.output
+    for args, locale in ((["de-CH"], "de-CH"), ([], None)):
+        chosen = runner.invoke(app, ["auth", "set-locale", *args])
+        assert (chosen.exit_code, chosen.output) == (0, "")
+        assert command("auth", "whoami")["locale"] == locale
+    assert runner.invoke(app, ["auth", "set-locale", "German"]).exit_code == 2
     listed = command("directory", "list")
     assert "jane" in [person["subject"] for person in listed["people"]]
     assert "Administrators" in [group["name"] for group in listed["groups"]]

@@ -57,6 +57,7 @@ from ..schemas import (
     Directory,
     EventPage,
     LocalCredentials,
+    LocaleChange,
     Pending,
     RefreshRequest,
     RenameRun,
@@ -108,6 +109,13 @@ class SetDisplayName:
     user_id: UUID
     display_name: str
     key: str
+
+
+@dataclass(frozen=True)
+class SetLocale:
+    """The caller’s new language, or none."""
+
+    body: LocaleChange
 
 
 @dataclass(frozen=True)
@@ -268,6 +276,7 @@ Action = (
     | Deactivate
     | Reactivate
     | SetDisplayName
+    | SetLocale
     | ListEvents
     | SaveWebhook
     | DeleteWebhook
@@ -553,6 +562,11 @@ async def _request(
                 f"users/{action.user_id}/display-name",
                 json=renamed.model_dump(),
                 headers=headers,
+            )
+            response.raise_for_status()
+        elif isinstance(action, SetLocale):
+            response = await http.put(
+                "auth/me/locale", json=action.body.model_dump(), headers=headers
             )
             response.raise_for_status()
         elif isinstance(action, Reactivate):
