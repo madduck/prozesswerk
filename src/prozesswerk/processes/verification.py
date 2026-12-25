@@ -6,6 +6,7 @@ from uuid import UUID
 from ..db.runs import Activation, Event, Run, RunAppointee, Task
 from .bpmn import BPMN, PW, completion_rule, parse_bpmn
 from .director import replay
+from .forms import date_defaults, task_forms
 from .reverts import current, latest, restore, set_aside, undone_with
 
 
@@ -25,6 +26,7 @@ def compare(
         for step in document.process.findall(f"{{{BPMN}}}userTask")
         for actor in step.findall(f"{{{BPMN}}}extensionElements/{{{PW}}}actor")
     }
+    forms = task_forms(document)
     problems: set[str] = set()
     opened: dict[UUID, Activation] = {}
     assigned: dict[UUID, Task] = {}
@@ -143,11 +145,17 @@ def compare(
                     run_id=run.id,
                     step_id=step,
                     actor_source=str(source),
-                    participant=participants[step] if source == "participant" else None,
+                    # Older events do not name the participant.
+                    participant=str(p.get("participant", participants[step]))
+                    if source == "participant"
+                    else None,
                     status="open",
                     completion_expr=str(p["completion_expr"]),
                     completion_result=int(str(p["completion_result"])),
                     activated_at=event.recorded_at,
+                    date_defaults=date_defaults(
+                        document, forms.get(step), event.recorded_at
+                    ),
                     caused_by_seq=cause.seq,
                     parent_activation_id=parent,
                 )

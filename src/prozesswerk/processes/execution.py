@@ -289,6 +289,8 @@ def _advance(
             members = _chosen(db, run, actor.attrib["step"], actor.attrib["field"])
         else:
             step_participant = participant or bound.get(step) or actor.attrib["ref"]
+            # The start form can choose it, and replay cannot read form values.
+            origin = {"participant": step_participant}
             members = active_members(db, run.definition_id, step_participant)
         if not members:
             raise ValueError("actor_resolution_failed")

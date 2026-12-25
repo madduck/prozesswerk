@@ -17,7 +17,7 @@ from prozesswerk.api import create_app
 from prozesswerk.api.problems import problem_type
 from prozesswerk.auth.tokens import issue_access
 from prozesswerk.db.identity import Group, GroupMembership, Identity, Source, User
-from prozesswerk.db.runs import DataRecord, Event, Run
+from prozesswerk.db.runs import Activation, DataRecord, Event, Run
 
 from .test_api import AUTH, HEADERS, NOW, SESSIONS
 
@@ -257,3 +257,25 @@ def test_values_postgresql_cannot_store_are_refused(
         content = f'{{"head_seq": {task["head_seq"]}, "data": {{"summary": {value}}}}}'
     refused = api("jane", "POST", path, 422, content=content)
     assert refused["type"] == problem_type("invalid_request")
+
+
+@pytest.mark.story("US-AUD-02")
+def test_replay_agrees_when_the_starter_chose_who_goes_first(api: _Api) -> None:
+    """The choice is a form value, so the event that opens the step records it."""
+    with Session(api.engine) as db, db.begin():
+        admins = db.exec(select(Group).where(Group.name == "Administrators")).one()
+        db.add(
+            GroupMembership(
+                user_id=api.users["alice"].id, group_id=admins.id, source=Source.local
+            )
+        )
+    api("jane", "POST", "definitions", upload=_bundle(form=_FORM, variant="chosen"))
+    definition = api("jane", "GET", "definitions?limit=1")["items"][0]
+    kickoff = {"note": "x", "first_participant": "finance"}
+    body = {"definition_id": definition["id"], "kickoff": kickoff}
+    run = api("jane", "POST", "runs", body=body)["id"]
+    assert api("alice", "GET", f"runs/{run}/replay")["mismatches"] == []
+    # Another participant than the recorded one is still found.
+    with Session(api.engine) as db, db.begin():
+        db.exec(select(Activation)).one().participant = "empty"
+    assert api("alice", "GET", f"runs/{run}/replay")["mismatches"] == ["activations"]

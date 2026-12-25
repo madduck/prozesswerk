@@ -814,7 +814,7 @@ and `RunCompleted`. Rows marked Planned are not written yet.
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `DefinitionDeployed`     | A definition version is stored. It goes to the system log, not to a run.                                                                                                             |
 | `RunStarted`             | A run starts. Records the starter and the people picked in the start form (`named`, ADR-0110).                                                                                       |
-| `StepActivated`          | A step activates. Records its parent activation, the actor set, and the completion expression and result. Planned: the escalation schedule.                                          |
+| `StepActivated`          | A step activates. Records its parent activation, the participant if the step has one, the actor set, and the completion expression and result. Planned: the escalation schedule.     |
 | `TaskCreated`            | A user task gets its id.                                                                                                                                                             |
 | `TaskSubmitted`          | An actor submits work (`count`). Records `submitted_by` and `source`. An administrator's proxy submission also records `on_behalf_of` and `reason`. Planned: votes (`note`, `veto`). |
 | `TaskReassigned`         | Planned. An administrator changes the actors on an open task. Records who changed it, the actors removed and added.                                                                  |
