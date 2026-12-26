@@ -1,4 +1,4 @@
-"""Read-only fields store their default, and refuse any other value (ADR-0125)."""
+"""Defaults fill the fields left out, and fix read-only ones (ADR-0126)."""
 
 from io import BytesIO
 from zipfile import ZipFile
@@ -15,7 +15,8 @@ _PROCESS = """<?xml version="1.0" encoding="UTF-8"?>
 <definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
              xmlns:pw="https://prozesswerk.example/ns" id="fixed-fields"
              targetNamespace="https://prozesswerk.example/examples">
-  <process id="fixed_fields" name="Fixed fields" isExecutable="true">
+  <process id="fixed_fields" name="Fixed fields" isExecutable="true"
+           pw:timeZone="Europe/Berlin">
     <extensionElements>
       <pw:participants>
         <pw:participant name="finance" group="Finance"/>
@@ -27,6 +28,8 @@ _PROCESS = """<?xml version="1.0" encoding="UTF-8"?>
         <pw:startForm>{"type": "object", "properties": {
           "code": {"type": "string", "maxLength": 9, "default": "ABC",
                    "x-pw-read-only": true},
+          "day": {"type": "string", "format": "date", "maxLength": 10,
+                  "x-pw-default-date": {"days_from_activation": 1}},
           "note": {"type": "string", "maxLength": 9, "x-pw-internal": true}}}
         </pw:startForm>
       </extensionElements>
@@ -39,6 +42,9 @@ _PROCESS = """<?xml version="1.0" encoding="UTF-8"?>
         <pw:form>{"type": "object", "properties": {
           "ref": {"type": "string", "maxLength": 9, "default": "REF-1",
                   "x-pw-read-only": true},
+          "day": {"type": "string", "format": "date", "maxLength": 10,
+                  "x-pw-default-date": {"days_from_activation": 2}},
+          "status": {"type": "string", "maxLength": 9, "default": "open"},
           "summary": {"type": "string", "maxLength": 20}}}</pw:form>
       </extensionElements>
     </userTask>
@@ -74,10 +80,10 @@ def _bodies(client: _Api, kind: str) -> list[dict[str, object]]:
 
 
 @pytest.mark.story("US-RUN-28")
-def test_a_read_only_start_value_is_stored_as_its_default(
+def test_a_start_stores_defaults_and_refuses_another_fixed_value(
     api: _Api,  # noqa: F811
 ) -> None:
-    """An absent or equal value is stored as the default, and another is refused."""
+    """The stored date is the one that the form showed, unless it was cleared."""
     api("jane", "POST", "definitions", upload=_bundle())
     definition = api("jane", "GET", "definitions?limit=1")["items"][0]["id"]
     refused = api(
@@ -91,21 +97,30 @@ def test_a_read_only_start_value_is_stored_as_its_default(
     with Session(api.engine) as db:
         assert db.exec(select(Run)).all() == []
 
-    api("ben", "POST", "runs", body={"definition_id": definition, "kickoff": {}})
-    api(
-        "ben",
-        "POST",
-        "runs",
-        body={"definition_id": definition, "kickoff": {"code": "ABC", "note": "x"}},
-    )
-    assert _bodies(api, "kickoff") == [{"code": "ABC"}, {"code": "ABC", "note": "x"}]
+    shown = api("ben", "GET", f"definitions/{definition}")["start_form"]["properties"]
+    assert shown["code"]["x-pw-read-only"] is True
+    assert shown["note"]["x-pw-internal"] is True
+    day = shown["day"]["default"]
+    for kickoff in ({}, {"code": "ABC", "day": None, "note": "x"}):
+        api(
+            "ben",
+            "POST",
+            "runs",
+            body={"definition_id": definition, "kickoff": kickoff},
+        )
+    bodies = _bodies(api, "kickoff")
+    assert len(bodies) == 2
+    assert {"code": "ABC", "day": day} in bodies
+    assert {"code": "ABC", "day": None, "note": "x"} in bodies
 
 
 @pytest.mark.story("US-RUN-28")
-def test_a_read_only_task_value_is_stored_as_its_default(
+@pytest.mark.parametrize("answer", [{}, {"day": None, "status": ""}])
+def test_a_task_stores_defaults_unless_the_actor_cleared_them(
     api: _Api,  # noqa: F811
+    answer: dict[str, object],
 ) -> None:
-    """A task submission without the field stores the default with the other answers."""
+    """Fields left out store what the form showed, and cleared ones stay blank."""
     api("jane", "POST", "definitions", upload=_bundle())
     definition = api("jane", "GET", "definitions?limit=1")["items"][0]["id"]
     run = api("ben", "POST", "runs", body={"definition_id": definition})["id"]
@@ -123,6 +138,9 @@ def test_a_read_only_task_value_is_stored_as_its_default(
         "ben",
         "POST",
         f"tasks/{task['id']}/submissions",
-        body={"head_seq": head, "data": {"summary": "done"}},
+        body={"head_seq": head, "data": {"summary": "done", **answer}},
     )
-    assert _bodies(api, "form_submission") == [{"ref": "REF-1", "summary": "done"}]
+    day = task["form"]["properties"]["day"]["default"]
+    assert _bodies(api, "form_submission") == [
+        {"ref": "REF-1", "day": day, "status": "open", "summary": "done"} | answer
+    ]

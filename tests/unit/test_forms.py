@@ -8,7 +8,7 @@ from prozesswerk.processes.bpmn import BPMN, PW, DefinitionError, parse_bpmn
 from prozesswerk.processes.forms import (
     check_defaults,
     check_links,
-    fixed_values,
+    fill_defaults,
     form_errors,
     link_fields,
     people_errors,
@@ -248,7 +248,7 @@ def test_link_fields_are_checked_at_deployment(field: str, valid: bool) -> None:
         check_links(doc, forms)
 
 
-@pytest.mark.story("US-DES-12")
+@pytest.mark.story("US-DES-13")
 @pytest.mark.parametrize(
     ("field", "valid"),
     [
@@ -308,29 +308,74 @@ def test_defaults_and_read_only_are_checked_at_deployment(
         check_defaults(doc, forms)
 
 
-@pytest.mark.story("US-DES-12")
-def test_read_only_fields_are_filled_and_fixed() -> None:
-    """An absent or equal value is stored as the default; another value is refused."""
-    schema = {
-        "type": "object",
-        "properties": {
-            "code": {
-                "type": "string",
-                "maxLength": 9,
-                "default": "ABC",
-                "x-pw-read-only": True,
-            },
-            "note": {"type": "string", "maxLength": 9},
+_DEFAULTS: dict[str, object] = {
+    "type": "object",
+    "required": ["note"],
+    "properties": {
+        "code": {
+            "type": "string",
+            "maxLength": 9,
+            "default": "ABC",
+            "x-pw-read-only": True,
         },
-    }
-    assert fixed_values(schema, {}) == ({"code": "ABC"}, {})
-    assert fixed_values(schema, {"code": None, "note": "x"}) == (
-        {"code": "ABC", "note": "x"},
-        {},
-    )
-    assert fixed_values(schema, {"code": "ABC"}) == ({"code": "ABC"}, {})
-    assert fixed_values(schema, {"code": "XYZ"}) == (
-        {"code": "XYZ"},
-        {"code": "read_only"},
-    )
-    assert fixed_values(None, {"code": "XYZ"}) == ({"code": "XYZ"}, {})
+        "note": {"type": "string", "maxLength": 9, "default": "hello"},
+        "ok": {"type": "boolean", "default": False},
+        "count": {"type": "integer", "default": 0},
+        "empty": {"type": "string", "maxLength": 9, "default": ""},
+        "plain": {"type": "string", "maxLength": 9},
+    },
+}
+_FILLED = {"code": "ABC", "note": "hello", "ok": False, "count": 0}
+
+
+@pytest.mark.story("US-RUN-28")
+@pytest.mark.parametrize(
+    ("data", "stored"),
+    [
+        ({}, _FILLED),
+        ({"code": "ABC", "note": "x"}, _FILLED | {"note": "x"}),
+        ({"ok": True, "count": 3}, _FILLED | {"ok": True, "count": 3}),
+        # A blank clears an ordinary field, but never a read-only one.
+        ({"code": None, "note": None}, _FILLED | {"note": None}),
+        ({"code": "", "note": ""}, _FILLED | {"note": ""}),
+    ],
+)
+def test_defaults_fill_only_what_was_left_out(
+    data: dict[str, object], stored: dict[str, object]
+) -> None:
+    """A missing key takes the default, and an explicit blank stays unanswered."""
+    given = data.copy()
+    assert fill_defaults(_DEFAULTS, data) == (stored, {})
+    assert data == given
+
+
+@pytest.mark.story("US-RUN-28")
+def test_a_read_only_field_refuses_another_value() -> None:
+    """The refusal names the field."""
+    assert fill_defaults(_DEFAULTS, {"code": "XYZ"})[1] == {"code": "read_only"}
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        {"type": "string", "maxLength": 9, "x-pw-read-only": True},
+        {"type": "string", "maxLength": 2, "default": "long", "x-pw-read-only": True},
+        {"type": "array", "maxItems": 2, "default": ["a"]},
+        True,
+    ],
+)
+def test_older_definitions_ignore_defaults_that_deployment_now_refuses(
+    field: object,
+) -> None:
+    """Runs of a definition from before the check can still be submitted."""
+    schema: dict[str, object] = {"type": "object", "properties": {"note": field}}
+    assert fill_defaults(schema, {}) == ({}, {})
+    assert fill_defaults(schema, {"note": "x"}) == ({"note": "x"}, {})
+
+
+@pytest.mark.parametrize("schema", [None, {"type": "object"}])
+def test_forms_without_fields_have_no_defaults(
+    schema: dict[str, object] | None,
+) -> None:
+    """The data stay as sent."""
+    assert fill_defaults(schema, {"note": "x"}) == ({"note": "x"}, {})

@@ -518,25 +518,26 @@ these rules instead:
   strictly after that day. Use the full English weekday in lower case.
 
 Task forms use the date when the step starts. Start forms use the request date.
-The actor can edit or clear the suggestion. It never counts as a submitted
-answer unless the client sends it.
+The actor can edit or clear the suggestion. If the client leaves the field out,
+the engine stores the suggestion (ADR-0126).
 
-### Fixed values and hidden fields (ADR-0125)
+### Defaults and fixed values (ADR-0126)
 
-A top-level property may carry `"default"`. It may also carry
-`"x-pw-read-only": true`, which fixes the field to that default for every run.
-Such a property needs a `default` that is not `""`. Use `default` only on
-`string`, `integer`, `number` and `boolean` fields, and never on an `x-pw-person`
-field. The deployment checks that each `default` fits its field, and refuses a
-value that does not with `invalid_form` or `invalid_start_form`.
+A top-level `string`, `integer`, `number` or `boolean` field may carry a
+`"default"`. It must fit the type, format and limits of the field. An
+`x-pw-person` field cannot have one. Deployment refuses a wrong default with
+`invalid_form` or `invalid_start_form`.
 
-A read-only field that the submission leaves out, or sends as null, `""` or `[]`,
-stores its `default`. A value equal to the `default` is stored as it is. Any
-other value is refused with the field code `read_only`, and nothing is stored.
-Other absent fields stay absent.
+If a submission leaves the field out, the engine stores the default. If it sends
+null or an empty string, the person cleared the field, and it stays unanswered.
+The same applies to date suggestions.
 
-`"x-pw-internal": true` marks a field for a folded section in the interface. It
-does not change validation, and the engine returns it unchanged.
+`"x-pw-read-only": true` fixes a field to its default for every run. The default
+must not be an empty string. The engine stores the default if the field is left
+out or blank, and refuses any other value with the field code `read_only`.
+
+`"x-pw-internal": true` asks the interface to fold the field away. It does not
+hide the value from anyone, and validation ignores it.
 
 ### Links to external documents (ADR-0082)
 

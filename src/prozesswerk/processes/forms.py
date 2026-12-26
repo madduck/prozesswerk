@@ -23,7 +23,7 @@ PERSON = "x-pw-person"
 _DATE = "x-pw-default-date"
 _READ_ONLY = "x-pw-read-only"
 _INTERNAL = "x-pw-internal"
-_FIXED_TYPES = ("string", "integer", "number", "boolean")
+_DEFAULT_TYPES = ("string", "integer", "number", "boolean")
 _ZONE = f"{{{PW}}}timeZone"
 _WEEK = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 _zones = cache(available_timezones)
@@ -154,14 +154,27 @@ def check_dates(doc: Document, forms: Mapping[str, dict[str, object]]) -> None:
                 raise doc.error(code, node)
 
 
+def _has_default(schema: Mapping[str, object], field: Mapping[str, object]) -> bool:
+    """Tell whether a field has a default that fits its type, format and limits."""
+    return (
+        "default" in field
+        and field.get("type") in _DEFAULT_TYPES
+        and PERSON not in field
+        and Draft202012Validator(
+            {**field, "$defs": schema.get("$defs", {})},
+            registry=Registry(),
+            format_checker=_formats,
+        ).is_valid(field["default"])
+    )
+
+
 def check_defaults(doc: Document, forms: Mapping[str, dict[str, object]]) -> None:
-    """Check `default` and read-only fields at deployment (ADR-0125)."""
+    """Check defaults at deployment, not when reading old definitions (ADR-0126)."""
     for node in doc.process:
         schema = forms.get(node.get("id", ""), {})
         fields = schema.get("properties")
         if not isinstance(fields, dict):
             continue
-        code = _form_code(node)
         for field in fields.values():
             if not isinstance(field, dict):
                 continue
@@ -169,43 +182,37 @@ def check_defaults(doc: Document, forms: Mapping[str, dict[str, object]]) -> Non
             if (
                 type(read_only) is not bool
                 or type(field.get(_INTERNAL, False)) is not bool
-            ):
-                raise doc.error(code, node)
-            if "default" not in field and not read_only:
-                continue
-            if (
-                field.get("type") not in _FIXED_TYPES
-                or PERSON in field
+                or ("default" in field and not _has_default(schema, field))
                 or (read_only and field.get("default", "") == "")
             ):
-                raise doc.error(code, node)
-            if "default" in field and not Draft202012Validator(
-                {**field, "$defs": schema.get("$defs", {})},
-                registry=Registry(),
-                format_checker=_formats,
-            ).is_valid(field["default"]):
-                raise doc.error(code, node)
+                raise doc.error(_form_code(node), node)
 
 
-def fixed_values(
+def fill_defaults(
     schema: Mapping[str, object] | None, data: Mapping[str, object]
 ) -> tuple[dict[str, object], dict[str, str]]:
-    """Fill absent read-only fields with their default, and refuse other values.
+    """Return the data with defaults for missing fields, and codes for refused ones.
 
-    Null, empty strings and empty lists count as absent, as they do elsewhere.
-    The returned data is what the engine stores (ADR-0125).
+    An explicit blank clears an ordinary field. A read-only field always takes its
+    default. A default that does not fit is ignored, because definitions from
+    before the deployment check can have one (ADR-0126).
     """
-    properties = schema.get("properties") if schema else None
-    if not isinstance(properties, dict):
-        return dict(data), {}
     filled = dict(data)
-    errors = {}
+    errors: dict[str, str] = {}
+    properties = schema.get("properties") if schema else None
+    if schema is None or not isinstance(properties, dict):
+        return filled, errors
     for name, field in properties.items():
-        if not isinstance(field, dict) or field.get(_READ_ONLY) is not True:
+        if (
+            not isinstance(field, dict)
+            or field.get("default", "") == ""
+            or not _has_default(schema, field)
+        ):
             continue
-        if filled.get(name) in (None, "", []):
+        read_only = field.get(_READ_ONLY) is True
+        if name not in data or (read_only and data[name] in (None, "", [])):
             filled[name] = field["default"]
-        elif filled[name] != field["default"]:
+        elif read_only and data[name] != field["default"]:
             errors[name] = "read_only"
     return filled, errors
 

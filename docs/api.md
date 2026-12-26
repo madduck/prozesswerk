@@ -130,7 +130,12 @@ For date fields, `start_form` and task `form` return a suggested date as a JSON
 Schema `default` in `YYYY-MM-DD` form (ADR-0113). A definition GET uses the
 request date. The deployment response uses the version’s deployment date. Tasks
 use the stored suggestions for that activation. The XML and bundle keep the
-original rules. A missing answer stays missing.
+original rules.
+
+A submission or kickoff that leaves out a field with a `default` stores that
+default. Send null for a field that the person cleared. It then stays
+unanswered. A read-only field accepts only its default. Another value returns
+422 with field code `read_only` (ADR-0126).
 
 Deploy and validate accept an optional `base` query parameter (ADR-0108):
 
@@ -574,8 +579,7 @@ pick people from a group (ADR-0110). Send user IDs from the definition's
 `not_member`. Values are stored, and the run records the reference, not the
 values. Kickoff values for a definition with no start form return 422 with field
 code `unexpected`. Invalid values return 422 with `fields`, and no run is
-created. A read-only start field (ADR-0125) takes its default when it is left
-out, and any other value returns 422 with field code `read_only`.
+created.
 
 ## Problem types
 

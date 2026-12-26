@@ -144,4 +144,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0123](0123-progress-of-a-run.md)                               | Everyone on a run sees its whole progress         | Accepted                                                                      |
 | [0124](0124-reverts-set-work-aside.md)                          | A revert sets work aside, and can be undone       | Accepted                                                                      |
 | [0125](0125-due-dates-that-inform.md)                           | Due dates that only inform                        | Accepted, review once expiry is built                                         |
-| [0125](0125-fixed-form-values.md)                               | Fixed form values, and fields kept out of view    | Accepted                                                                      |
+| [0126](0126-form-defaults.md)                                   | Defaults and fixed values in forms                | Accepted                                                                      |

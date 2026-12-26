@@ -27,12 +27,13 @@ from .director import replay
 from .forms import (
     chosen_people,
     date_defaults,
-    fixed_values,
+    fill_defaults,
     form_errors,
     people_errors,
     pool_names,
     start_form,
     task_forms,
+    with_defaults,
 )
 from .webhooks import record_outbox
 
@@ -111,9 +112,9 @@ def _refusals(
 ) -> tuple[dict[str, object], dict[str, str]]:
     """Return the data to store, and field codes for values it refuses.
 
-    Read-only fields are filled before the rest is checked (ADR-0125).
+    Defaults are filled in before the rest is checked (ADR-0126).
     """
-    filled, errors = fixed_values(schema, data)
+    filled, errors = fill_defaults(schema, data)
     if errors:
         return filled, errors
     errors = form_errors(schema, filled)
@@ -391,8 +392,10 @@ def start(
     if definition.version != latest:
         raise RequestConflict("superseded_definition")
     xml = db.get_one(DefinitionAsset, (definition_id, "process.bpmn")).content
-    form = start_form(parse_bpmn(xml))
+    document = parse_bpmn(xml)
+    form = start_form(document)
     schema = form[1] if form else None
+    schema = with_defaults(schema, date_defaults(document, schema, at))
     kickoff, errors = _refusals(db, definition_id, schema, kickoff)
     if errors:
         raise InvalidSubmission(errors)
@@ -701,7 +704,9 @@ def submit(
     document = parse_bpmn(xml)
     if proxy_reason is not None and activation.step_id not in proxy_steps(document):
         raise PermissionError("proxy_not_allowed")
-    schema = task_forms(document).get(activation.step_id)
+    schema = with_defaults(
+        task_forms(document).get(activation.step_id), activation.date_defaults
+    )
     data, errors = _refusals(db, run.definition_id, schema, data)
     if errors:
         raise InvalidSubmission(errors)

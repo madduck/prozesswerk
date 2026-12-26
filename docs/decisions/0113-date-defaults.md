@@ -1,6 +1,6 @@
 # ADR-0113: Date defaults on forms
 
-- **Status:** Accepted
+- **Status:** Accepted. Superseded in part by ADR-0126.
 - **Specs:** `docs/processes.md`, `docs/api.md`, `docs/data-model.md`
 - **Date:** 2026-12-25
 
@@ -15,7 +15,8 @@ activation yet.
 Use `default` for fixed dates and `x-pw-default-date` for calendar rules. Use
 the process’s explicit `pw:timeZone`. Store the calculated dates on the
 activation. For a start form, calculate them on each read. Return ordinary
-`default` annotations to clients. Never supply an omitted answer at submission.
+`default` annotations to clients. At submission, ADR-0126 decides what happens
+to an omitted answer.
 
 ## Consequences
 
@@ -29,4 +30,5 @@ suggestion.
 
 - 2026-12-25: Accepted.
 - 2026-12-25: Allowed `days_before_deadline` on steps with a due date.
-- 2026-12-26: Read-only fields store their default when left out (ADR-0125).
+- 2026-12-26: ADR-0126 supersedes the rule that an omitted answer is never
+  supplied.

@@ -39,6 +39,8 @@ tasks, shared tasks, parallel branches and optional forms.
 - A date field can suggest a fixed date, a number of days from the start of a
   step or the next weekday. See
   [date suggestions](docs/processes.md#date-suggestions-adr-0113).
+- A form field can have a default, or be fixed to one value for every run. See
+  [defaults and fixed values](docs/processes.md#defaults-and-fixed-values-adr-0126).
 - A starter can name people from a group in the start form or in a task form,
   and a later step can go to one of them. The people named can see the run and
   get its notices.

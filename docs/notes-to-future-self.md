@@ -38,12 +38,6 @@ retention rule that requires it.
 - **Due dates without consequences (ADR-0125).** Trigger: expiry (ADR-0103) is
   built. Then decide whether a due date that only informs is still wanted, and
   whether a reopened step may expire at once because its time has passed.
-- **Defaults for every absent field (ADR-0125).** Only read-only fields store
-  their default when left out. Werkbank prefills other fields in the browser,
-  but the CLI and other clients get no value. Trigger: a client needs the same
-  default without the browser. Action: decide whether to supersede ADR-0113's
-  rule that an omitted answer is never supplied, then fill absent fields on
-  submission and record the change in ADR-0125.
 - **Early visibility per step (ADR-0106).** The declared participant of a step
   is stored per participant, not per step. A participant reused by a later step
   stops making the run visible once its first step opens. Trigger: a process
