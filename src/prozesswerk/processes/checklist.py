@@ -10,6 +10,7 @@ from ..config.bundle import BundleConfig
 from ..notifications.templates import compile_template
 from .bpmn import BPMN, PW, Document, parse_bpmn
 from .bundle import Bundle, read_bundle
+from .deadlines import check_deadlines
 from .forms import (
     PERSON,
     POOL,
@@ -30,6 +31,8 @@ _EXT = _B + "extensionElements"
 # The only child element each Power element may have; others have none.
 _CHILD = {_P + "participants": _P + "participant", _P + "participant": _P + "member"}
 _NODE = {"id", "name"}
+_XSI_TYPE = "{http://www.w3.org/2001/XMLSchema-instance}type"
+_TEXT = {_P + "form", _P + "startForm", _B + "timeDate", _B + "timeDuration"}
 _ATTRIBUTES = {
     _B + "definitions": {"id", "name", "targetNamespace"},
     _B + "process": _NODE | {"isExecutable", _P + "timeZone"},
@@ -38,6 +41,11 @@ _ATTRIBUTES = {
     _B + "parallelGateway": _NODE,
     _B + "userTask": _NODE,
     _B + "sequenceFlow": _NODE | {"sourceRef", "targetRef"},
+    _B + "boundaryEvent": _NODE | {"attachedToRef", "cancelActivity"},
+    _B + "timerEventDefinition": {"id"},
+    # A modeler adds the type of the text. Only plain text is read.
+    _B + "timeDate": {_XSI_TYPE},
+    _B + "timeDuration": {_XSI_TYPE},
     _EXT: set[str](),
     _P + "participants": set[str](),
     _P + "participant": {"name", "person", "provider", "group"},
@@ -183,14 +191,14 @@ def check_bundle(raw: bytes) -> Checklist:
     sources = forms | ({start.attrib["id"]: kickoff[1]} if kickoff else {})
 
     check_dates(doc, sources)
+    check_deadlines(doc)
     check_links(doc, sources)
     for node in doc.lines:
         if node.tag not in _ATTRIBUTES or node.attrib.keys() - _ATTRIBUTES[node.tag]:
             raise doc.error("unsupported_element", node)
-        if (
-            node.tag not in (_P + "form", _P + "startForm")
-            and (node.text or "").strip()
-        ) or (node.tail or "").strip():
+        if (node.tag not in _TEXT and (node.text or "").strip()) or (
+            node.tail or ""
+        ).strip():
             raise doc.error("unexpected_text", node)
         if node.tag.startswith(_P) and any(
             child.tag != _CHILD.get(node.tag) for child in node

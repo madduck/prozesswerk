@@ -261,6 +261,16 @@ process, so that people recognise it in the interface.
 - A malformed icon name fails the deployment with `invalid_icon`.
 - The definition shows the icon name, so the interface can draw it (ADR-0121).
 
+**US-DES-12. Setting a due date.** As a designer, I say when a step is due, so
+people know when it should be done.
+
+- The due date is a time after the step opens, or a fixed date and time.
+- A malformed time, an unknown zone or a calendar time without a zone is a
+  deploy error.
+- Nothing happens by itself when the time passes (ADR-0125).
+- A form can suggest a date some days before the step is due.
+- A step that is reopened stays due when it was first due.
+
 ## Running processes
 
 **US-RUN-01. Starting a run.** As a starter, I start a run of a definition and
@@ -375,7 +385,8 @@ each open step with its name and the people it still waits on, so I know who or
 what holds up the run without opening each task.
 
 - The same people who can see the run see this. It gives nobody access to a run.
-- Each open step shows its ID and its name from the pinned definition.
+- Each open step shows its ID, its name from the pinned definition and when it
+  is due, if it has a due date.
 - Each person the step still waits on is shown by ID and display name only.
 - People who have finished are not on this list. The progress of the run names
   them (US-RUN-26).

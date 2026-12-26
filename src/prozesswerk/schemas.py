@@ -178,6 +178,7 @@ class ActiveStep(BaseModel):
 
     id: str
     name: str | None
+    deadline_at: AwareDatetime | None = None
     waiting_on: list[Person]
 
 
@@ -296,7 +297,7 @@ class TaskView(BaseModel):
     action_label: str | None
     done_label: str | None
     status: str
-    # Null until a boundary timer sets it (ADR-0022, ADR-0028).
+    # When it is due, or null. Nothing happens by itself then (ADR-0125).
     deadline_at: AwareDatetime | None
     head_seq: int
     form: dict[str, object] | None

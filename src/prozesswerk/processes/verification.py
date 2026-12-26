@@ -1,6 +1,7 @@
 """Rebuild checklist projections from pinned topology and recorded decisions."""
 
 from collections.abc import Sequence
+from datetime import datetime
 from uuid import UUID
 
 from ..db.runs import Activation, Event, Run, RunAppointee, Task
@@ -140,6 +141,8 @@ def compare(
                 ):
                     problems.add("completion")
                 waiting.update((aid, UUID(member)) for member in members)
+                due = p.get("deadline_at")
+                deadline = datetime.fromisoformat(str(due)) if due else None
                 opened[aid] = Activation(
                     id=aid,
                     run_id=run.id,
@@ -154,8 +157,9 @@ def compare(
                     completion_result=int(str(p["completion_result"])),
                     activated_at=event.recorded_at,
                     date_defaults=date_defaults(
-                        document, forms.get(step), event.recorded_at
+                        document, forms.get(step), event.recorded_at, deadline
                     ),
+                    deadline_at=deadline,
                     caused_by_seq=cause.seq,
                     parent_activation_id=parent,
                 )

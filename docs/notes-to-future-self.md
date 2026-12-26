@@ -35,12 +35,9 @@ retention rule that requires it.
 
 ## Deferred on purpose
 
-- **Deadline-relative dates (ADR-0113).** When ADR-0103 sets a deadline at
-  activation, allow `{"days_before_deadline": 2}` on tasks with a deadline.
-  Subtract a non-negative number of calendar days from the original local
-  deadline date. Zero means the deadline date. Reject this rule on start forms
-  and steps without a deadline.
-
+- **Due dates without consequences (ADR-0125).** Trigger: expiry (ADR-0103) is
+  built. Then decide whether a due date that only informs is still wanted, and
+  whether a reopened step may expire at once because its time has passed.
 - **Early visibility per step (ADR-0106).** The declared participant of a step
   is stored per participant, not per step. A participant reused by a later step
   stops making the run visible once its first step opens. Trigger: a process
@@ -81,14 +78,11 @@ retention rule that requires it.
 
 ## Requested by the UI (Werkbank wishlist)
 
-- **Deadlines in views.** Werkbank wants to show what is overdue and what the
-  engine did about it. `TaskView` has `deadline_at`, and the task lists sort by
-  it (ADR-0098), but nothing sets it yet. Trigger: timers land (implementation
-  plan step 5, after the ADR-0022 strategy catalogue). Then add `deadline_at` to
-  each active step in the run view, from the activation’s deadline. Extend
-  US-RUN-14 and US-DIS-04 with the deadline criteria. Decide whether actors see
-  that a step escalated. A reassignment or route already shows in `waiting_on`
-  and the active steps, but only event readers see `EscalationFired`.
+- **Escalation in views.** Interfaces can show what is overdue, but not what the
+  engine did about it. Trigger: escalation is built, after the ADR-0022 strategy
+  catalogue. Decide whether actors see that a step escalated. A reassignment or
+  route already shows in `waiting_on` and the active steps, but only event
+  readers see `EscalationFired`.
 
 ## Resolved while walking stories
 
@@ -105,11 +99,13 @@ retention rule that requires it.
 
 ## Open: escalation and webhooks
 
-- **Boundary timers for escalation.** Not built. Timers are the only trigger for
-  deadlines and escalations (ADR-0022). Trigger: the first process that needs a
-  deadline or an escalation. The first strategies are closing the round and
-  reassigning (ADR-0022, ADR-0043).
-- **A worker that fires timers.** Not built. Trigger: boundary timers are built.
+- **Boundary timers for escalation.** Not built. Timers only set due dates
+  (ADR-0125). They are the only trigger for deadlines and escalations
+  (ADR-0022). Trigger: the first process that needs a deadline or an escalation.
+  The first strategies are closing the round and reassigning (ADR-0022,
+  ADR-0043).
+- **A worker that fires timers.** Not built. Trigger: expiry or escalation is
+  built.
 - **Webhook escalation.** Escalation is not built, so no escalation event can
   fire a webhook yet. An escalation must fire its webhook when one is configured
   (ADR-0022). Trigger: escalation is built.

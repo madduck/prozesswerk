@@ -1,0 +1,166 @@
+"""When a step is due, from its boundary timer (ADR-0125)."""
+
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from prozesswerk.processes.bpmn import DefinitionError
+from prozesswerk.processes.checklist import check_bundle
+from prozesswerk.processes.deadlines import due_at
+from prozesswerk.processes.forms import date_defaults
+
+from .test_checklist import _archive
+
+_XML = Path("examples/team-signoff/bundle/process.bpmn").read_text()
+
+
+def _timer(
+    time: str, step: str = "draft", event: str = 'cancelActivity="false"'
+) -> str:
+    return (
+        f'<boundaryEvent id="due_{step}" attachedToRef="{step}" {event}>'
+        f"<timerEventDefinition>{time}</timerEventDefinition></boundaryEvent>"
+    )
+
+
+def _bundle(extra: str, zone: str = "Europe/Berlin", xml: str = _XML) -> bytes:
+    if zone:
+        xml = xml.replace("<process ", f'<process pw:timeZone="{zone}" ')
+    return _archive(xml.replace("</process>", extra + "</process>"))
+
+
+def _due(time: str, at: datetime, zone: str = "Europe/Berlin") -> str | None:
+    checked = check_bundle(_bundle(_timer(time), zone))
+    due = due_at(checked.document, "draft", at)
+    return due and due.isoformat()
+
+
+@pytest.mark.story("US-DES-12")
+@pytest.mark.parametrize(
+    ("time", "expected"),
+    [
+        # The clocks go forward on 29 March, and the time of day stays.
+        ("<timeDuration>P5D</timeDuration>", "2026-04-01T08:30:00+00:00"),
+        ("<timeDuration>P1W</timeDuration>", "2026-04-03T08:30:00+00:00"),
+        ("<timeDuration>PT120H</timeDuration>", "2026-04-01T09:30:00+00:00"),
+        ("<timeDuration>P1DT2H30M</timeDuration>", "2026-03-28T12:00:00+00:00"),
+        ("<timeDate>2026-04-28 10:30</timeDate>", "2026-04-28T08:30:00+00:00"),
+        ("<timeDate>2026-02-28T10:30:00</timeDate>", "2026-02-28T09:30:00+00:00"),
+        # The hour that happens twice counts the first time.
+        ("<timeDate>2026-10-25 02:30</timeDate>", "2026-10-25T00:30:00+00:00"),
+    ],
+)
+def test_due(time: str, expected: str) -> None:
+    """Friday 27 March, 10:30 in Berlin."""
+    assert _due(time, datetime(2026, 3, 27, 9, 30, tzinfo=UTC)) == expected
+
+
+@pytest.mark.story("US-DES-12")
+def test_exact_hours_need_no_zone() -> None:
+    at = datetime(2026, 3, 27, 9, 30, tzinfo=UTC)
+    due = _due("<timeDuration>PT36H</timeDuration>", at, zone="")
+    assert due == "2026-03-28T21:30:00+00:00"
+    checked = check_bundle(_bundle(""))
+    assert due_at(checked.document, "draft", at) is None
+
+
+@pytest.mark.story("US-DES-12")
+def test_the_type_that_a_modeler_writes_is_accepted() -> None:
+    typed = (
+        '<timeDuration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
+        'xsi:type="tFormalExpression">PT1H</timeDuration>'
+    )
+    at = datetime(2026, 3, 27, 9, 30, tzinfo=UTC)
+    assert _due(typed, at) == "2026-03-27T10:30:00+00:00"
+
+
+@pytest.mark.story("US-DES-12")
+@pytest.mark.parametrize(
+    ("extra", "code"),
+    [
+        *[
+            (_timer(f"<timeDuration>{text}</timeDuration>"), "invalid_deadline")
+            for text in ("", "P", "PT", "P0D", "P1M", "P1Y", "-P1D", "5 days", "P1.5D")
+        ],
+        *[
+            (_timer(f"<timeDate>{text}</timeDate>"), "invalid_deadline")
+            for text in (
+                "2026-02-30 10:30",
+                "2026-02-28",
+                "tomorrow",
+                "0026-02-28 10:30",
+                "2026-02-28T10:30Z",
+                # The clocks skip this hour.
+                "2026-03-29 02:30",
+            )
+        ],
+        (_timer(""), "invalid_deadline"),
+        (
+            _timer("<timeDuration>PT1H</timeDuration><timeDate>x</timeDate>"),
+            "invalid_deadline",
+        ),
+        (
+            _timer("<timeDuration>P1D</timeDuration>")
+            + _timer("<timeDuration>P2D</timeDuration>").replace("due_", "too_"),
+            "duplicate_deadline",
+        ),
+        # A timer that ends its step is not built yet.
+        (_timer("<timeDuration>P1D</timeDuration>", event=""), "unsupported_expiry"),
+        (
+            _timer("<timeDuration>P1D</timeDuration>")
+            + '<endEvent id="late"/>'
+            + '<sequenceFlow id="fl" sourceRef="due_draft" targetRef="late"/>',
+            "unsupported_expiry",
+        ),
+    ],
+)
+def test_refused_timers(extra: str, code: str) -> None:
+    with pytest.raises(DefinitionError, match=code) as error:
+        check_bundle(_bundle(extra))
+    assert error.value.element_id
+
+
+@pytest.mark.story("US-DES-12")
+@pytest.mark.parametrize(
+    "time",
+    ["<timeDuration>P5D</timeDuration>", "<timeDate>2026-04-28 10:30</timeDate>"],
+)
+def test_calendar_times_need_a_zone(time: str) -> None:
+    with pytest.raises(DefinitionError, match="invalid_time_zone"):
+        check_bundle(_bundle(_timer(time), zone=""))
+
+
+@pytest.mark.story("US-DES-12")
+def test_a_form_can_suggest_a_date_before_the_deadline() -> None:
+    field = {
+        "type": "string",
+        "format": "date",
+        "maxLength": 10,
+        "x-pw-default-date": {"days_before_deadline": 2},
+    }
+    xml = _XML.replace('{"type": "string", "maxLength": 4096}', json.dumps(field), 1)
+    timer = _timer("<timeDate>2026-05-01 00:30</timeDate>")
+    checked = check_bundle(_bundle(timer, xml=xml))
+    at = datetime(2026, 3, 27, 9, 30, tzinfo=UTC)
+    due = due_at(checked.document, "draft", at)
+    # Half past midnight on 1 May in Berlin is still April in UTC.
+    assert date_defaults(checked.document, checked.forms["draft"], at, due) == {
+        "summary": "2026-04-29"
+    }
+    for value in (-1, True, "2"):
+        field["x-pw-default-date"] = {"days_before_deadline": value}
+        broken = _XML.replace(
+            '{"type": "string", "maxLength": 4096}', json.dumps(field), 1
+        )
+        with pytest.raises(DefinitionError, match="invalid_form"):
+            check_bundle(_bundle(timer, xml=broken))
+
+
+@pytest.mark.story("US-DES-12")
+def test_an_unknown_zone_is_refused() -> None:
+    with pytest.raises(DefinitionError, match="invalid_time_zone"):
+        check_bundle(
+            _bundle(_timer("<timeDuration>PT1H</timeDuration>"), zone="Mars/Base")
+        )

@@ -143,3 +143,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0122](0122-failed-single-sign-on.md)                           | Where a browser goes when single sign-on fails    | Accepted                                                                      |
 | [0123](0123-progress-of-a-run.md)                               | Everyone on a run sees its whole progress         | Accepted                                                                      |
 | [0124](0124-reverts-set-work-aside.md)                          | A revert sets work aside, and can be undone       | Accepted                                                                      |
+| [0125](0125-due-dates-that-inform.md)                           | Due dates that only inform                        | Accepted, review once expiry is built                                         |

@@ -179,12 +179,12 @@ After login, follow these steps:
    returns 409. An existing run keeps its original version.
 2. `GET /runs` lists runs visible to you. `GET /runs/{id}` returns the current
    `status`, `head_seq` and `active_steps`. Each active step has its `id`, its
-   `name` and `waiting_on`, the people whose tasks are still waiting (ADR-0071).
-   Poll it to track progress.
+   `name`, `deadline_at` and `waiting_on`, the people whose tasks are still
+   waiting (ADR-0071). Poll it to track progress.
 3. `GET /tasks` lists your waiting assignments, soonest deadline first
    (ADR-0098). Add `run=<uuid>` to list only those in one run. An unknown run,
    or one you cannot see, gives an empty list. `GET /tasks/{id}` returns
-   `step_id`, `deadline_at` (null until timers set it), `form` (null if absent)
+   `step_id`, `deadline_at` (null without a due date), `form` (null if absent)
    and `head_seq`. Use that revision when submitting work. Both responses
    include `step_name`, `action_label` and `done_label` from the pinned
    definition. Missing labels are null. `inputs` lists the earlier fields the
@@ -550,6 +550,7 @@ Content-Type: application/json
     {
       "id": "draft",
       "name": "Draft",
+      "deadline_at": null,
       "waiting_on": [
         {
           "id": "a28cfed5-76f1-448b-94df-63bd99c2a52c",

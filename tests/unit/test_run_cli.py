@@ -31,6 +31,7 @@ RUN = {
         {
             "id": "check",
             "name": "Review",
+            "deadline_at": None,
             "waiting_on": [{"id": ID, "display_name": "Jane"}],
         }
     ],

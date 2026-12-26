@@ -35,7 +35,8 @@ def replay(xml: bytes, completed: Sequence[str]) -> Progress:
     root = Element(_PREFIX + "definitions")
     process = SubElement(root, _PREFIX + "process", id="checklist", isExecutable="true")
     for node in doc.process:
-        if node.tag == _PREFIX + "extensionElements":
+        # A timer that only informs does not route. Deployment refuses any other.
+        if node.tag in (_PREFIX + "extensionElements", _PREFIX + "boundaryEvent"):
             continue
         keys: tuple[str, ...]
         if node.tag == _PREFIX + "sequenceFlow":

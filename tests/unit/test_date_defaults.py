@@ -66,7 +66,7 @@ def test_calendar_date(rule: dict[str, object], expected: str) -> None:
     ],
 )
 def test_invalid_rule(rule: object) -> None:
-    """No task can declare a deadline yet."""
+    """This task has no deadline to count back from."""
     with pytest.raises(DefinitionError, match="invalid_form"):
         check_bundle(_bundle({**_DATE, _KEY: rule}))
 

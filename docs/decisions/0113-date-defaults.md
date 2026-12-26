@@ -20,10 +20,12 @@ activation. For a start form, calculate them on each read. Return ordinary
 ## Consequences
 
 Reopening a task keeps the suggestion, even if time zone rules change. A new
-activation gets new suggestions. Working days are out of scope. Reserve
-`days_before_deadline` until ADR-0103 supplies a deadline at activation. A later
-change to the deadline must not change the suggestion.
+activation gets new suggestions. Working days are out of scope.
+`days_before_deadline` needs a step with a due date (ADR-0125) and counts back
+from its local date. A later change to the deadline must not change the
+suggestion.
 
 ## History
 
 - 2026-12-25: Accepted.
+- 2026-12-25: Allowed `days_before_deadline` on steps with a due date.

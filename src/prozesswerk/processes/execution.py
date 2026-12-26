@@ -22,6 +22,7 @@ from ..db.runs import Activation, DataRecord, Event, Run, RunAppointee, Task
 from ..schemas import RunNotice
 from . import notices, reverts
 from .bpmn import BPMN, PW, Document, completion_rule, parse_bpmn
+from .deadlines import due_at
 from .director import replay
 from .forms import (
     chosen_people,
@@ -228,6 +229,8 @@ def _advance(
     aside = {str(a.id) for a in earlier if a.reverted_seq is not None}
     # A step that opens again keeps the participant that the start chose for it.
     bound = {a.step_id: a.participant for a in earlier}
+    # It also stays due when it was first due (ADR-0125).
+    due = {a.step_id: a.deadline_at for a in earlier}
     history = [
         str(event.payload["step"])
         for event in completed
@@ -296,6 +299,9 @@ def _advance(
             raise ValueError("actor_resolution_failed")
         _, expr = completion_rule(document, step)
         result = len(members) if expr == "all" else 1
+        deadline = due.get(step) or due_at(document, step, at)
+        if deadline is not None:
+            origin["deadline_at"] = deadline.isoformat()
         activation = Activation(
             id=pending[step],
             run_id=run.id,
@@ -306,7 +312,8 @@ def _advance(
             completion_expr=expr,
             completion_result=result,
             activated_at=at,
-            date_defaults=date_defaults(document, forms.get(step), at),
+            date_defaults=date_defaults(document, forms.get(step), at, deadline),
+            deadline_at=deadline,
             caused_by_seq=cause,
             parent_activation_id=parent,
         )

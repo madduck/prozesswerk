@@ -13,6 +13,7 @@ from referencing import Registry
 from referencing.jsonschema import DRAFT202012
 
 from .bpmn import BPMN, PW, Document
+from .deadlines import timed_steps
 
 _DIALECT = Draft202012Validator.META_SCHEMA["$id"]
 POOL = "x-pw-people"
@@ -100,6 +101,7 @@ def check_dates(doc: Document, forms: Mapping[str, dict[str, object]]) -> None:
     zone = doc.process.get(_ZONE)
     if zone is not None and zone not in _zones():
         raise doc.error("invalid_time_zone", doc.process)
+    timed = timed_steps(doc)
     for node in doc.process:
         fields = forms.get(node.get("id", ""), {}).get("properties")
         if not isinstance(fields, dict):
@@ -139,14 +141,26 @@ def check_dates(doc: Document, forms: Mapping[str, dict[str, object]]) -> None:
                     and abs(value) <= 365000
                 )
                 or (key == "next_weekday" and value in _WEEK)
+                or (
+                    key == "days_before_deadline"
+                    and node.get("id") in timed
+                    and type(value) is int
+                    and 0 <= value <= 365000
+                )
             ):
                 raise doc.error(code, node)
 
 
 def date_defaults(
-    doc: Document, form: dict[str, object] | None, at: datetime
+    doc: Document,
+    form: dict[str, object] | None,
+    at: datetime,
+    due: datetime | None = None,
 ) -> dict[str, str] | None:
-    """Resolve calendar offsets once per activation or start-form request."""
+    """Resolve calendar offsets once per activation or start-form request.
+
+    ``due`` is when the step is due, for dates that count back from it.
+    """
     zone = doc.process.get(_ZONE)
     fields = form.get("properties") if form else None
     if not zone or not isinstance(fields, dict):
@@ -156,11 +170,16 @@ def date_defaults(
     for name, field in fields.items():
         if isinstance(field, dict) and _DATE in field:
             rule = field[_DATE]
-            if "next_weekday" in rule:
+            start = anchor
+            if "days_before_deadline" in rule:
+                assert due is not None  # Deployment checked that the step has one.
+                start = due.astimezone(ZoneInfo(zone)).date()
+                days = -rule["days_before_deadline"]
+            elif "next_weekday" in rule:
                 days = (_WEEK.index(rule["next_weekday"]) - anchor.weekday()) % 7 or 7
             else:
                 days = rule["days_from_activation"]
-            result[name] = (anchor + timedelta(days=days)).isoformat()
+            result[name] = (start + timedelta(days=days)).isoformat()
     return result or None
 
 

@@ -195,20 +195,20 @@ and events. The parser knows seven node types. Deployment accepts four of them
 today (`startEvent`, `endEvent`, `userTask` and `parallelGateway`), plus
 `sequenceFlow`. The other rows are planned:
 
-| Element            | Notes                                                                            |
-| ------------------ | -------------------------------------------------------------------------------- |
-| `startEvent`       | One per process. Starts a run. May carry `pw:startForm` (ADR-0079).              |
-| `endEvent`         | Completes the run. Several are allowed.                                          |
-| `userTask`         | Requires `pw:actor`. A form is optional.                                         |
-| `serviceTask`      | Planned. Calls a named engine tool. Requires `pw:call`.                          |
-| `boundaryEvent`    | Planned. Timer only, attached to a user task. Used for deadlines and escalation. |
-| `exclusiveGateway` | Planned. Conditions are CEL. A split needs a default outgoing flow.              |
-| `parallelGateway`  | Fork and join. Joins wait for all incoming flows.                                |
-| `sequenceFlow`     | Planned for CEL. Rejected at deploy today.                                       |
+| Element            | Notes                                                                                            |
+| ------------------ | ------------------------------------------------------------------------------------------------ |
+| `startEvent`       | One per process. Starts a run. May carry `pw:startForm` (ADR-0079).                              |
+| `endEvent`         | Completes the run. Several are allowed.                                                          |
+| `userTask`         | Requires `pw:actor`. A form is optional.                                                         |
+| `serviceTask`      | Planned. Calls a named engine tool. Requires `pw:call`.                                          |
+| `boundaryEvent`    | Timer only, attached to a user task. Sets a due date (ADR-0125). Planned: expiry and escalation. |
+| `exclusiveGateway` | Planned. Conditions are CEL. A split needs a default outgoing flow.                              |
+| `parallelGateway`  | Fork and join. Joins wait for all incoming flows.                                                |
+| `sequenceFlow`     | Planned for CEL. Rejected at deploy today.                                                       |
 
-The timer and default-flow rules below are planned. Nodes and sequence flows
-need distinct, non-empty IDs. Each sequence flow connects two nodes. Every node
-must be reachable from the single start event. A timer attaches to a user task
+The default-flow rules below are planned. Nodes and sequence flows need
+distinct, non-empty IDs. Each sequence flow connects two nodes. Every node must
+be reachable from the single start event. A timer attaches to a user task
 instead of receiving an incoming flow. End events cannot have outgoing flows.
 Only end events and boundary timers may have no outgoing flow. Planned: a
 default flow must leave the gateway that names it. A merge with one outgoing
@@ -445,12 +445,40 @@ or trigger escalation on a timer (ADR-0029).
 
 Planned: gateways route on CEL conditions rather than outcomes.
 
+## Due dates (ADR-0125)
+
+To give a user task a due date, attach one boundary timer that does not end the
+step:
+
+```xml
+<process id="proposal" pw:timeZone="Europe/Berlin">
+  <!-- … -->
+  <boundaryEvent id="review_due" attachedToRef="review" cancelActivity="false">
+    <timerEventDefinition><timeDuration>P5D</timeDuration></timerEventDefinition>
+  </boundaryEvent>
+</process>
+```
+
+- `timeDuration` counts from when the step opens. Use weeks, days, hours and
+  minutes, such as `P5D`, `P1W` or `P1DT4H`. Weeks and days are calendar days
+  and keep the time of day. Months, years, seconds and fractions are refused.
+- `timeDate` is a fixed local time, such as `2026-02-28 10:30`. It is the same
+  for every run.
+- Fixed times, weeks and days need `pw:timeZone` on the process.
+
+Tasks, active steps and activations show the instant as `deadline_at`. Nothing
+happens by itself when it passes. A step that a revert reopens keeps its first
+due date, so it may be overdue at once.
+
+Deploy errors: `invalid_deadline` for a time that is malformed or that the
+clocks skip, `duplicate_deadline` for a second timer on a step,
+`invalid_time_zone` for a missing or unknown zone, and `unsupported_expiry` for
+a timer that ends its step or has an outgoing flow.
+
 ## Escalation
 
-Planned: deadlines and escalation are BPMN boundary timer events attached to a
-user task. The duration is ISO 8601 and is measured from activation. Deadlines
-are calendar instants in a named IANA time zone. An unknown zone is an error.
-Business-hours calendars are not supported.
+Planned: expiry (ADR-0103) and escalation are BPMN boundary timer events
+attached to a user task. Business-hours calendars are not supported.
 
 Planned: each boundary timer carries escalation strategies through
 `pw:escalation`. A strategy fires once, when its timer does, and records
@@ -483,13 +511,15 @@ these rules instead:
 - `"x-pw-default-date": {"days_from_activation": 5}` adds five calendar days.
   Zero means the same day. Negative values subtract days. Use an integer between
   −365000 and 365000.
+- `"x-pw-default-date": {"days_before_deadline": 2}` counts back from the local
+  date on which the step is due. Zero means that date. Use an integer from 0
+  to 365000. The step needs a due date.
 - `"x-pw-default-date": {"next_weekday": "thursday"}` selects the first Thursday
   strictly after that day. Use the full English weekday in lower case.
 
 Task forms use the date when the step starts. Start forms use the request date.
 The actor can edit or clear the suggestion. It never counts as a submitted
-answer unless the client sends it. The engine rejects `days_before_deadline`
-until tasks can declare deadlines.
+answer unless the client sends it.
 
 ### Links to external documents (ADR-0082)
 
@@ -810,32 +840,32 @@ written today: `RunStarted`, `StepActivated`, `TaskCreated`, `TaskSubmitted`,
 `ActivationClosed`, `StepCompleted`, `RunCancelled`, `RunArchived`, `RunRenamed`
 and `RunCompleted`. Rows marked Planned are not written yet.
 
-| Event                    | Recorded when                                                                                                                                                                        |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `DefinitionDeployed`     | A definition version is stored. It goes to the system log, not to a run.                                                                                                             |
-| `RunStarted`             | A run starts. Records the starter and the people picked in the start form (`named`, ADR-0110).                                                                                       |
-| `StepActivated`          | A step activates. Records its parent activation, the participant if the step has one, the actor set, and the completion expression and result. Planned: the escalation schedule.     |
-| `TaskCreated`            | A user task gets its id.                                                                                                                                                             |
-| `TaskSubmitted`          | An actor submits work (`count`). Records `submitted_by` and `source`. An administrator's proxy submission also records `on_behalf_of` and `reason`. Planned: votes (`note`, `veto`). |
-| `TaskReassigned`         | Planned. An administrator changes the actors on an open task. Records who changed it, the actors removed and added.                                                                  |
-| `ActivationClosed`       | A user step closes. Records reason and outcome. Today only `completion` and `ok` are written. Planned: `quorum`, `manual_close`, `deadline` and `forced` reasons.                    |
-| `StepCompleted`          | A step completes. Records the activation id, the output, and the activations it caused.                                                                                              |
-| `EscalationFired`        | Planned. A scheduled escalation runs.                                                                                                                                                |
-| `ServiceAttemptStarted`  | Planned. Before each call. Records the attempt number and idempotency key.                                                                                                           |
-| `ServiceAttempted`       | Planned. A service attempt ends, with outcome and error class.                                                                                                                       |
-| `ServiceCompleted`       | Planned. A service call succeeds.                                                                                                                                                    |
-| `UnknownOutcomeResolved` | Planned. A reconciliation task is answered: the result is supplied, or the call is confirmed failed (ADR-0042). Records the actor and the decision.                                  |
-| `RetryScheduled`         | Planned. A retry is queued, with its time.                                                                                                                                           |
-| `RunParked`              | Planned. A run parks. Records the reason.                                                                                                                                            |
-| `RunResumed`             | Planned. A parked run resumes.                                                                                                                                                       |
-| `NotificationSent`       | Planned. A notification is delivered. Records channel and delivery id.                                                                                                               |
-| `NotificationFailed`     | Planned. A notification exhausts its retries.                                                                                                                                        |
-| `RunReverted`            | A run went back. Records the target, the steps set aside with it, the reason and whether the run was complete.                                                                       |
-| `RevertUndone`           | The latest revert was undone. Records its sequence number, the steps whose newer work was set aside, and the reason.                                                                 |
-| `RunCancelled`           | An administrator cancels a running run. Records the reason and the administrator (ADR-0087).                                                                                         |
-| `RunArchived`            | An administrator archives a cancelled run (ADR-0087).                                                                                                                                |
-| `RunRenamed`             | The starter gives the run a new name. Records the name (ADR-0102).                                                                                                                   |
-| `RunCompleted`           | An end event is reached.                                                                                                                                                             |
+| Event                    | Recorded when                                                                                                                                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `DefinitionDeployed`     | A definition version is stored. It goes to the system log, not to a run.                                                                                                                                           |
+| `RunStarted`             | A run starts. Records the starter and the people picked in the start form (`named`, ADR-0110).                                                                                                                     |
+| `StepActivated`          | A step activates. Records its parent activation, the participant if the step has one, the actor set, the completion expression and result, and the due date if the step has one. Planned: the escalation schedule. |
+| `TaskCreated`            | A user task gets its id.                                                                                                                                                                                           |
+| `TaskSubmitted`          | An actor submits work (`count`). Records `submitted_by` and `source`. An administrator's proxy submission also records `on_behalf_of` and `reason`. Planned: votes (`note`, `veto`).                               |
+| `TaskReassigned`         | Planned. An administrator changes the actors on an open task. Records who changed it, the actors removed and added.                                                                                                |
+| `ActivationClosed`       | A user step closes. Records reason and outcome. Today only `completion` and `ok` are written. Planned: `quorum`, `manual_close`, `deadline` and `forced` reasons.                                                  |
+| `StepCompleted`          | A step completes. Records the activation id, the output, and the activations it caused.                                                                                                                            |
+| `EscalationFired`        | Planned. A scheduled escalation runs.                                                                                                                                                                              |
+| `ServiceAttemptStarted`  | Planned. Before each call. Records the attempt number and idempotency key.                                                                                                                                         |
+| `ServiceAttempted`       | Planned. A service attempt ends, with outcome and error class.                                                                                                                                                     |
+| `ServiceCompleted`       | Planned. A service call succeeds.                                                                                                                                                                                  |
+| `UnknownOutcomeResolved` | Planned. A reconciliation task is answered: the result is supplied, or the call is confirmed failed (ADR-0042). Records the actor and the decision.                                                                |
+| `RetryScheduled`         | Planned. A retry is queued, with its time.                                                                                                                                                                         |
+| `RunParked`              | Planned. A run parks. Records the reason.                                                                                                                                                                          |
+| `RunResumed`             | Planned. A parked run resumes.                                                                                                                                                                                     |
+| `NotificationSent`       | Planned. A notification is delivered. Records channel and delivery id.                                                                                                                                             |
+| `NotificationFailed`     | Planned. A notification exhausts its retries.                                                                                                                                                                      |
+| `RunReverted`            | A run went back. Records the target, the steps set aside with it, the reason and whether the run was complete.                                                                                                     |
+| `RevertUndone`           | The latest revert was undone. Records its sequence number, the steps whose newer work was set aside, and the reason.                                                                                               |
+| `RunCancelled`           | An administrator cancels a running run. Records the reason and the administrator (ADR-0087).                                                                                                                       |
+| `RunArchived`            | An administrator archives a cancelled run (ADR-0087).                                                                                                                                                              |
+| `RunRenamed`             | The starter gives the run a new name. Records the name (ADR-0102).                                                                                                                                                 |
+| `RunCompleted`           | An end event is reached.                                                                                                                                                                                           |
 
 Current state is a fold over the log. Projections such as `task`, and planned
 `run_state` may be materialised for queries. They are rebuildable and are never
@@ -889,7 +919,7 @@ version ever written.
 ## Non-goals for this version
 
 - Full BPMN 2.0 execution, and the element types outside the subset.
-- Message and signal events. Timer boundary events are supported for deadlines.
+- Message and signal events. Timer boundary events are supported for due dates.
 - Sub-processes, call activities and loops.
 - Notification channels other than email and webhook.
 - Automatic definition migration.

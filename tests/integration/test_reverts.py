@@ -1,5 +1,6 @@
 """Send a run back to an earlier step, and undo that (ADR-0038, ADR-0124)."""
 
+from datetime import datetime, timedelta
 from io import BytesIO
 from typing import Any
 from uuid import UUID
@@ -14,6 +15,7 @@ from prozesswerk.db.identity import Group, GroupMembership, Source, User
 from prozesswerk.db.runs import Event
 from prozesswerk.processes.deliverables import previous_answers
 
+from . import test_kickoff as kickoff
 from .test_kickoff import _Api, api  # noqa: F401
 
 
@@ -487,3 +489,55 @@ def test_a_reopened_form_starts_from_the_actors_own_answers(
             )
     finally:
         reader.dispose()
+
+
+@pytest.mark.story("US-DES-12")
+def test_a_reopened_step_stays_due_when_it_was(
+    run: _Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Time does not start again, so the step may be overdue at once (ADR-0125)."""
+    client = run.client
+    timers = "".join(
+        f'<boundaryEvent id="due_{step}" attachedToRef="{step}" cancelActivity="false">'
+        f"<timerEventDefinition><timeDuration>{time}</timeDuration>"
+        "</timerEventDefinition></boundaryEvent>"
+        for step, time in (("draft", "PT2H"), ("price", "PT4H"))
+    )
+    data = BytesIO()
+    with ZipFile(data, "w") as archive:
+        archive.writestr(
+            "process.bpmn", _PROCESS.replace("</process>", timers + "</process>")
+        )
+    definition = client("jane", "POST", "definitions", upload=data.getvalue())
+    started = client("jane", "POST", "runs", body={"definition_id": definition["id"]})
+    run = _Run(client, started["id"])
+    first = kickoff.NOW + timedelta(hours=2)
+
+    def due(step: str) -> datetime | None:
+        """Read the due date everywhere it is shown, and check that they agree."""
+        (item,) = [
+            item
+            for item in run.seen()["items"]
+            if item["step_id"] == step and item["status"] == "open"
+        ]
+        shown = client("jane", "GET", f"runs/{run.id}")["active_steps"]
+        (active,) = [active for active in shown if active["id"] == step]
+        assert active["deadline_at"] == item["deadline_at"]
+        name = item["waiting_on"][0]["display_name"]
+        tasks = client(name, "GET", f"tasks?run={run.id}")["items"]
+        assert item["deadline_at"] in [task["deadline_at"] for task in tasks]
+        value = item["deadline_at"]
+        return datetime.fromisoformat(value) if value else None
+
+    assert due("draft") == first
+    later = kickoff.NOW + timedelta(minutes=3)
+    monkeypatch.setattr(kickoff, "NOW", later)
+    run.do("jane", "draft")
+    assert due("price") == later + timedelta(hours=4)
+    assert due("legal") is None
+    run.back("joe", "draft")
+    assert due("draft") == first
+    monkeypatch.setattr(kickoff, "NOW", later + timedelta(minutes=1))
+    run.do("jane", "draft")
+    assert due("price") == later + timedelta(hours=4)
+    assert run.state()["price"] == "open"

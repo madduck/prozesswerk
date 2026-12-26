@@ -154,6 +154,7 @@ def _run_views(db: Session, rows: Sequence[Run]) -> list[schemas.RunView]:
             schemas.ActiveStep(
                 id=activation.step_id,
                 name=labels[definitions[activation.run_id], activation.step_id][0],
+                deadline_at=activation.deadline_at,
                 waiting_on=[],
             ),
         )
