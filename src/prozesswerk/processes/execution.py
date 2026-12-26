@@ -27,6 +27,7 @@ from .director import replay
 from .forms import (
     chosen_people,
     date_defaults,
+    fixed_values,
     form_errors,
     people_errors,
     pool_names,
@@ -107,16 +108,22 @@ def _refusals(
     definition_id: UUID,
     schema: dict[str, object] | None,
     data: dict[str, object],
-) -> dict[str, str]:
-    """Return field codes for values that break the form or name an outsider."""
-    errors = form_errors(schema, data)
+) -> tuple[dict[str, object], dict[str, str]]:
+    """Return the data to store, and field codes for values it refuses.
+
+    Read-only fields are filled before the rest is checked (ADR-0125).
+    """
+    filled, errors = fixed_values(schema, data)
     if errors:
-        return errors
+        return filled, errors
+    errors = form_errors(schema, filled)
+    if errors:
+        return filled, errors
     pools = {
         name: {str(member) for member in active_members(db, definition_id, name)}
         for name in pool_names(schema)
     }
-    return people_errors(schema or {}, data, pools)
+    return filled, people_errors(schema or {}, filled, pools)
 
 
 def _naming(
@@ -386,7 +393,7 @@ def start(
     xml = db.get_one(DefinitionAsset, (definition_id, "process.bpmn")).content
     form = start_form(parse_bpmn(xml))
     schema = form[1] if form else None
-    errors = _refusals(db, definition_id, schema, kickoff)
+    kickoff, errors = _refusals(db, definition_id, schema, kickoff)
     if errors:
         raise InvalidSubmission(errors)
     run = Run(
@@ -695,7 +702,7 @@ def submit(
     if proxy_reason is not None and activation.step_id not in proxy_steps(document):
         raise PermissionError("proxy_not_allowed")
     schema = task_forms(document).get(activation.step_id)
-    errors = _refusals(db, run.definition_id, schema, data)
+    data, errors = _refusals(db, run.definition_id, schema, data)
     if errors:
         raise InvalidSubmission(errors)
     if data:

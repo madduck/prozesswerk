@@ -273,6 +273,17 @@ people know when it should be done.
 
 ## Running processes
 
+**US-DES-12. Fixing a value.** As a designer, I fix a field to one value for
+every run, and I fold away fields that people need not see, so the form shows
+only what matters.
+
+- A field can have a default that fits its type and limits. A deployment with a
+  default that does not fit fails with `invalid_form`.
+- A read-only field needs a default that is not empty. The default is shown to
+  the actor and stored for every run (ADR-0125).
+- A field marked internal is shown in a folded section. Its value is still
+  stored and returned (ADR-0125).
+
 **US-RUN-01. Starting a run.** As a starter, I start a run of a definition and
 receive its id, so I can follow it.
 
@@ -496,6 +507,13 @@ where it is.
 - Readers of the value learn which fields are links. A value that was stored
   before the check and does not pass it is not reported as one.
 - The engine never opens the link (ADR-0082).
+
+**US-RUN-28. Fixed values in a form.** As an actor or starter, I need not type a
+fixed value, and I cannot store a different one.
+
+- A read-only field left out of a submission or a start stores its default.
+- A read-only field with any other value is refused, and the answer names the
+  field. Nothing is stored (ADR-0125).
 
 **US-RUN-26. Following a run.** As someone who can see a run, I see its
 finished, open and coming steps in order, so I know how far it is.

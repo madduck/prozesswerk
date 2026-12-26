@@ -29,3 +29,4 @@ suggestion.
 
 - 2026-12-25: Accepted.
 - 2026-12-25: Allowed `days_before_deadline` on steps with a due date.
+- 2026-12-26: Read-only fields store their default when left out (ADR-0125).

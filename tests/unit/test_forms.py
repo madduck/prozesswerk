@@ -6,7 +6,9 @@ import pytest
 
 from prozesswerk.processes.bpmn import BPMN, PW, DefinitionError, parse_bpmn
 from prozesswerk.processes.forms import (
+    check_defaults,
     check_links,
+    fixed_values,
     form_errors,
     link_fields,
     people_errors,
@@ -244,3 +246,91 @@ def test_link_fields_are_checked_at_deployment(field: str, valid: bool) -> None:
         return
     with pytest.raises(DefinitionError, match="invalid_form"):
         check_links(doc, forms)
+
+
+@pytest.mark.story("US-DES-12")
+@pytest.mark.parametrize(
+    ("field", "valid"),
+    [
+        ('{"type":"string","maxLength":9,"default":"draft"}', True),
+        ('{"type":"string","maxLength":9,"default":""}', True),
+        ('{"type":"integer","default":3}', True),
+        ('{"type":"number","minimum":0,"default":0.5}', True),
+        ('{"type":"boolean","default":false}', True),
+        ('{"type":"string","maxLength":9,"enum":["a","b"],"default":"a"}', True),
+        ('{"type":"string","maxLength":9,"x-pw-internal":true}', True),
+        ('{"type":"string","maxLength":9,"x-pw-internal":false}', True),
+        (
+            '{"type":"string","maxLength":9,"default":"x","x-pw-read-only":true}',
+            True,
+        ),
+        ('{"type":"integer","default":0,"x-pw-read-only":true}', True),
+        ('{"type":"boolean","default":false,"x-pw-read-only":true}', True),
+        ('{"type":"string","maxLength":9,"x-pw-read-only":false}', True),
+        ('{"type":"string","maxLength":9,"default":"x","x-pw-read-only":1}', False),
+        ('{"type":"string","maxLength":9,"x-pw-internal":"yes"}', False),
+        ('{"type":"string","maxLength":4,"default":"toolong"}', False),
+        ('{"type":"string","maxLength":9,"enum":["a"],"default":"b"}', False),
+        ('{"type":"integer","default":1.5}', False),
+        ('{"type":"integer","minimum":1,"default":0}', False),
+        ('{"type":"number","maximum":1,"default":2}', False),
+        ('{"type":"string","maxLength":9,"default":1}', False),
+        ('{"type":"string","maxLength":9,"default":null}', False),
+        ('{"type":"boolean","default":"false"}', False),
+        ('{"type":"string","maxLength":9,"x-pw-read-only":true}', False),
+        ('{"type":"string","maxLength":9,"default":"","x-pw-read-only":true}', False),
+        ('{"type":"string","maxLength":9,"default":"x","x-pw-read-only":"yes"}', False),
+        (
+            '{"type":"array","maxItems":2,"items":{"type":"string","maxLength":9},"default":["a"]}',
+            False,
+        ),
+        (
+            '{"type":"array","items":{"type":"string","maxLength":9},"x-pw-read-only":true,"default":["a"],"maxItems":2}',
+            False,
+        ),
+    ],
+)
+def test_defaults_and_read_only_are_checked_at_deployment(
+    field: str, valid: bool
+) -> None:
+    """A default fits its field, and read-only needs a non-empty default."""
+    doc = parse_bpmn(
+        f'''<definitions xmlns="{BPMN}" xmlns:pw="{PW}"><process>
+    <startEvent id="s"/><userTask id="a"><extensionElements>
+    <pw:form>{{"type":"object","properties":{{"note":{field}}}}}</pw:form>
+    </extensionElements></userTask></process></definitions>'''.encode()
+    )
+    forms = task_forms(doc)
+    if valid:
+        check_defaults(doc, forms)
+        return
+    with pytest.raises(DefinitionError, match="invalid_form"):
+        check_defaults(doc, forms)
+
+
+@pytest.mark.story("US-DES-12")
+def test_read_only_fields_are_filled_and_fixed() -> None:
+    """An absent or equal value is stored as the default; another value is refused."""
+    schema = {
+        "type": "object",
+        "properties": {
+            "code": {
+                "type": "string",
+                "maxLength": 9,
+                "default": "ABC",
+                "x-pw-read-only": True,
+            },
+            "note": {"type": "string", "maxLength": 9},
+        },
+    }
+    assert fixed_values(schema, {}) == ({"code": "ABC"}, {})
+    assert fixed_values(schema, {"code": None, "note": "x"}) == (
+        {"code": "ABC", "note": "x"},
+        {},
+    )
+    assert fixed_values(schema, {"code": "ABC"}) == ({"code": "ABC"}, {})
+    assert fixed_values(schema, {"code": "XYZ"}) == (
+        {"code": "XYZ"},
+        {"code": "read_only"},
+    )
+    assert fixed_values(None, {"code": "XYZ"}) == ({"code": "XYZ"}, {})

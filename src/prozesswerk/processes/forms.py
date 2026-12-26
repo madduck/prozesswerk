@@ -21,6 +21,9 @@ PERSON = "x-pw-person"
 
 
 _DATE = "x-pw-default-date"
+_READ_ONLY = "x-pw-read-only"
+_INTERNAL = "x-pw-internal"
+_FIXED_TYPES = ("string", "integer", "number", "boolean")
 _ZONE = f"{{{PW}}}timeZone"
 _WEEK = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 _zones = cache(available_timezones)
@@ -149,6 +152,62 @@ def check_dates(doc: Document, forms: Mapping[str, dict[str, object]]) -> None:
                 )
             ):
                 raise doc.error(code, node)
+
+
+def check_defaults(doc: Document, forms: Mapping[str, dict[str, object]]) -> None:
+    """Check `default` and read-only fields at deployment (ADR-0125)."""
+    for node in doc.process:
+        schema = forms.get(node.get("id", ""), {})
+        fields = schema.get("properties")
+        if not isinstance(fields, dict):
+            continue
+        code = _form_code(node)
+        for field in fields.values():
+            if not isinstance(field, dict):
+                continue
+            read_only = field.get(_READ_ONLY, False)
+            if (
+                type(read_only) is not bool
+                or type(field.get(_INTERNAL, False)) is not bool
+            ):
+                raise doc.error(code, node)
+            if "default" not in field and not read_only:
+                continue
+            if (
+                field.get("type") not in _FIXED_TYPES
+                or PERSON in field
+                or (read_only and field.get("default", "") == "")
+            ):
+                raise doc.error(code, node)
+            if "default" in field and not Draft202012Validator(
+                {**field, "$defs": schema.get("$defs", {})},
+                registry=Registry(),
+                format_checker=_formats,
+            ).is_valid(field["default"]):
+                raise doc.error(code, node)
+
+
+def fixed_values(
+    schema: Mapping[str, object] | None, data: Mapping[str, object]
+) -> tuple[dict[str, object], dict[str, str]]:
+    """Fill absent read-only fields with their default, and refuse other values.
+
+    Null, empty strings and empty lists count as absent, as they do elsewhere.
+    The returned data is what the engine stores (ADR-0125).
+    """
+    properties = schema.get("properties") if schema else None
+    if not isinstance(properties, dict):
+        return dict(data), {}
+    filled = dict(data)
+    errors = {}
+    for name, field in properties.items():
+        if not isinstance(field, dict) or field.get(_READ_ONLY) is not True:
+            continue
+        if filled.get(name) in (None, "", []):
+            filled[name] = field["default"]
+        elif filled[name] != field["default"]:
+            errors[name] = "read_only"
+    return filled, errors
 
 
 def date_defaults(

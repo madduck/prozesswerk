@@ -15,6 +15,7 @@ from .forms import (
     PERSON,
     POOL,
     check_dates,
+    check_defaults,
     check_links,
     people_problem,
     start_form,
@@ -193,6 +194,7 @@ def check_bundle(raw: bytes) -> Checklist:
     check_dates(doc, sources)
     check_deadlines(doc)
     check_links(doc, sources)
+    check_defaults(doc, sources)
     for node in doc.lines:
         if node.tag not in _ATTRIBUTES or node.attrib.keys() - _ATTRIBUTES[node.tag]:
             raise doc.error("unsupported_element", node)

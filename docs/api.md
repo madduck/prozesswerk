@@ -574,7 +574,8 @@ pick people from a group (ADR-0110). Send user IDs from the definition's
 `not_member`. Values are stored, and the run records the reference, not the
 values. Kickoff values for a definition with no start form return 422 with field
 code `unexpected`. Invalid values return 422 with `fields`, and no run is
-created.
+created. A read-only start field (ADR-0125) takes its default when it is left
+out, and any other value returns 422 with field code `read_only`.
 
 ## Problem types
 
