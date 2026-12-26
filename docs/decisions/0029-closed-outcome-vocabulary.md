@@ -1,6 +1,6 @@
 # ADR-0029: Closed outcome vocabulary
 
-- **Status:** Accepted
+- **Status:** Accepted. Amended by ADR-0127.
 - **Specs:** `docs/processes.md`
 - **Date:** 2026-12-13
 
@@ -31,6 +31,8 @@ because every routing table depends on the set.
 
 ## History
 
+- 2026-12-26: Amended by ADR-0127: a gateway names the outcomes, and a block may
+  lead back.
 - 2026-12-16: Permit implicit success, distinguish return from forward routing
   and require explicit actor termination or escalation.
 

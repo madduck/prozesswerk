@@ -20,10 +20,10 @@ def test_replay_each_prefix(first: str, second: str) -> None:
         Progress(("alice_task", "joe_task"), False),
         Progress((second,), False),
         Progress(("finalise",), False),
-        Progress((), True),
+        Progress((), True, ("end",)),
     )
     for count, progress in enumerate(expected):
-        assert replay(TEAM, history[:count]) == progress
+        assert replay(TEAM, [(step, "ok") for step in history[:count]]) == progress
 
 
 @pytest.mark.parametrize(
@@ -38,7 +38,7 @@ def test_replay_each_prefix(first: str, second: str) -> None:
 )
 def test_reject_step_that_is_not_ready(history: list[str]) -> None:
     with pytest.raises(ValueError, match="step_not_ready"):
-        replay(TEAM, history)
+        replay(TEAM, [(step, "ok") for step in history])
 
 
 def test_use_pinned_ids() -> None:

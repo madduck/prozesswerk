@@ -1,8 +1,8 @@
 """Read checklist projections and event metadata without loading form values."""
 
 from collections import defaultdict
-from collections.abc import Collection, Sequence
-from typing import Literal
+from collections.abc import Collection, Iterable, Mapping, Sequence
+from typing import Any, Literal, NamedTuple
 from uuid import UUID
 
 from pydantic import AwareDatetime, TypeAdapter
@@ -21,10 +21,11 @@ from ..db.definitions import (
 from ..db.identity import Group, GroupMembership, User
 from ..db.runs import Activation, Event, Run, RunAppointee, Task
 from . import cursors, reverts
-from .bpmn import BPMN, PW, Document, parse_bpmn
+from .bpmn import BPMN, PW, Document, can_block, parse_bpmn
 from .execution import active_members
 from .forms import PERSON, POOL, task_forms, with_defaults
 from .graph import steps_in_order
+from .routes import routes
 from .verification import compare
 
 _RUN_KEY = TypeAdapter(tuple[AwareDatetime, UUID])
@@ -153,7 +154,7 @@ def _run_views(db: Session, rows: Sequence[Run]) -> list[schemas.RunView]:
             activation.step_id,
             schemas.ActiveStep(
                 id=activation.step_id,
-                name=labels[definitions[activation.run_id], activation.step_id][0],
+                name=labels[definitions[activation.run_id], activation.step_id].name,
                 deadline_at=activation.deadline_at,
                 waiting_on=[],
             ),
@@ -162,8 +163,24 @@ def _run_views(db: Session, rows: Sequence[Run]) -> list[schemas.RunView]:
             step.waiting_on.append(
                 schemas.Person(id=user.id, display_name=user.display_name)
             )
+    completed = {row.id for row in rows if row.status == "completed"}
+    ends: dict[UUID, list[str]] = {}
+    for event in db.exec(
+        select(Event)
+        .where(col(Event.run_id).in_(completed), Event.type == "RunCompleted")
+        .order_by(col(Event.seq))
+    ):
+        # A run that was sent back completes again. Older events name no end point.
+        reached = event.payload.get("ends", [])
+        assert isinstance(reached, list)
+        names = [labels[definitions[event.run_id], end].name for end in reached]
+        ends[event.run_id] = [name for name in names if name]
     return [
-        schemas.RunView(**row.model_dump(), active_steps=list(steps[row.id].values()))
+        schemas.RunView(
+            **row.model_dump(),
+            active_steps=list(steps[row.id].values()),
+            results=ends.get(row.id, []),
+        )
         for row in rows
     ]
 
@@ -312,8 +329,9 @@ def _revert_views(
     for event in events:
         if event.type != "RunReverted":
             continue
-        assert event.actor_id is not None
         step = str(event.payload["target"])
+        blocked = event.payload.get("blocked")
+        blocked_step = blocked["step"] if isinstance(blocked, dict) else None
         discarded = (
             reverts.discards(document, event, activations, tasks)
             if event is last
@@ -321,13 +339,15 @@ def _revert_views(
         )
         views.append(
             schemas.RevertView(
-                by=people[event.actor_id],
+                by=people[event.actor_id] if event.actor_id else None,
                 at=event.recorded_at,
-                reason=str(event.payload["reason"])
+                reason=event.payload["reason"]
                 if reads_all or event.actor_id == user_id or event.seq in reopened
                 else None,
                 step_id=step,
                 step_name=names[step],
+                blocked_step_id=blocked_step,
+                blocked_step_name=names[blocked_step] if blocked_step else None,
                 undone_by=people[undoing]
                 if (entry := undone.get(event.seq)) and (undoing := entry.actor_id)
                 else None,
@@ -366,6 +386,15 @@ def progress(db: Session, user_id: UUID, run_id: UUID) -> schemas.RunProgress:
     people = _people(db, {task.actor_id for task in tasks})
     allowed = reverts.targets(document, run, activations, tasks, user_id)
     current = reverts.current(activations)
+    # A way that goes back comes past again, so only the others say what follows.
+    ahead = [
+        way.opened.keys()
+        for way in routes(
+            document, {step: a.outcome for step, a in current.items() if a.outcome}
+        )
+        if way.back is None
+    ]
+    concerned = _concerned(db, run, activations, tasks, user_id)
     return schemas.RunProgress(
         items=[
             schemas.ActivationView(
@@ -388,6 +417,7 @@ def progress(db: Session, user_id: UUID, run_id: UUID) -> schemas.RunProgress:
                     schemas.Contributor(
                         **people[task.actor_id].model_dump(),
                         proxy=task.source == "proxy",
+                        **_vote(task, user_id, concerned),
                     )
                     for task in tasks
                     if task.activation_id == opened.id and task.status == "submitted"
@@ -400,13 +430,108 @@ def progress(db: Session, user_id: UUID, run_id: UUID) -> schemas.RunProgress:
         ],
         # A run that has ended reaches no further step.
         upcoming=[
-            schemas.StepRef(id=step, name=name)
+            schemas.StepRef(
+                id=step, name=name, certain=all(step in way for way in ahead)
+            )
             for step, name in names.items()
-            if run.status == "running" and step not in current
+            if run.status == "running"
+            and step not in current
+            and any(step in way for way in ahead)
         ],
         reverts=_revert_views(db, user_id, run, document, activations, tasks),
         head_seq=run.head_seq,
     )
+
+
+def _opened_by_block(
+    db: Session, activations: Iterable[Activation]
+) -> dict[UUID, UUID]:
+    """Map each activation that a blocked step led to onto the blocked activation.
+
+    shortcut: a step behind a join counts only if the blocked branch came last,
+    upgrade by following the graph when a process needs that.
+    """
+    activations = list(activations)
+    causes = {(a.run_id, a.caused_by_seq) for a in activations}
+    parents = {a.parent_activation_id for a in activations}
+    sent_back: dict[tuple[UUID, int | None], object] = {
+        (event.run_id, event.seq): event.payload.get("blocked")
+        for event in db.exec(
+            select(Event).where(
+                tuple_(col(Event.run_id), col(Event.seq)).in_(causes),
+                Event.type == "RunReverted",
+            )
+        )
+    }
+    blocked = set(
+        db.exec(
+            select(Activation.id).where(
+                col(Activation.id).in_(parents), Activation.outcome == "veto"
+            )
+        )
+    )
+    found = {}
+    for activation in activations:
+        cause = sent_back.get((activation.run_id, activation.caused_by_seq))
+        if isinstance(cause, dict):
+            found[activation.id] = UUID(cause["activation_id"])
+        elif (parent := activation.parent_activation_id) in blocked and parent:
+            found[activation.id] = parent
+    return found
+
+
+def _vote(task: Task, user_id: UUID, concerned: set[UUID]) -> dict[str, Any]:
+    """Return how someone voted, and why they blocked, if the user may know."""
+    if task.actor_id != user_id and task.activation_id not in concerned:
+        return {"choice": None, "reason": None}
+    blocked = task.choice == "veto"
+    return {"choice": task.choice, "reason": task.reason if blocked else None}
+
+
+def _concerned(
+    db: Session,
+    run: Run,
+    activations: Sequence[Activation],
+    tasks: Sequence[Task],
+    user_id: UUID,
+) -> set[UUID]:
+    """Return the activations of which the user may know the votes."""
+    if user_id == run.starter_id or _oversight(db, user_id):
+        return {activation.id for activation in activations}
+    mine = {task.activation_id for task in tasks if task.actor_id == user_id}
+    led = _opened_by_block(db, activations)
+    return {blocked for opened, blocked in led.items() if opened in mine}
+
+
+def _blocks(
+    db: Session,
+    rows: Sequence[tuple[Task, Activation, Run]],
+    names: Mapping[tuple[UUID, str], str | None],
+) -> dict[UUID, list[schemas.Block]]:
+    """Return who blocked the step that led to each activation, and why."""
+    led = _opened_by_block(db, [activation for _, activation, _ in rows])
+    definitions = {activation.id: run.definition_id for _, activation, run in rows}
+    votes = db.exec(
+        select(Task, Activation, User)
+        .select_from(Task)
+        .join(Activation)
+        .join(User, col(User.id) == col(Task.actor_id))
+        .where(col(Task.activation_id).in_(led.values()), Task.choice == "veto")
+        .order_by(col(Task.submitted_seq))
+    ).all()
+    return {
+        opened: [
+            schemas.Block(
+                step_id=activation.step_id,
+                step_name=names[definitions[opened], activation.step_id],
+                by=schemas.Person(id=user.id, display_name=user.display_name),
+                reason=str(task.reason),
+            )
+            for task, activation, user in votes
+            if activation.id == blocked
+        ]
+        for opened, blocked in led.items()
+    }
 
 
 def _returns(
@@ -504,15 +629,27 @@ def events(
     )
 
 
+class _Label(NamedTuple):
+    """What the definition says about a step or an end point."""
+
+    name: str | None
+    text: Mapping[str, str] = {}
+    inputs: Sequence[schemas.InputRef] = ()
+    can_block: bool = False
+
+
 def _definitions(
     db: Session, ids: set[UUID]
 ) -> tuple[
     dict[UUID, dict[str, dict[str, object]]],
-    dict[tuple[UUID, str], tuple[str | None, dict[str, str], list[schemas.InputRef]]],
+    dict[tuple[UUID, str], _Label],
 ]:
-    """Read forms, step labels and declared inputs from the pinned definitions."""
+    """Read forms, labels and declared inputs from the pinned definitions.
+
+    The labels of steps and of end points are keyed by definition and ID.
+    """
     forms = {}
-    labels = {}
+    labels: dict[tuple[UUID, str], _Label] = {}
     for definition_id, content in db.exec(
         select(DefinitionAsset.definition_id, DefinitionAsset.content).where(
             DefinitionAsset.path == "process.bpmn",
@@ -521,16 +658,19 @@ def _definitions(
     ):
         doc = parse_bpmn(content)
         forms[definition_id] = task_forms(doc)
+        for end in doc.process.findall(f"{{{BPMN}}}endEvent"):
+            labels[definition_id, end.attrib["id"]] = _Label(end.get("name"))
         for step in doc.process.findall(f"{{{BPMN}}}userTask"):
             extensions = f"{{{BPMN}}}extensionElements/{{{PW}}}"
             label = step.find(extensions + "label")
-            labels[definition_id, step.attrib["id"]] = (
+            labels[definition_id, step.attrib["id"]] = _Label(
                 step.get("name"),
                 label.attrib if label is not None else {},
                 [
                     schemas.InputRef(step=ref.attrib["step"], field=ref.attrib["field"])
                     for ref in step.findall(extensions + "input")
                 ],
+                can_block(doc, step.attrib["id"]),
             )
     return forms, labels
 
@@ -540,9 +680,10 @@ def _task_views(
 ) -> list[schemas.TaskView]:
     forms, labels = _definitions(db, {run.definition_id for _, _, run in rows})
     returns = _returns(db, rows)
+    blocks = _blocks(db, rows, {key: label.name for key, label in labels.items()})
     views = []
     for task, activation, run in rows:
-        name, text, inputs = labels[run.definition_id, activation.step_id]
+        name, text, inputs, blockable = labels[run.definition_id, activation.step_id]
         views.append(
             schemas.TaskView(
                 step_name=name,
@@ -561,6 +702,8 @@ def _task_views(
                 ),
                 inputs=inputs,
                 returned=returns.get((run.id, activation.caused_by_seq)),
+                blocks=blocks.get(activation.id, []),
+                can_block=blockable,
             )
         )
     return views

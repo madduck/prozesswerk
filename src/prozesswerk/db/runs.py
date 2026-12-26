@@ -148,9 +148,9 @@ class Activation(SQLModel, table=True):
         sa.CheckConstraint(
             "(status = 'open' AND closed_at IS NULL AND close_reason IS NULL AND outcome IS NULL) "
             "OR (status = 'closed' AND closed_at IS NOT NULL "
-            "AND (close_reason IS NOT DISTINCT FROM 'completion' "
-            "OR close_reason IS NOT DISTINCT FROM 'quorum') "
-            "AND outcome IS NOT DISTINCT FROM 'ok')",
+            "AND close_reason IS NOT NULL "
+            "AND close_reason IN ('completion', 'quorum', 'answered') "
+            "AND outcome IS NOT NULL AND outcome IN ('ok', 'veto'))",
             name="activation_closure",
         ),
         sa.CheckConstraint(
@@ -199,9 +199,9 @@ class Task(SQLModel, table=True):
         ),
         sa.CheckConstraint(
             "(status = 'submitted' AND submitted_seq IS NOT NULL "
-            "AND choice IS NOT DISTINCT FROM 'count' "
+            "AND choice IS NOT NULL AND choice IN ('count', 'veto') "
             "AND ((source = 'self' AND submitted_by_id IS NOT DISTINCT FROM actor_id "
-            "AND reason IS NULL) "
+            "AND (reason IS NULL) = (choice = 'count')) "
             "OR (source = 'proxy' AND submitted_by_id IS NOT NULL "
             "AND submitted_by_id <> actor_id AND reason IS NOT NULL))) "
             "OR (status <> 'submitted' AND submitted_seq IS NULL AND choice IS NULL "

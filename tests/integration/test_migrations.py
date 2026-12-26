@@ -339,7 +339,7 @@ def _activation(session: Session, **fields: object) -> Activation:
     return row
 
 
-def _proxy_task(session: Session) -> None:
+def _proxy_task(session: Session, choice: str = "count") -> None:
     activation = _activation(session)
     actor = _user(session)
     proxy = _user(session)
@@ -348,7 +348,7 @@ def _proxy_task(session: Session) -> None:
             activation_id=activation.id,
             actor_id=actor.id,
             status="submitted",
-            choice="count",
+            choice=choice,
             source="proxy",
             submitted_by_id=proxy.id,
             reason="Away",
@@ -599,6 +599,12 @@ _GUARDS = [
         id="0043-reverts",
     ),
     pytest.param(
+        "0043",
+        partial(_proxy_task, choice="veto"),
+        "Cannot drop blocks",
+        id="0044-blocks",
+    ),
+    pytest.param(
         "0004",
         _login_failures,
         "Cannot drop login failure counters",
@@ -737,7 +743,7 @@ def test_downgrade_refuses_stored_data(
     with pytest.raises(DBAPIError, match=message), session.begin_nested():
         _downgrade(session, target)
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0043"
+    assert _revision(session.connection()) == "0044"
 
 
 _CHECKED_TABLE = re.compile(r'FROM\s+"?(\w+)"?')
@@ -801,7 +807,7 @@ def test_downgrade_refuses_rows_breaking_constraint(
         _downgrade(session, target)
     assert error.value.orig.diag.constraint_name == constraint
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0043"
+    assert _revision(session.connection()) == "0044"
 
 
 @pytest.mark.parametrize("target", _TARGETS)

@@ -271,6 +271,16 @@ people know when it should be done.
 - A form can suggest a date some days before the step is due.
 - A step that is reopened stays due when it was first due.
 
+**US-DES-13. Choosing the path by outcome.** As a designer, I draw where a run
+goes when a step is approved and when it is blocked, so rejected work is revised
+or ends.
+
+- A step that can be blocked has one path for each outcome. A missing or
+  impossible one is a deploy error.
+- Paths can meet again, end the run or, for a block, lead back to a step that is
+  always done before.
+- A process that could get stuck or do a step twice is refused (ADR-0127).
+
 ## Running processes
 
 **US-DES-13. Setting and fixing values.** As a designer, I give a field a
@@ -341,6 +351,18 @@ so that a concern is recorded or stops the step as the designer intended.
 - `veto` is available only where the step allows it. It does not end the round.
   When the round closes, any block makes the outcome `veto`, even if quorum was
   reached (ADR-0040).
+
+**US-RUN-28. Blocking a step.** As an actor, I block a step with a reason, so
+the run takes the path for that instead of going on.
+
+- I can block only where the step allows it, and must say why. I fill in no
+  form.
+- The others can still answer. The step ends when enough have approved or
+  everyone has answered. One block is enough for the outcome.
+- If the path leads back, the earlier step opens again for its actors.
+- Whoever acts next reads who blocked and why. So do the starter, auditors and
+  administrators. Webhooks do not get the reason.
+- A completed run shows the name of the end point that it reached.
 
 **US-RUN-07. Routing on data.** As a designer, I send a run down different paths
 depending on submitted data.
@@ -522,7 +544,9 @@ finished, open and coming steps in order, so I know how far it is.
 - If an administrator recorded a submission for someone, that is visible.
 - Steps that have not opened show their names. A run that has ended has none.
 - A step that was open when the run was cancelled is shown as stopped.
-- I see no submitted values, and for a vote only who has voted (ADR-0123).
+- I see no submitted values. For a vote I see who has voted, but how only if I
+  am the starter, an auditor or an administrator, or act on a block (ADR-0127).
+- Steps that depend on how an earlier one ends are marked.
 - Nobody gains access to a run this way.
 
 **US-RUN-21. Naming a run.** As a starter, I give a run a name when I start it,

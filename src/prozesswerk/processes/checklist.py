@@ -8,7 +8,7 @@ from xml.etree.ElementTree import Element
 
 from ..config.bundle import BundleConfig
 from ..notifications.templates import compile_template
-from .bpmn import BPMN, PW, Document, parse_bpmn
+from .bpmn import BPMN, OUTCOME, PW, Document, parse_bpmn
 from .bundle import Bundle, read_bundle
 from .deadlines import check_deadlines
 from .forms import (
@@ -21,8 +21,9 @@ from .forms import (
     start_form,
     task_forms,
 )
-from .graph import validate_graph
+from .graph import forward_flows, validate_graph
 from .participants import Participant, declared_participants
+from .routes import check_routes
 from .webhooks import declared_webhooks
 
 _B = f"{{{BPMN}}}"
@@ -40,8 +41,9 @@ _ATTRIBUTES = {
     _B + "startEvent": _NODE,
     _B + "endEvent": _NODE,
     _B + "parallelGateway": _NODE,
+    _B + "exclusiveGateway": _NODE,
     _B + "userTask": _NODE,
-    _B + "sequenceFlow": _NODE | {"sourceRef", "targetRef"},
+    _B + "sequenceFlow": _NODE | {"sourceRef", "targetRef", OUTCOME},
     _B + "boundaryEvent": _NODE | {"attachedToRef", "cancelActivity"},
     _B + "timerEventDefinition": {"id"},
     # A modeler adds the type of the text. Only plain text is read.
@@ -59,6 +61,7 @@ _ATTRIBUTES = {
     _P + "form": set[str](),
     _P + "startForm": set[str](),
     _P + "proxy": set[str](),
+    _P + "veto": set[str](),
     _P + "input": {"step", "field"},
     _P + "deliverable": {"field", "recipient"},
     _P + "webhook": {"name", "events"},
@@ -207,7 +210,7 @@ def check_bundle(raw: bytes) -> Checklist:
         ):
             raise doc.error("unsupported_element", node)
 
-    flows = process.findall(_B + "sequenceFlow")
+    flows = forward_flows(doc)
     outgoing = Counter(flow.attrib["sourceRef"] for flow in flows)
     incoming = Counter(flow.attrib["targetRef"] for flow in flows)
     predecessors: dict[str, set[str]] = defaultdict(set)
@@ -241,6 +244,7 @@ def check_bundle(raw: bytes) -> Checklist:
                 "input",
                 "deliverable",
                 "proxy",
+                "veto",
             }
         )
         if (
@@ -301,7 +305,15 @@ def check_bundle(raw: bytes) -> Checklist:
                 elif source not in ("participant", "starter"):
                     raise doc.error("unsupported_actor", child)
 
+    ways = check_routes(doc)
     for task in process.findall(_B + "userTask"):
+        actor = task.find(f"{_EXT}/{_P}actor[@source='field']")
+        if actor is not None and actor.attrib["step"] != start.attrib["id"]:
+            # On every way to this step, the form must have been filled in.
+            named = (actor.attrib["step"], "ok")
+            before = [way.opened.get(task.attrib["id"], {named}) for way in ways]
+            if any(named not in done for done in before):
+                raise doc.error("invalid_actor", actor)
         problem = people_problem(forms.get(task.attrib["id"], {}), participants)
         if problem:
             raise doc.error(problem, task)

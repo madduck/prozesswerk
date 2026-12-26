@@ -1,6 +1,6 @@
 # ADR-0123: Everyone on a run sees its whole progress
 
-- **Status:** Accepted. Amends ADR-0071.
+- **Status:** Accepted. Amends ADR-0071. Amended by ADR-0127.
 - **Specs:** `docs/api.md`, `docs/user-stories.md`
 - **Date:** 2026-12-25
 
@@ -52,4 +52,5 @@ needs another look.
 
 ## History
 
+- 2026-12-26: Amended by ADR-0127: the people concerned see how someone voted.
 - 2026-12-25: Accepted.

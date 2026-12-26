@@ -169,7 +169,15 @@ class _Task:
         self.run = run
         self.step = step
 
-    def act(self, *, by: str, at: str, choice: str, **data: object) -> None:
+    def act(
+        self,
+        *,
+        by: str,
+        at: str,
+        choice: str,
+        reason: str | None = None,
+        **data: object,
+    ) -> None:
         """Submit the actor’s waiting task and check the stored form values."""
         access = _access(by)
         with _session(self.run.connection) as db:
@@ -184,7 +192,9 @@ class _Task:
                 )
             ).one()
             head = db.exec(select(Run.head_seq).where(Run.id == self.run.id)).one()
-            execution.submit(db, task.id, access, head, data, _at(at))
+            execution.submit(
+                db, task.id, access, head, data, _at(at), choice=choice, reason=reason
+            )
             task_id = task.id
 
         with _session(self.run.connection) as db:
@@ -217,8 +227,12 @@ def _event(event: Event) -> dict[str, object]:
         "RevertUndone",
     }:
         item["step"] = payload["step"]
-    if event.type in {"RunStarted", "TaskSubmitted", "RunReverted", "RevertUndone"}:
-        assert event.actor_id is not None
+    if event.type in {
+        "RunStarted",
+        "TaskSubmitted",
+        "RunReverted",
+        "RevertUndone",
+    } and (event.actor_id is not None):
         item["actor"] = _NAMES[event.actor_id]
     match event.type:
         case "StepActivated":
@@ -234,6 +248,11 @@ def _event(event: Event) -> dict[str, object]:
             item["target"] = payload["target"]
             item["undone"] = payload["undone"]
             item["was_completed"] = payload["was_completed"]
+            if isinstance(blocked := payload.get("blocked"), dict):
+                item["blocked"] = blocked["step"]
+        case "RunCompleted":
+            if payload["ends"] != ["end"]:
+                item["ends"] = payload["ends"]
         case "RevertUndone":
             item["discarded"] = payload["discarded"]
         case "ActivationClosed":

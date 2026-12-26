@@ -38,6 +38,7 @@ from ..schemas import (
     Submission,
     TaskView,
     UndoRevert,
+    Vote,
     WebhookDeclarationList,
     WebhookList,
     WebhookView,
@@ -537,10 +538,16 @@ def submit_task(
     task_id: UUID,
     head_seq: Annotated[int, typer.Option(min=1)],
     data: str = "{}",
+    choice: Annotated[
+        Vote, typer.Option(help=_("Use veto to block the step, with a reason."))
+    ] = Vote.COUNT,
     reason: Annotated[
         str | None,
         typer.Option(
-            help=_("Record a proxy submission for the assignee (administrators only).")
+            help=_(
+                "Why you block the step. Otherwise records a proxy submission for the "
+                "assignee (administrators only)."
+            )
         ),
     ] = None,
     idempotency_key: UUID | None = None,
@@ -553,7 +560,7 @@ def submit_task(
         raise typer.BadParameter(
             _("Enter a JSON object."), param_hint="--data"
         ) from None
-    body = Submission(head_seq=head_seq, data=values, reason=reason)
+    body = Submission(head_seq=head_seq, choice=choice, data=values, reason=reason)
     client.run(
         client.RunChange(
             f"tasks/{task_id}/submissions", body, idempotency_key or uuid4()

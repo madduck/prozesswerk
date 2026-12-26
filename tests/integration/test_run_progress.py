@@ -122,7 +122,11 @@ def test_everyone_on_a_run_follows_its_progress(run: tuple[_Api, str]) -> None:
     )
     first = client("jane", "GET", f"runs/{run_id}/activations")
     assert first["items"][0]["step_name"] == "Draft"
-    assert first["upcoming"][-1] == {"id": "publish", "name": None}
+    assert first["upcoming"][-1] == {
+        "id": "publish",
+        "name": None,
+        "certain": True,
+    }
 
     _submit(client, "jane", run_id)
     _submit(client, "joe", run_id)

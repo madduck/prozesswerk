@@ -55,8 +55,17 @@ def undone_with(document: Document, step: str) -> set[str]:
     return {step} | steps_after(document, step)
 
 
+def undoes(
+    document: Document, activations: Iterable[Activation], step: str
+) -> list[str]:
+    """Return the steps that sending a run back to ``step`` undoes, in order."""
+    affected = steps_after(document, step) & current(activations).keys()
+    order = [step.attrib["id"] for step in steps_in_order(document)]
+    return [step for step in order if step in affected]
+
+
 def latest(events: Iterable[Event]) -> Event | None:
-    """Return the last revert that has not been undone. Only that one can be.
+    """Return the revert that can be undone, if any: the last one by a person.
 
     Takes the `RunReverted` and `RevertUndone` events of a run, in order.
     """
@@ -66,7 +75,8 @@ def latest(events: Iterable[Event]) -> Event | None:
             pending.append(event)
         else:
             pending.pop()
-    return pending[-1] if pending else None
+    # A blocked step would only send the run back again (ADR-0127).
+    return pending[-1] if pending and "blocked" not in pending[-1].payload else None
 
 
 def targets(
@@ -85,7 +95,6 @@ def targets(
     if run.status not in ("running", "completed"):
         return {}
     steps = current(activations)
-    order = [step.attrib["id"] for step in steps_in_order(document)]
     done = {step for step, a in steps.items() if a.status == "closed"}
     acting = {
         (task.activation_id, task.status) for task in tasks if task.actor_id == user_id
@@ -106,7 +115,7 @@ def targets(
                 and not next_steps(document, step) & done
             )
         ):
-            allowed[step] = [s for s in order if s in after and s in steps]
+            allowed[step] = undoes(document, activations, step)
     return allowed
 
 

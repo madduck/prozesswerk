@@ -34,10 +34,10 @@ form field's participant (ADR-0109).
 as "Sign off" or "Raise a concern". Each choice has an engine behaviour:
 `count`, `note` or `veto`. Declared with `pw:choice`.
 
-**Closing (planned).** Ending an activation. On a voting step, this ends the
-voting phase. A round closes by quorum (for auto-advancing steps), by a named
-actor (`pw:close`), by its deadline, or by a forced override. A veto does not
-close a round. Recorded as `ActivationClosed`.
+**Closing.** Ending an activation. On a voting step, this ends the voting phase.
+A round closes by quorum (for auto-advancing steps) or when everyone has
+answered. Planned: by a named actor (`pw:close`), by its deadline, or by a
+forced override. A veto does not close a round. Recorded as `ActivationClosed`.
 
 **Completion rule.** How much work the step requires: one person, anyone in a
 group, everyone or a specified number of people. Separate parallel steps have
@@ -96,9 +96,9 @@ specs.
 which can include the first actor (ADR-0036).
 
 **Outcome.** How a user task or service step settled, for routing. Written
-today: `ok`. Planned: `veto`, `expired` and `forced` for user tasks, `exhausted`
-for services, and `expired` for boundary timers. Routing uses outcomes, never
-the close reason (ADR-0029).
+today: `ok` and `veto`. Planned: `expired` and `forced` for user tasks,
+`exhausted` for services, and `expired` for boundary timers. Routing uses
+outcomes, never the close reason (ADR-0029).
 
 **Owner.** The starter of a run. The owner may act as process owner: proxy
 votes, forced closes and reverts of the immediately preceding step (ADR-0038,
@@ -190,9 +190,9 @@ activation. It records that actor’s progress and submission (ADR-0017).
 
 **Task id.** The public identifier of a task (ADR-0047).
 
-**Veto (planned).** A choice that blocks the step. It does not end the round.
-When the round closes, any veto makes the outcome `veto` (ADR-0040). Also the
-engine behaviour of such a choice, `veto`.
+**Veto.** A choice that blocks the step. It does not end the round. When the
+round closes, any veto makes the outcome `veto` (ADR-0040). Also the engine
+behaviour of such a choice, `veto`.
 
 **Vote (planned).** A choice cast in a voting round. Doing work or signing off
 on behalf of a group does not by itself constitute a vote (ADR-0062).

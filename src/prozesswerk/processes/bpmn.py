@@ -6,6 +6,8 @@ from xml.parsers import expat
 
 BPMN = "http://www.omg.org/spec/BPMN/20100524/MODEL"
 PW = "https://prozesswerk.example/ns"
+# The outcome of a step that a sequence flow is for (ADR-0127).
+OUTCOME = f"{{{PW}}}outcome"
 BPMNDI = "http://www.omg.org/spec/BPMN/20100524/DI"
 DC = "http://www.omg.org/spec/DD/20100524/DC"
 DD = "http://www.omg.org/spec/DD/20100524/DI"
@@ -176,3 +178,12 @@ def completion_rule(document: Document, step: str) -> tuple[str, str]:
         return "quorum", vote.attrib["expr"]
     work = task.find(extensions + "completion")
     return "completion", "one" if work is None else work.attrib["expr"]
+
+
+def can_block(document: Document, step: str) -> bool:
+    """Tell whether an actor may block a step, which `pw:veto` allows (ADR-0040)."""
+    return any(
+        node.get("id") == step
+        and node.find(f"{{{BPMN}}}extensionElements/{{{PW}}}veto") is not None
+        for node in document.process.findall(f"{{{BPMN}}}userTask")
+    )

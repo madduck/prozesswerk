@@ -8,7 +8,8 @@ from ..db.runs import Activation, Event, Run, RunAppointee, Task
 from .bpmn import BPMN, PW, completion_rule, parse_bpmn
 from .director import replay
 from .forms import date_defaults, task_forms
-from .reverts import current, latest, restore, set_aside, undone_with
+from .reverts import current, latest, restore, set_aside, undoes, undone_with
+from .routes import sends_back, settle
 
 
 def compare(
@@ -103,7 +104,8 @@ def compare(
             skip_renames()
             counts = [opened[done] for done in completed]
             progress = replay(
-                xml, [a.step_id for a in counts if a.reverted_seq is None]
+                xml,
+                [(a.step_id, str(a.outcome)) for a in counts if a.reverted_seq is None],
             )
             active = {
                 a.step_id
@@ -185,7 +187,11 @@ def compare(
                 )
             if progress.finished:
                 rebuilt.status = "completed"
-                rebuilt.completed_at = take("RunCompleted").recorded_at
+                end = take("RunCompleted")
+                rebuilt.completed_at = end.recorded_at
+                # Older events do not name the end points.
+                if end.payload.get("ends", ends := list(progress.ends)) != ends:
+                    raise ValueError
             if at_end():
                 break
             if progress.finished and events[seq].type not in (
@@ -210,8 +216,11 @@ def compare(
                 cause = take(events[seq].type)
                 parent = None
                 last = cause if cause.type == "RunReverted" else latest(returns)
-                if last is None or (
-                    last is not cause and cause.payload["reverted_seq"] != last.seq
+                if (
+                    last is None
+                    or "blocked" in cause.payload
+                    or last is not cause
+                    and cause.payload["reverted_seq"] != last.seq
                 ):
                     raise ValueError
                 steps = undone_with(document, str(last.payload["target"]))
@@ -254,22 +263,24 @@ def compare(
             task.submitted_by_id = event.actor_id
             task.submitted_seq = seq
             task.source = str(p["source"])
-            task.reason = str(p["reason"]) if task.source == "proxy" else None
             task.choice = str(p["choice"])
+            explained = task.source == "proxy" or task.choice == "veto"
+            task.reason = str(p["reason"]) if explained else None
             task.data_ref = UUID(str(p["data_ref"])) if p["data_ref"] else None
             if (p["activation_id"], p["step"]) != (str(parent), activation.step_id):
                 raise ValueError
             round_tasks = [o for o in assigned.values() if o.activation_id == parent]
-            counted = sum(o.status == "submitted" for o in round_tasks)
-            _, expr = completion_rule(document, activation.step_id)
-            if counted < (len(round_tasks) if expr == "all" else 1):
+            rule, expr = completion_rule(document, activation.step_id)
+            result = settle(rule, len(round_tasks) if expr == "all" else 1, round_tasks)
+            if result is None:
                 continue
             close = take("ActivationClosed")
+            if (close.payload["reason"], close.payload["outcome"]) != result:
+                raise ValueError
             activation.status = "closed"
-            activation.close_reason = str(close.payload["reason"])
-            activation.outcome = str(close.payload["outcome"])
+            activation.close_reason, activation.outcome = result
             activation.closed_at = close.recorded_at
-            activation.count_total = counted
+            activation.count_total = sum(o.choice == "count" for o in round_tasks)
             for other in assigned.values():
                 if other.activation_id == parent:
                     other.closed_seq = seq
@@ -289,6 +300,25 @@ def compare(
                 ):
                     raise ValueError
             completed.append(activation.id)
+            target = sends_back(document, activation.step_id, activation.outcome)
+            if target is not None:
+                cause = take("RunReverted")
+                p = cause.payload
+                if (p["target"], p["undone"], p["blocked"]) != (
+                    target,
+                    undoes(document, opened.values(), target),
+                    {"step": activation.step_id, "activation_id": str(parent)},
+                ):
+                    raise ValueError
+                returns.append(cause)
+                set_aside(
+                    opened.values(),
+                    assigned.values(),
+                    undone_with(document, target),
+                    cause.seq,
+                )
+                parent = None
+                fresh = False
     except (KeyError, ValueError, TypeError, AttributeError):
         return ["events"]
     rebuilt.name = name

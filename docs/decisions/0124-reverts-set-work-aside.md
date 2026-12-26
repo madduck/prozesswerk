@@ -1,6 +1,6 @@
 # ADR-0124: A revert sets work aside, and can be undone
 
-- **Status:** Accepted. Amends ADR-0038.
+- **Status:** Accepted. Amends ADR-0038. Amended by ADR-0127.
 - **Specs:** `docs/processes.md`, `docs/data-model.md`, `docs/api.md`,
   `docs/user-stories.md`, `docs/threat-model.md`
 - **Date:** 2026-12-25
@@ -87,4 +87,5 @@ undo in order, and a free choice would need a rule for every combination.
 
 ## History
 
+- 2026-12-26: Amended by ADR-0127: a blocked step can send a run back.
 - 2026-12-25: Accepted.

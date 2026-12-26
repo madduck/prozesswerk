@@ -263,7 +263,7 @@ neither repairs rows nor reads submitted values.
 | `GET /runs/{id}/tasks`        | Lists one page of the open tasks of a run with their assignees (US-RUN-16). Administrators also get `candidates`, as on `GET /tasks/{id}` (ADR-0092). Sorted by deadline, soonest first (ADR-0098). Takes `limit` and `cursor`, an opaque string from the previous `next_cursor`. Returns `next_cursor`. A cursor that does not parse returns 422 (ADR-0097).                                        | Auditors and administrators                                                                                                 | `runs tasks`                             |
 | `GET /runs/{id}/deliverables` | Reads shared submission fields (ADR-0066).                                                                                                                                                                                                                                                                                                                                                           | Readers with a grant                                                                                                        | `runs deliverables`                      |
 | `GET /runs/{id}/diagram`      | **Planned:** definition with the run’s state on each step (US-DIS-02).                                                                                                                                                                                                                                                                                                                               | Auditors, starter, administrators                                                                                           | `runs diagram`                           |
-| `GET /runs/{id}/activations`  | Every step that has opened, with its status and the people who have done it or still have to, and the `upcoming` steps (US-RUN-26, ADR-0123). Contains no submitted values.                                                                                                                                                                                                                          | As `GET /runs/{id}`                                                                                                         | `runs activations`                       |
+| `GET /runs/{id}/activations`  | Every step that has opened, with its status and the people who have done it or still have to, and the `upcoming` steps (US-RUN-26, ADR-0123). `certain` is false for a step that depends on an outcome (ADR-0127). Contains no submitted values.                                                                                                                                                     | As `GET /runs/{id}`                                                                                                         | `runs activations`                       |
 | `GET /runs/{id}/replay`       | Rebuilds the run from its events and reports any mismatch with the recorded state (US-AUD-02). Read-only.                                                                                                                                                                                                                                                                                            | Auditors and administrators                                                                                                 | `runs replay`                            |
 | `POST /runs/{id}/revert`      | Sends the run back to a finished step, or reopens a completed run. `undoes` in `/activations` lists the steps the caller may choose (ADR-0124).                                                                                                                                                                                                                                                      | Rules in ADR-0124                                                                                                           | `runs revert`                            |
 | `POST /runs/{id}/revert/undo` | Undoes the latest revert (ADR-0124).                                                                                                                                                                                                                                                                                                                                                                 | Whoever made it, `Administrators`                                                                                           | `runs undo-revert`                       |
@@ -317,18 +317,23 @@ values cannot be read.
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | -------------- |
 | `GET /tasks?run=`              | Lists waiting tasks by deadline, soonest first, optionally in one run. Takes `limit` and `cursor`, an opaque string from the previous `next_cursor` (ADR-0097, ADR-0098). | Assigned actor | `tasks list`   |
 | `GET /tasks/{id}`              | Returns the assignment, form, labels, run revision and `candidates`: the active members of each pool that a people field draws from (ADR-0092).                           | Assigned actor | `tasks show`   |
-| `POST /tasks/{id}/submissions` | Takes `head_seq` and optional `data`. Returns the updated run.                                                                                                            | Assigned actor | `tasks submit` |
+| `POST /tasks/{id}/submissions` | Takes `head_seq` and optional `data`. To block the step, takes `"choice": "veto"` and a `reason` instead of `data` (ADR-0127). Returns the updated run.                   | Assigned actor | `tasks submit` |
 
 For example, use
 `pwk tasks submit TASK_ID --head-seq 3 --data '{"summary":"Draft ready"}'`. Use
 the revision from `tasks show`. Omit `--data` for a task without a form.
 
+If a task has `can_block`, its actor can block the step with
+`pwk tasks submit TASK_ID --head-seq 3 --choice veto --reason "No total"`. A
+step without `pw:veto` answers `403`. `blocks` on a task lists who blocked the
+step that led to it, and why.
+
 ### Task extensions (planned)
 
 The planned API extends the same routes. Use `tasks submit` for both ordinary
 work and votes. For ordinary work the client can omit `choice`. The engine
-records `count` for the submission. On a voting step, `count` is the only choice
-built, and the client does not send one yet (ADR-0062).
+records `count` for the submission. A voting step also takes `veto` where
+`pw:veto` allows it.
 
 | Method and path                                                    | Purpose                                                                                                 | Who                                                                                                                | CLI                    |
 | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------- |
@@ -340,7 +345,7 @@ built, and the client does not send one yet (ADR-0062).
 
 For example, a vote adds `{ "choice": "note", "reason": "Needs revision" }` to
 the submission. `reason` is required for a proxy vote. The response is the task
-row, with `status` and the activation's `count_total` and `vetoed` flag.
+row, with `status` and the activation's `count_total`.
 
 A proxy submission (ADR-0083, `tasks submit --reason` in the CLI) is refused
 with `403` when the caller is not an active administrator, or when the step does
@@ -563,7 +568,8 @@ Content-Type: application/json
         }
       ]
     }
-  ]
+  ],
+  "results": []
 }
 ```
 

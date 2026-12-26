@@ -1,6 +1,6 @@
 # ADR-0040: Votes, quorum and round closing
 
-- **Status:** Accepted
+- **Status:** Accepted. Amended by ADR-0127.
 - **Specs:** `docs/processes.md`
 - **Date:** 2026-12-13
 
@@ -40,6 +40,8 @@ default is not allowed, so a step that must allow blocking says so.
 
 ## History
 
+- 2026-12-26: Blocks are built. Amended by ADR-0127: a round also closes when
+  everyone has answered.
 - 2026-12-22: First cut. Only `count` votes are built, with the built-in quorums
   `all` and `one`. Reaching quorum closes the round as `ok` with close reason
   `quorum`, and the step auto-advances. There is no manual close, `veto`,

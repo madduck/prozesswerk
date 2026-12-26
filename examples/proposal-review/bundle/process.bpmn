@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:pw="https://prozesswerk.example/ns"
+             id="proposal-review" targetNamespace="https://prozesswerk.example/examples">
+  <process id="proposal_review" name="Proposal review" isExecutable="true">
+    <extensionElements>
+      <pw:participants>
+        <pw:participant name="panel" group="Panel"/>
+      </pw:participants>
+      <pw:startRule kind="group" ref="panel"/>
+    </extensionElements>
+
+    <startEvent id="start"/>
+    <sequenceFlow id="f0" sourceRef="start" targetRef="draft"/>
+
+    <userTask id="draft" name="Draft">
+      <extensionElements>
+        <pw:actor source="starter"/>
+        <pw:form>{"type": "object", "required": ["proposal"],
+          "properties": {"proposal": {"type": "string", "maxLength": 4000}}}</pw:form>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="f1" sourceRef="draft" targetRef="review"/>
+
+    <userTask id="review" name="Review">
+      <extensionElements>
+        <pw:actor source="participant" ref="panel"/>
+        <pw:label action="Approve" done="Approved"/>
+        <pw:quorum expr="all"/>
+        <pw:veto/>
+        <pw:input step="draft" field="proposal"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="f2" sourceRef="review" targetRef="reviewed"/>
+
+    <exclusiveGateway id="reviewed"/>
+    <sequenceFlow id="approved" name="approved" sourceRef="reviewed" targetRef="publish" pw:outcome="ok"/>
+    <sequenceFlow id="blocked" name="blocked" sourceRef="reviewed" targetRef="draft" pw:outcome="veto"/>
+
+    <userTask id="publish" name="Publish">
+      <extensionElements>
+        <pw:actor source="starter"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="f3" sourceRef="publish" targetRef="end"/>
+
+    <endEvent id="end" name="Published"/>
+  </process>
+</definitions>

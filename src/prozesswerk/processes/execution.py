@@ -21,7 +21,7 @@ from ..db.identity import GroupMembership, User
 from ..db.runs import Activation, DataRecord, Event, Run, RunAppointee, Task
 from ..schemas import RunNotice
 from . import notices, reverts
-from .bpmn import BPMN, PW, Document, completion_rule, parse_bpmn
+from .bpmn import BPMN, PW, Document, can_block, completion_rule, parse_bpmn
 from .deadlines import due_at
 from .director import replay
 from .forms import (
@@ -35,6 +35,7 @@ from .forms import (
     task_forms,
     with_defaults,
 )
+from .routes import sends_back, settle
 from .webhooks import record_outbox
 
 
@@ -211,6 +212,29 @@ def _event(
     notices.notify(db, RunNotice(run_id=run.id, head_seq=run.head_seq))
 
 
+def _complete(
+    db: Session,
+    run: Run,
+    at: datetime,
+    step: Activation,
+    output: UUID | None,
+    successors: list[str],
+) -> None:
+    _event(
+        db,
+        run,
+        at,
+        "StepCompleted",
+        step=step.step_id,
+        activation_id=str(step.id),
+        output={
+            "outcome": step.outcome,
+            "data_ref": str(output) if output else None,
+        },
+        successors=successors,
+    )
+
+
 def _advance(
     db: Session,
     run: Run,
@@ -239,13 +263,14 @@ def _advance(
     bound = {a.step_id: a.participant for a in earlier}
     # It also stays due when it was first due (ADR-0125).
     due = {a.step_id: a.deadline_at for a in earlier}
+    outcomes = {str(a.id): str(a.outcome) for a in earlier}
     history = [
-        str(event.payload["step"])
+        (str(event.payload["step"]), outcomes[str(event.payload["activation_id"])])
         for event in completed
         if event.payload["activation_id"] not in aside
     ]
     if finished is not None:
-        history.append(finished.step_id)
+        history.append((finished.step_id, str(finished.outcome)))
     progress = replay(xml, history)
     opened = {
         a.step_id for a in earlier if a.status == "open" and a.reverted_seq is None
@@ -254,20 +279,11 @@ def _advance(
     parent = None
     if finished is not None:
         parent = finished.id
-        _event(
-            db,
-            run,
-            at,
-            "StepCompleted",
-            step=finished.step_id,
-            activation_id=str(parent),
-            output={"outcome": "ok", "data_ref": str(output) if output else None},
-            successors=list(map(str, pending.values())),
-        )
+        _complete(db, run, at, finished, output, list(map(str, pending.values())))
     if progress.finished:
         run.status = "completed"
         run.completed_at = at
-        _event(db, run, at, "RunCompleted")
+        _event(db, run, at, "RunCompleted", ends=list(progress.ends))
         return
     cause = run.head_seq
     assignments: list[tuple[Activation, UUID]] = []
@@ -482,13 +498,18 @@ def _reverting(
     if run.head_seq != head_seq:
         raise RequestConflict("stale_revision")
     xml = db.get_one(DefinitionAsset, (run.definition_id, "process.bpmn")).content
+    return run, xml, *_state(db, run)
+
+
+def _state(db: Session, run: Run) -> tuple[list[Activation], list[Task]]:
+    """Read every activation of a run, and every task."""
     activations = db.exec(select(Activation).where(Activation.run_id == run.id)).all()
     tasks = db.exec(
         select(Task)
         .join(Activation, col(Activation.id) == col(Task.activation_id))
         .where(Activation.run_id == run.id)
     ).all()
-    return run, xml, list(activations), list(tasks)
+    return list(activations), list(tasks)
 
 
 def _resume(db: Session, run: Run, at: datetime, xml: bytes) -> None:
@@ -544,6 +565,28 @@ def revert(
     except ValueError as error:
         raise RequestConflict("step_has_no_actor") from error
     return run
+
+
+def _send_back(
+    db: Session, run: Run, at: datetime, xml: bytes, blocked: Activation, target: str
+) -> None:
+    """Send the run back because a step was blocked, as its definition says."""
+    activations, tasks = _state(db, run)
+    document = parse_bpmn(xml)
+    _event(
+        db,
+        run,
+        at,
+        "RunReverted",
+        target=target,
+        undone=reverts.undoes(document, activations, target),
+        reason=None,
+        was_completed=False,
+        blocked={"step": blocked.step_id, "activation_id": str(blocked.id)},
+    )
+    steps = reverts.undone_with(document, target)
+    reverts.set_aside(activations, tasks, steps, run.head_seq)
+    _resume(db, run, at, xml)
 
 
 def undo_revert(
@@ -666,14 +709,19 @@ def submit(
     data: dict[str, object],
     at: datetime,
     *,
-    proxy_reason: str | None = None,
+    reason: str | None = None,
+    choice: str = "count",
 ) -> Run:
     """Serialise competing submissions on the run before reading task state.
 
-    With ``proxy_reason``, an administrator records the submission for the task's
-    assigned person, where the step declares ``pw:proxy`` (ADR-0083).
+    A block (``choice="veto"``) needs a ``reason`` and carries no form values. With
+    a reason and no block, or for someone else's task, an administrator records the
+    submission for the assigned person, where the step declares ``pw:proxy``
+    (ADR-0083).
     """
-    if proxy_reason is not None:
+    blocking = choice == "veto"
+    proxy = reason is not None and not blocking
+    if proxy:
         require_admin(db, access.user_id)
     run = db.exec(
         select(Run)
@@ -688,7 +736,9 @@ def submit(
     if run.status != "running":
         raise RequestConflict("run_not_running")
     task = db.get_one(Task, task_id, populate_existing=True)
-    if proxy_reason is None:
+    if blocking and task.actor_id != access.user_id:
+        proxy = "Administrators" in effective_groups(db, access.user_id)
+    if not proxy:
         if task.actor_id != access.user_id:
             raise LookupError
     elif task.actor_id == access.user_id:
@@ -702,10 +752,19 @@ def submit(
     activation = db.get_one(Activation, task.activation_id, populate_existing=True)
     xml = db.get_one(DefinitionAsset, (run.definition_id, "process.bpmn")).content
     document = parse_bpmn(xml)
-    if proxy_reason is not None and activation.step_id not in proxy_steps(document):
+    if proxy and activation.step_id not in proxy_steps(document):
         raise PermissionError("proxy_not_allowed")
-    schema = with_defaults(
-        task_forms(document).get(activation.step_id), activation.date_defaults
+    if blocking and not can_block(document, activation.step_id):
+        raise PermissionError("veto_not_allowed")
+    if blocking and reason is None:
+        raise InvalidSubmission({"reason": "required"})
+    # Someone who blocks answers no form.
+    schema = (
+        None
+        if blocking
+        else with_defaults(
+            task_forms(document).get(activation.step_id), activation.date_defaults
+        )
     )
     data, errors = _refusals(db, run.definition_id, schema, data)
     if errors:
@@ -723,12 +782,10 @@ def submit(
         db.flush()
         task.data_ref = record.id
     common = {"step": activation.step_id, "activation_id": str(activation.id)}
-    source = "self" if proxy_reason is None else "proxy"
-    proxy = (
-        {}
-        if proxy_reason is None
-        else {"on_behalf_of": str(task.actor_id), "reason": proxy_reason}
-    )
+    source = "proxy" if proxy else "self"
+    detail = {} if reason is None else {"reason": reason}
+    if proxy:
+        detail["on_behalf_of"] = str(task.actor_id)
     _event(
         db,
         run,
@@ -737,34 +794,46 @@ def submit(
         access,
         **common,
         task_id=str(task.id),
-        choice="count",
+        choice=choice,
         data_ref=str(task.data_ref) if task.data_ref else None,
         submitted_by=str(access.user_id),
         source=source,
-        **proxy,
+        **detail,
         **_naming(schema, data),
     )
     task.status = "submitted"
     task.submitted_by_id = access.user_id
     task.submitted_seq = run.head_seq
-    task.choice = "count"
+    task.choice = choice
     task.source = source
-    task.reason = proxy_reason
+    task.reason = reason
     _appoint(db, run, schema, data)
     tasks = list(db.exec(select(Task).where(Task.activation_id == activation.id)))
-    counted = sum(other.status == "submitted" for other in tasks)
-    if counted < activation.completion_result:
+    rule, _ = completion_rule(document, activation.step_id)
+    result = settle(rule, activation.completion_result, tasks)
+    if result is None:
         return run
-    reason, _ = completion_rule(document, activation.step_id)
     activation.status = "closed"
     activation.closed_at = at
-    activation.close_reason = reason
-    activation.outcome = "ok"
-    activation.count_total = counted
-    _event(db, run, at, "ActivationClosed", **common, reason=reason, outcome="ok")
+    activation.close_reason, activation.outcome = close_reason, outcome = result
+    activation.count_total = sum(other.choice == "count" for other in tasks)
+    _event(
+        db,
+        run,
+        at,
+        "ActivationClosed",
+        **common,
+        reason=close_reason,
+        outcome=outcome,
+    )
     for other in tasks:
         if other.status == "waiting":
             other.status = "cancelled"
         other.closed_seq = run.head_seq
-    _advance(db, run, at, xml, activation, task.data_ref)
+    target = sends_back(document, activation.step_id, outcome)
+    if target is None:
+        _advance(db, run, at, xml, activation, task.data_ref)
+    else:
+        _complete(db, run, at, activation, task.data_ref, [])
+        _send_back(db, run, at, xml, activation, target)
     return run

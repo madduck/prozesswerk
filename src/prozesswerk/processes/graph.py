@@ -1,11 +1,58 @@
 """Check topology without executing conditions or starting a workflow."""
 
+from collections import defaultdict
+from collections.abc import Mapping
 from graphlib import CycleError, TopologicalSorter
 from xml.etree.ElementTree import Element
 
-from .bpmn import BPMN, Document
+from .bpmn import BPMN, OUTCOME, Document
 
 _PREFIX = f"{{{BPMN}}}"
+
+
+def _reached(edges: Mapping[str, set[str]], source: str) -> set[str]:
+    """Return a node and everything that follows from it."""
+    found = {source}
+    pending = [source]
+    while pending:
+        new = edges.get(pending.pop(), set()) - found
+        found |= new
+        pending.extend(new)
+    return found
+
+
+def return_flows(doc: Document) -> list[Element]:
+    """Return the flows that send a run back to an earlier step (ADR-0127).
+
+    Only the flow of an outcome other than `ok` can do that. Flows are added in the
+    order in which a run can reach them, and one that would close a circle goes back.
+    """
+    edges: dict[str, set[str]] = defaultdict(set)
+    later = []
+    for flow in doc.process.findall(_PREFIX + "sequenceFlow"):
+        if flow.get(OUTCOME, "ok") == "ok":
+            edges[flow.attrib["sourceRef"]].add(flow.attrib["targetRef"])
+        else:
+            later.append(flow)
+    start = doc.process.find(_PREFIX + "startEvent")
+    assert start is not None
+    back = []
+    while later:
+        reached = _reached(edges, start.attrib["id"])
+        flow = next((f for f in later if f.attrib["sourceRef"] in reached), later[0])
+        later.remove(flow)
+        source, target = flow.attrib["sourceRef"], flow.attrib["targetRef"]
+        if source in _reached(edges, target):
+            back.append(flow)
+        else:
+            edges[source].add(target)
+    return back
+
+
+def forward_flows(doc: Document) -> list[Element]:
+    """Return the flows that lead on. Together they have no circle."""
+    back = return_flows(doc)
+    return [f for f in doc.process.findall(_PREFIX + "sequenceFlow") if f not in back]
 
 
 def steps_in_order(doc: Document) -> list[Element]:
@@ -16,7 +63,7 @@ def steps_in_order(doc: Document) -> list[Element]:
         if node.tag not in (_PREFIX + "extensionElements", _PREFIX + "sequenceFlow")
     }
     order: TopologicalSorter[str] = TopologicalSorter({key: () for key in nodes})
-    for flow in doc.process.findall(_PREFIX + "sequenceFlow"):
+    for flow in forward_flows(doc):
         order.add(flow.attrib["targetRef"], flow.attrib["sourceRef"])
     return [
         nodes[key]
@@ -28,7 +75,7 @@ def steps_in_order(doc: Document) -> list[Element]:
 def next_steps(doc: Document, step: str) -> set[str]:
     """Return the user tasks reached from a step without passing another one."""
     nodes = {node.get("id", ""): node.tag for node in doc.process}
-    flows = doc.process.findall(_PREFIX + "sequenceFlow")
+    flows = forward_flows(doc)
     found: set[str] = set()
     pending = [step]
     while pending:
@@ -100,8 +147,9 @@ def validate_graph(doc: Document) -> None:
             _PREFIX + "boundaryEvent",
         ):
             raise doc.error("invalid_flow", flow)
-        incoming[target].add(source)
         outgoing[source].add(key)
+    for flow in forward_flows(doc):
+        incoming[flow.attrib["targetRef"]].add(flow.attrib["sourceRef"])
     try:
         TopologicalSorter(incoming).prepare()
     except CycleError as error:
@@ -117,7 +165,8 @@ def validate_graph(doc: Document) -> None:
             raise doc.error("dead_end", node)
         if node.tag == _PREFIX + "exclusiveGateway":
             default = node.get("default")
-            if len(outgoing[key]) > 1 and default is None:
+            routed = any(OUTCOME in flows[flow].attrib for flow in outgoing[key])
+            if len(outgoing[key]) > 1 and default is None and not routed:
                 raise doc.error("missing_default", node)
             if default is not None and default not in outgoing[key]:
                 raise doc.error("invalid_default", node)

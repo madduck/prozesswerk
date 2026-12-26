@@ -78,8 +78,9 @@ request sequence. The running server lists its routes and request formats at
 ## Current limits
 
 A step finishes when one of its people submits, or when all of them have. The
-same two rules apply to steps that ask for votes. Majorities, fixed numbers of
-people, abstentions and vetoes are planned. Use separate parallel steps when
+same two rules apply to steps that ask for votes. A vote can also be blocked,
+which leads to a different path or back to an earlier step. Majorities, fixed
+numbers of people and abstentions are planned. Use separate parallel steps when
 people must do different tasks.
 
 A named person must still be active when the form is submitted or the run

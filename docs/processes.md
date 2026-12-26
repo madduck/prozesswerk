@@ -21,7 +21,7 @@ The engine has its own fixed vocabulary, and each process supplies the words
 people read (ADR-0051).
 
 - **Engine vocabulary:** submission codes `count` (today), and planned `note`
-  and `veto`; outcomes `ok` (today), and planned `veto`, `expired`, `forced`,
+  and `veto`; outcomes `ok` and `veto` (today), and planned `expired`, `forced`,
   and for services `ok` and `exhausted`; event type names. These are codes, part
   of the API contract, and never shown as text.
 - **Process vocabulary:** action labels, titles, and planned choice labels and
@@ -192,27 +192,26 @@ validation.
 
 SpiffWorkflow supports roughly two dozen element types, plus loops, subprocesses
 and events. The parser knows seven node types. Deployment accepts four of them
-today (`startEvent`, `endEvent`, `userTask` and `parallelGateway`), plus
-`sequenceFlow`. The other rows are planned:
+today (`startEvent`, `endEvent`, `userTask`, `boundaryEvent`, `parallelGateway`
+and `exclusiveGateway`), plus `sequenceFlow`. The other rows are planned:
 
-| Element            | Notes                                                                                            |
-| ------------------ | ------------------------------------------------------------------------------------------------ |
-| `startEvent`       | One per process. Starts a run. May carry `pw:startForm` (ADR-0079).                              |
-| `endEvent`         | Completes the run. Several are allowed.                                                          |
-| `userTask`         | Requires `pw:actor`. A form is optional.                                                         |
-| `serviceTask`      | Planned. Calls a named engine tool. Requires `pw:call`.                                          |
-| `boundaryEvent`    | Timer only, attached to a user task. Sets a due date (ADR-0125). Planned: expiry and escalation. |
-| `exclusiveGateway` | Planned. Conditions are CEL. A split needs a default outgoing flow.                              |
-| `parallelGateway`  | Fork and join. Joins wait for all incoming flows.                                                |
-| `sequenceFlow`     | Planned for CEL. Rejected at deploy today.                                                       |
+| Element            | Notes                                                                                                            |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `startEvent`       | One per process. Starts a run. May carry `pw:startForm` (ADR-0079).                                              |
+| `endEvent`         | Completes the run. Several are allowed. The run shows the names of those it reached.                             |
+| `userTask`         | Requires `pw:actor`. A form is optional.                                                                         |
+| `serviceTask`      | Planned. Calls a named engine tool. Requires `pw:call`.                                                          |
+| `boundaryEvent`    | Timer only, attached to a user task. Sets a due date (ADR-0125). Planned: expiry and escalation.                 |
+| `exclusiveGateway` | Chooses the path after a step that can be blocked, or brings paths together (ADR-0127). Planned: CEL conditions. |
+| `parallelGateway`  | Fork and join. Joins wait for all incoming flows.                                                                |
+| `sequenceFlow`     | Connects two nodes. `pw:outcome` names the outcome it is for. Planned: CEL.                                      |
 
-The default-flow rules below are planned. Nodes and sequence flows need
-distinct, non-empty IDs. Each sequence flow connects two nodes. Every node must
-be reachable from the single start event. A timer attaches to a user task
-instead of receiving an incoming flow. End events cannot have outgoing flows.
-Only end events and boundary timers may have no outgoing flow. Planned: a
-default flow must leave the gateway that names it. A merge with one outgoing
-flow needs no default.
+Nodes and sequence flows need distinct, non-empty IDs. Each sequence flow
+connects two nodes. Every node must be reachable from the single start event. A
+timer attaches to a user task instead of receiving an incoming flow. End events
+cannot have outgoing flows. Only end events and boundary timers may have no
+outgoing flow. Planned: a default flow must leave the gateway that names it. A
+merge with one outgoing flow needs no default.
 
 Message and signal events, sub-processes, call activities, loops, script tasks
 and business rule tasks are not in this version. Each is rejected at deploy
@@ -239,16 +238,16 @@ require both submissions. Neither case is a vote.
 All extensions live in the `pw:` namespace inside `extensionElements`. These
 fragments show a panel voting on a proposal and a service publishing a document.
 The panel, tool and retry policy belong to this example. Several elements shown
-here are planned: `pw:veto`, `pw:close`, `pw:call`, `pw:retry` and
-`pw:onExhausted`. Deployment rejects them today. It accepts `pw:quorum` only
-with `one` or `all`, so it also rejects the `majority` shown here.
+here are planned: `pw:close`, `pw:call`, `pw:retry` and `pw:onExhausted`.
+Deployment rejects them today. It accepts `pw:quorum` only with `one` or `all`,
+so it also rejects the `majority` shown here.
 
 ```xml
 <userTask id="review" name="Vote on proposal">
   <extensionElements>
     <pw:actor source="participant" ref="panel"/>
     <pw:quorum expr="majority"/>
-    <pw:veto allowed="true"/>
+    <pw:veto/>
     <pw:close actor="group:Chairs"/>
     <pw:form>{"type": "object",
       "required": ["approved"],
@@ -273,7 +272,7 @@ with `one` or `all`, so it also rejects the `majority` shown here.
 | `pw:form`        | User task          | No                                | JSON Schema for each actor's submission.                                                                                                                                                                                                          |
 | `pw:completion`  | Ordinary user task | No, default `one`                 | Built: `one` or `all` (ADR-0062). Other expressions are planned.                                                                                                                                                                                  |
 | `pw:quorum`      | Voting task        | Yes                               | Built: `one` or `all` (ADR-0062). Other expressions are planned.                                                                                                                                                                                  |
-| `pw:veto`        | User task          | No, default not allowed           | Planned. Whether any actor may block the round.                                                                                                                                                                                                   |
+| `pw:veto`        | Voting task        | No, default not allowed           | Any actor may block the step. See Paths by outcome.                                                                                                                                                                                               |
 | `pw:close`       | User task          | No                                | Planned. Actors who may close the round early.                                                                                                                                                                                                    |
 | `pw:proxy`       | User task          | No, default not allowed           | Whether an administrator (ADR-0083) may complete a task for its actors. The owner (ADR-0041) is planned. Planned option `ownerAsActor` (default `forbid`) controls whether the owner may also do so for their own task; administrators never may. |
 | `pw:advance`     | User task          | No, default `belowQuorum="false"` | Planned. Whether the process owner may close without quorum.                                                                                                                                                                                      |
@@ -364,7 +363,7 @@ Use `<pw:completion expr="one"/>` for ordinary work and `pw:quorum` instead for
 voting. A step declares one or the other, not both. Without either, one
 submission finishes the work. Planned: evaluate the CEL expression once per
 activation. Ordinary work records `count` without asking the actor to choose. A
-voting step records `count`, the only vote built so far.
+voting step records `count` or, if allowed, `veto`.
 
 | Expression   | Meaning                                                                                 |
 | ------------ | --------------------------------------------------------------------------------------- |
@@ -386,10 +385,10 @@ voting step records `count`, the only vote built so far.
 
 ## Voting steps
 
-The first cut builds `count` votes on a voting step (`pw:quorum`). Each actor
-named for the step casts one `count` vote. With `expr="all"`, the round closes
-as `ok` on the last count, and the step completes and auto-advances. Until then
-the round stays open. With `expr="one"`, the first count closes it. There is no
+Each actor named for a voting step (`pw:quorum`) casts one vote: `count` or,
+where `pw:veto` allows it, `veto`. With `expr="all"`, the round closes as `ok`
+on the last count, and the step completes and auto-advances. Until then the
+round stays open. With `expr="one"`, the first count closes it. There is no
 deadline, manual close or escalation yet. Planned: a step that requires
 confirmation after quorum (ADR-0040).
 
@@ -400,20 +399,20 @@ confirmation after quorum (ADR-0040).
 A voting round opens when the voting step activates. Each actor may cast at most
 one vote in that round.
 
-| Vote    | Effect                                                                                                                                                    |
-| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `count` | Counts toward quorum.                                                                                                                                     |
-| `note`  | Planned. Recorded. No effect on quorum or outcome.                                                                                                        |
-| `veto`  | Planned. A veto. Recorded at once, but the round does not end. When the round closes, any block makes the outcome `veto`. Only where `pw:veto` allows it. |
+| Vote    | Effect                                                                                                                                                                              |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `count` | Counts toward quorum.                                                                                                                                                               |
+| `note`  | Planned. Recorded. No effect on quorum or outcome.                                                                                                                                  |
+| `veto`  | A block, with a reason and no form values. Recorded at once, but the round does not end. When the round closes, any block makes the outcome `veto`. Only where `pw:veto` allows it. |
 
 - A submission carries the vote and any data the step asks for.
 - A second vote from the same actor in the same round is rejected.
 - Planned: a proxy vote (below) is an approval attributed to the actor, with the
   owner recorded as submitter.
-- Built: the round closes on quorum (auto-advance). Planned: by manual close, at
-  a deadline or by forced advance. A block does not close the round. Closing
-  emits `ActivationClosed` with its reason and outcome. A round with any block
-  closes as `veto`.
+- Built: the round closes on quorum (auto-advance), or when everyone has
+  answered (`answered`). Planned: by manual close, at a deadline or by forced
+  advance. A block does not close the round. Closing emits `ActivationClosed`
+  with its reason and outcome. A round with any block closes as `veto`.
 
 **Proxy votes (planned).** Allowed only where `pw:proxy` is set. Today an
 administrator can record a proxy submission where the step allows it (ADR-0083).
@@ -428,22 +427,46 @@ owner close a round without quorum. The outcome is `forced`.
 
 ## Outcomes
 
-When `ok` is the only possible forward outcome, a single outgoing flow needs no
-annotation. Otherwise each flow names its outcome. Reject a definition that
-leaves a possible outcome unrouted. Returning work uses the revert command, not
-a backwards flow (ADR-0038).
+When a step can end only as `ok`, its outgoing flow needs no annotation.
+
+### Paths by outcome (ADR-0127)
+
+A step with `pw:veto` can end as `ok` or `veto`. Put an exclusive gateway
+directly after it, with one flow for each outcome:
+
+```xml
+<sequenceFlow id="f2" sourceRef="review" targetRef="reviewed"/>
+<exclusiveGateway id="reviewed"/>
+<sequenceFlow id="yes" sourceRef="reviewed" targetRef="publish" pw:outcome="ok"/>
+<sequenceFlow id="no" sourceRef="reviewed" targetRef="draft" pw:outcome="veto"/>
+```
+
+- The flow for `veto` may lead to an earlier step, as here. The engine then
+  sends the run back (see Reverts). No other flow may lead back.
+- To bring paths together again, use an exclusive gateway without outcomes. A
+  parallel gateway would wait for the path that the run did not take.
+- The actors of the step that a block leads to see who blocked, and why.
+- See `examples/proposal-review/` for a complete process.
+
+Deploy errors: `invalid_veto` for `pw:veto` on a step without `pw:quorum`,
+`unrouted_outcome` for an outcome without exactly one flow, `invalid_outcome`
+for an outcome that the step before the gateway does not have, `invalid_return`
+for a way back to something other than a step that is always done before,
+`stuck_join` for a parallel gateway that could wait for ever, `repeated_step`
+for paths that run at the same time and meet without a parallel gateway, and
+`too_many_routes` for more than 64 ways through the process.
 
 Planned: only the owner can terminate a run unless the current step explicitly
 offers `terminate` to its actors. Planned: a step can offer `escalate` directly
 or trigger escalation on a timer (ADR-0029).
 
-| Task           | Outcomes                                                                                                                                            |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| User task      | `ok` (work complete). Planned: `expired`, `forced` where allowed. Planned: also `terminate` or `escalate` if declared, and `veto` on a voting step. |
-| Service task   | Planned: `ok`, `exhausted`                                                                                                                          |
-| Boundary timer | Planned: `expired`                                                                                                                                  |
+| Task           | Outcomes                                                                                                                                 |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| User task      | `ok` (work complete), `veto` (blocked). Planned: `expired`, `forced` where allowed. Planned: also `terminate` or `escalate` if declared. |
+| Service task   | Planned: `ok`, `exhausted`                                                                                                               |
+| Boundary timer | Planned: `expired`                                                                                                                       |
 
-Planned: gateways route on CEL conditions rather than outcomes.
+Planned: gateways also route on CEL conditions.
 
 ## Due dates (ADR-0125)
 
@@ -864,9 +887,9 @@ and `RunCompleted`. Rows marked Planned are not written yet.
 | `RunStarted`             | A run starts. Records the starter and the people picked in the start form (`named`, ADR-0110).                                                                                                                     |
 | `StepActivated`          | A step activates. Records its parent activation, the participant if the step has one, the actor set, the completion expression and result, and the due date if the step has one. Planned: the escalation schedule. |
 | `TaskCreated`            | A user task gets its id.                                                                                                                                                                                           |
-| `TaskSubmitted`          | An actor submits work (`count`). Records `submitted_by` and `source`. An administrator's proxy submission also records `on_behalf_of` and `reason`. Planned: votes (`note`, `veto`).                               |
+| `TaskSubmitted`          | An actor submits work (`count`). Records `submitted_by` and `source`. An administrator's proxy submission also records `on_behalf_of` and `reason`. A block (`veto`) records its `reason`. Planned: `note`.        |
 | `TaskReassigned`         | Planned. An administrator changes the actors on an open task. Records who changed it, the actors removed and added.                                                                                                |
-| `ActivationClosed`       | A user step closes. Records reason and outcome. Today only `completion` and `ok` are written. Planned: `quorum`, `manual_close`, `deadline` and `forced` reasons.                                                  |
+| `ActivationClosed`       | A user step closes. Records reason and outcome. Reasons: `completion`, `quorum`, `answered`. Outcomes: `ok`, `veto`. Planned: `manual_close`, `deadline` and `forced` reasons.                                     |
 | `StepCompleted`          | A step completes. Records the activation id, the output, and the activations it caused.                                                                                                                            |
 | `EscalationFired`        | Planned. A scheduled escalation runs.                                                                                                                                                                              |
 | `ServiceAttemptStarted`  | Planned. Before each call. Records the attempt number and idempotency key.                                                                                                                                         |
@@ -878,12 +901,12 @@ and `RunCompleted`. Rows marked Planned are not written yet.
 | `RunResumed`             | Planned. A parked run resumes.                                                                                                                                                                                     |
 | `NotificationSent`       | Planned. A notification is delivered. Records channel and delivery id.                                                                                                                                             |
 | `NotificationFailed`     | Planned. A notification exhausts its retries.                                                                                                                                                                      |
-| `RunReverted`            | A run went back. Records the target, the steps set aside with it, the reason and whether the run was complete.                                                                                                     |
+| `RunReverted`            | A run went back. Records the target, the steps set aside with it, the reason and whether the run was complete. If a blocked step caused it, names that step, and has no actor or reason.                           |
 | `RevertUndone`           | The latest revert was undone. Records its sequence number, the steps whose newer work was set aside, and the reason.                                                                                               |
 | `RunCancelled`           | An administrator cancels a running run. Records the reason and the administrator (ADR-0087).                                                                                                                       |
 | `RunArchived`            | An administrator archives a cancelled run (ADR-0087).                                                                                                                                                              |
 | `RunRenamed`             | The starter gives the run a new name. Records the name (ADR-0102).                                                                                                                                                 |
-| `RunCompleted`           | An end event is reached.                                                                                                                                                                                           |
+| `RunCompleted`           | Every path has reached an end event. Records those end events.                                                                                                                                                     |
 
 Current state is a fold over the log. Projections such as `task`, and planned
 `run_state` may be materialised for queries. They are rebuildable and are never

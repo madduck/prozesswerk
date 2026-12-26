@@ -1,5 +1,6 @@
 """Compare a detached event stream with the production checklist state."""
 
+from collections.abc import Mapping
 from copy import deepcopy
 from typing import Any
 from uuid import uuid4
@@ -83,8 +84,32 @@ def test_replay_of_an_open_vote(process: Any) -> None:
     assert _mismatches(scenario) == []
 
 
-def _mismatches(scenario: Any) -> list[str]:
-    """Compare the stored projection with the events as they are now."""
+def test_replay_finds_changed_results(process: Any) -> None:
+    """A result, the way back and the end point follow from the definition."""
+    scenario = process.deploy("proposal-review", groups={"Panel": ["mary", "ben"]})
+    scenario.start(by="mary", at="09:00")
+    scenario.task("draft").act(by="mary", at="09:10", choice="count", proposal="A")
+    scenario.task("review").act(by="ben", at="10:00", choice="veto", reason="No")
+    scenario.task("review").act(by="mary", at="10:05", choice="count")
+    scenario.task("draft").act(by="mary", at="11:00", choice="count", proposal="B")
+    scenario.task("review").act(by="ben", at="12:00", choice="count")
+    scenario.task("review").act(by="mary", at="12:05", choice="count")
+    scenario.task("publish").act(by="mary", at="13:00", choice="count")
+    assert _mismatches(scenario) == []
+    kinds = [event["type"] for event in scenario.trace()]
+    blocked = len(kinds) - 1 - kinds[::-1].index("RunReverted")
+    for index, change in (
+        (blocked - 2, {"outcome": "ok"}),
+        (blocked, {"undone": []}),
+        (len(kinds) - 1, {"ends": []}),
+    ):
+        assert _mismatches(scenario, {index: change}) == ["events"], change
+
+
+def _mismatches(
+    scenario: Any, changes: Mapping[int, Mapping[str, object]] | None = None
+) -> list[str]:
+    """Compare the stored projection with the events, after any changes to them."""
     with Session(scenario.connection) as db:
         run = db.get_one(Run, scenario.id)
         xml = db.get_one(DefinitionAsset, (run.definition_id, "process.bpmn")).content
@@ -92,4 +117,7 @@ def _mismatches(scenario: Any) -> list[str]:
         activations = db.exec(select(Activation)).all()
         tasks = db.exec(select(Task)).all()
         named = db.exec(select(RunAppointee)).all()
+    events = deepcopy(events)
+    for index, change in (changes or {}).items():
+        events[index].payload.update(change)
     return compare(xml, 1, events, run, activations, tasks, named)

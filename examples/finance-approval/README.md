@@ -28,9 +28,11 @@ list below says what is missing and why.
 The engine cannot express these parts today. This sample does not add engine
 features to work around them.
 
-- **Majority, veto, notes, proxy votes, manual close and deadlines.** Not built.
-  The vote in this bundle uses only `count` and `all` (ADR-0040). The spec's
-  other voting rules stay planned.
+- **Majority, notes, proxy votes, manual close and expiry.** Not built. A vote
+  can be blocked, as in the
+  [proposal review example](../proposal-review/README.md), but this bundle does
+  not use that. The vote in this bundle uses only `count` and `all` (ADR-0040).
+  The spec's other voting rules stay planned.
 
 ## Create the group and run the sample
 

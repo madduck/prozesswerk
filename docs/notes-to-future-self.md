@@ -35,6 +35,10 @@ retention rule that requires it.
 
 ## Deferred on purpose
 
+- **Paths by form values (US-RUN-07).** Such as a second signature above an
+  amount. The engine cannot read stored values (ADR-0024). One way is to
+  evaluate each condition when the form is submitted, and to record only the
+  result. Trigger: after voting is built (ADR-0127).
 - **Due dates without consequences (ADR-0125).** Trigger: expiry (ADR-0103) is
   built. Then decide whether a due date that only informs is still wanted, and
   whether a reopened step may expire at once because its time has passed.
@@ -155,8 +159,8 @@ retention rule that requires it.
 
 - **Auto-advance with a block present.** When a block is cast before quorum,
   does auto-advance still complete at quorum, closing as `veto`, or does the
-  round wait for every actor to vote? Currently the former. Trigger: first real
-  process with blocking and auto-advance.
+  round wait for every actor to vote? Currently the former (ADR-0127). Trigger:
+  first real process with blocking and auto-advance.
 
 - **Human step for unknown service outcomes.** ADR-0042 is an explicit exception
   to the no-administrator rule. Trigger: the first real unknown outcome. Revisit

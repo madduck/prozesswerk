@@ -117,15 +117,24 @@ class StartRun(BaseModel):
     )
 
 
+class Vote(StrEnum):
+    """What a submission says: the work is done or approved, or the step is blocked."""
+
+    COUNT = "count"
+    VETO = "veto"
+
+
 class Submission(BaseModel):
     """Submit form values against the run revision the actor saw.
 
     An administrator sends a ``reason`` to record a proxy submission for the
-    assigned person (ADR-0083).
+    assigned person (ADR-0083). A block (``veto``) always needs a ``reason`` and
+    carries no form values (ADR-0127).
     """
 
     model_config = ConfigDict(extra="forbid")
     head_seq: int = Field(strict=True, ge=1)
+    choice: Vote = Vote.COUNT
     data: StoredData = Field(default_factory=dict)
     reason: StoredText | None = Field(
         default=None, min_length=1, max_length=1024, pattern=r"\S"
@@ -202,6 +211,8 @@ class RunView(BaseModel):
     started_at: AwareDatetime
     completed_at: AwareDatetime | None
     active_steps: list[ActiveStep]
+    # The names of the end points that a completed run reached (ADR-0127).
+    results: list[str] = Field(default_factory=list)
 
 
 class Contributor(Person):
@@ -209,6 +220,10 @@ class Contributor(Person):
 
     # An administrator recorded it for them (ADR-0083).
     proxy: bool
+    # How they voted, and why they blocked the step. Null unless the reader may
+    # know (ADR-0127).
+    choice: Vote | None
+    reason: str | None
 
 
 class ActivationView(BaseModel):
@@ -235,6 +250,17 @@ class StepRef(BaseModel):
 
     id: str
     name: str | None
+    # False if it depends on how an earlier step ends.
+    certain: bool
+
+
+class Block(BaseModel):
+    """Who blocked an earlier step and why, for the people who now act on it."""
+
+    step_id: str
+    step_name: str | None
+    by: Person
+    reason: str
 
 
 class Returned(BaseModel):
@@ -245,9 +271,18 @@ class Returned(BaseModel):
     reason: str | None
 
 
-class RevertView(Returned):
-    """One revert of a run, and whether the caller can undo it (ADR-0124)."""
+class RevertView(BaseModel):
+    """One revert of a run, and whether the caller can undo it (ADR-0124).
 
+    If a blocked step sent the run back, nobody did: ``by`` is null, and the blocked
+    step is named (ADR-0127).
+    """
+
+    by: Person | None
+    at: AwareDatetime
+    reason: str | None
+    blocked_step_id: str | None
+    blocked_step_name: str | None
     step_id: str
     step_name: str | None
     undone_by: Person | None
@@ -304,6 +339,10 @@ class TaskView(BaseModel):
     inputs: list[InputRef]
     # Set if a revert opened this step again.
     returned: "Returned | None" = None
+    # Set if the step opened because these people blocked an earlier one.
+    blocks: list[Block] = Field(default_factory=list)
+    # The actor may block the step instead of submitting it.
+    can_block: bool
     # The caller's own earlier answers, to start from. Only when showing one task.
     previous: dict[str, object] | None = None
     # Only for the assigned person and administrators (ADR-0092).

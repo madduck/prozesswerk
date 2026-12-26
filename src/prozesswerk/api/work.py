@@ -111,7 +111,14 @@ def _command(
             )
         assert task_id is not None
         return execution.submit(
-            db, task_id, access, body.head_seq, body.data, at, proxy_reason=body.reason
+            db,
+            task_id,
+            access,
+            body.head_seq,
+            body.data,
+            at,
+            reason=body.reason,
+            choice=body.choice,
         )
 
     return _receipted(db, access, key, operation, digest, at, retention, act)

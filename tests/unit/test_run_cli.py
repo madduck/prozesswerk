@@ -35,6 +35,7 @@ RUN = {
             "waiting_on": [{"id": ID, "display_name": "Jane"}],
         }
     ],
+    "results": [],
 }
 TASK = {
     "id": ID,
@@ -52,6 +53,8 @@ TASK = {
     "previous": None,
     "candidates": {},
     "deadline_at": None,
+    "can_block": False,
+    "blocks": [],
 }
 
 
@@ -180,7 +183,7 @@ def test_start_rejects_malformed_kickoff(data: str) -> None:
         (
             ["tasks", "submit", ID, "--head-seq", "3"],
             f"tasks/{ID}/submissions",
-            {"head_seq": 3, "data": {}, "reason": None},
+            {"head_seq": 3, "choice": "count", "data": {}, "reason": None},
             RUN,
         ),
         (
@@ -196,7 +199,14 @@ def test_start_rejects_malformed_kickoff(data: str) -> None:
                 KEY,
             ],
             f"tasks/{ID}/submissions",
-            {"head_seq": 3, "data": {"ok": True}, "reason": None},
+            {"head_seq": 3, "choice": "count", "data": {"ok": True}, "reason": None},
+            RUN,
+        ),
+        (
+            ["tasks", "submit", ID, "--head-seq", "3"]
+            + ["--choice", "veto", "--reason", "Wrong"],
+            f"tasks/{ID}/submissions",
+            {"head_seq": 3, "choice": "veto", "data": {}, "reason": "Wrong"},
             RUN,
         ),
         (["runs", "show", ID], f"runs/{ID}", None, None),

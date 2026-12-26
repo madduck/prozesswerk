@@ -58,8 +58,13 @@ def envelope(process: str, webhook: str, event: Event) -> bytes:
         "data": {
             key: value
             for key, value in event.payload.items()
-            # Only the people concerned read why a run went back (ADR-0124).
-            if key != "reason" or event.type not in ("RunReverted", "RevertUndone")
+            # Only the people concerned read why a run went back or a step was
+            # blocked (ADR-0124, ADR-0127).
+            if key != "reason"
+            or not (
+                event.type in ("RunReverted", "RevertUndone")
+                or event.payload.get("choice") == "veto"
+            )
         },
     }
     return json.dumps(document, separators=(",", ":"), sort_keys=True).encode()
