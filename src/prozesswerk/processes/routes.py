@@ -3,10 +3,11 @@
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from xml.etree.ElementTree import Element
 
 from ..db.runs import Task
 from .bpmn import BPMN, OUTCOME, Document, can_block, completion_rule
-from .graph import forward_flows, return_flows
+from .graph import forward_flows, next_steps, return_flows
 
 _B = f"{{{BPMN}}}"
 _OUTCOMES = ["ok", "veto"]
@@ -40,16 +41,60 @@ def settle(rule: str, needed: int, tasks: Iterable[Task]) -> tuple[str, str] | N
     return rule if reached else "answered", "veto" if votes["veto"] else "ok"
 
 
+def _returns(document: Document) -> dict[tuple[str, str], str]:
+    """Map each step and outcome that sends the run back to where it goes."""
+    before = {
+        flow.attrib["targetRef"]: flow.attrib["sourceRef"]
+        for flow in document.process.findall(_B + "sequenceFlow")
+    }
+    return {
+        (before[flow.attrib["sourceRef"]], flow.attrib[OUTCOME]): flow.attrib[
+            "targetRef"
+        ]
+        for flow in return_flows(document)
+    }
+
+
 def sends_back(document: Document, step: str, outcome: str) -> str | None:
     """Return the step that this outcome of a step sends the run back to, if any."""
-    gateway = {
-        flow.attrib["sourceRef"]: flow.attrib["targetRef"]
-        for flow in document.process.findall(_B + "sequenceFlow")
-    }[step]
-    for flow in return_flows(document):
-        if (flow.attrib["sourceRef"], flow.attrib[OUTCOME]) == (gateway, outcome):
-            return flow.attrib["targetRef"]
-    return None
+    return _returns(document).get((step, outcome))
+
+
+def led_by_block(document: Document) -> dict[str, set[str]]:
+    """Map each step whose block leads on to the steps directly after the block."""
+    flows = forward_flows(document)
+    before = {flow.attrib["targetRef"]: flow.attrib["sourceRef"] for flow in flows}
+    steps = {t.attrib["id"] for t in document.process.findall(_B + "userTask")}
+    led = {}
+    for flow in flows:
+        if flow.get(OUTCOME) == "veto":
+            target = flow.attrib["targetRef"]
+            led[before[flow.attrib["sourceRef"]]] = (
+                {target} if target in steps else next_steps(document, target)
+            )
+    return led
+
+
+class _Net:
+    """The parts of a process that every way through it needs."""
+
+    def __init__(self, document: Document) -> None:
+        self.document = document
+        self.nodes = {node.get("id", ""): node for node in document.process}
+        self.leaving: dict[str, list[Element]] = defaultdict(list)
+        self.entering: Counter[str] = Counter()
+        for flow in forward_flows(document):
+            self.leaving[flow.attrib["sourceRef"]].append(flow)
+            self.entering[flow.attrib["targetRef"]] += 1
+        self.returns = _returns(document)
+        self.blockable = {
+            key
+            for key, node in self.nodes.items()
+            if node.tag == _B + "userTask" and can_block(document, key)
+        }
+        start = document.process.find(_B + "startEvent")
+        assert start is not None
+        self.start = start.attrib["id"]
 
 
 def routes(document: Document, decided: Mapping[str, str] | None = None) -> list[Route]:
@@ -61,11 +106,12 @@ def routes(document: Document, decided: Mapping[str, str] | None = None) -> list
         DefinitionError: A step could open twice, a join could wait for ever, or
             there are too many ways.
     """
+    net = _Net(document)
     found: list[Route] = []
     pending = [dict(decided or {})]
     while pending:
         outcomes = pending.pop()
-        route = _follow(document, outcomes)
+        route = _follow(net, outcomes)
         if isinstance(route, str):
             pending.extend({**outcomes, route: outcome} for outcome in _OUTCOMES)
         else:
@@ -75,20 +121,13 @@ def routes(document: Document, decided: Mapping[str, str] | None = None) -> list
     return found
 
 
-def _follow(document: Document, outcomes: Mapping[str, str]) -> Route | str:
+def _follow(net: _Net, outcomes: Mapping[str, str]) -> Route | str:
     """Follow one way, or return the step whose outcome decides how it goes on."""
-    nodes = {node.get("id", ""): node for node in document.process}
-    leaving = defaultdict(list)
-    entering: Counter[str] = Counter()
-    for flow in forward_flows(document):
-        leaving[flow.attrib["sourceRef"]].append(flow)
-        entering[flow.attrib["targetRef"]] += 1
+    nodes, leaving, entering = net.nodes, net.leaving, net.entering
     route = Route()
     arrived: dict[str, list[Done]] = defaultdict(list)
     last: dict[str, str] = {}
-    start = document.process.find(_B + "startEvent")
-    assert start is not None
-    moving: list[tuple[str, Done]] = [(start.attrib["id"], frozenset())]
+    moving: list[tuple[str, Done]] = [(net.start, frozenset())]
     while moving:
         key, done = moving.pop()
         node = nodes[key]
@@ -98,17 +137,17 @@ def _follow(document: Document, outcomes: Mapping[str, str]) -> Route | str:
                 continue
             done = frozenset().union(*arrived[key])
         elif node.tag != _B + "endEvent" and len(arrived[key]) > 1:
-            raise document.error("repeated_step", node)
+            raise net.document.error("repeated_step", node)
         outcome = None
         if node.tag == _B + "userTask":
             route.opened[key] = done
-            if can_block(document, key) and key not in outcomes:
+            if key in net.blockable and key not in outcomes:
                 return key
             result = outcomes.get(key, "ok")
             done |= {(key, result)}
             for flow in leaving[key]:
                 last[flow.attrib["targetRef"]] = key
-            if target := sends_back(document, key, result):
+            if target := net.returns.get((key, result)):
                 route.back = (key, target)
                 return route
         elif any(OUTCOME in flow.attrib for flow in leaving[key]):
@@ -120,7 +159,7 @@ def _follow(document: Document, outcomes: Mapping[str, str]) -> Route | str:
         )
     for key, tokens in arrived.items():
         if nodes[key].tag == _B + "parallelGateway" and len(tokens) < entering[key]:
-            raise document.error("stuck_join", nodes[key])
+            raise net.document.error("stuck_join", nodes[key])
     return route
 
 
@@ -137,13 +176,11 @@ def _check_outcomes(document: Document) -> None:
             continue
         if completion_rule(document, key)[0] != "quorum":
             raise document.error("invalid_veto", task)
-        (following,) = [
-            f.attrib["targetRef"] for f in flows if f.get("sourceRef") == key
-        ]
+        following = [f.attrib["targetRef"] for f in flows if f.get("sourceRef") == key]
         routed = sorted(
-            f.get(OUTCOME, "") for f in flows if f.get("sourceRef") == following
+            f.get(OUTCOME, "") for f in flows if f.get("sourceRef") in following
         )
-        if routed != _OUTCOMES:
+        if len(following) != 1 or routed != _OUTCOMES:
             raise document.error("unrouted_outcome", task)
     gateways = {
         node.attrib["id"] for node in document.process.findall(_B + "exclusiveGateway")

@@ -240,3 +240,138 @@ def test_webhooks_do_not_get_the_reason(api: _Api) -> None:  # noqa: F811
     sent = b"".join(envelope("Blocks", "hook", event) for event in events)
     assert b"veto" in sent
     assert b"No total" not in sent
+
+
+# Joe and Emily vote on what Jane wrote, while Ben does something else.
+_BRANCHES = """<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:pw="https://prozesswerk.example/ns" id="branches"
+             targetNamespace="https://prozesswerk.example/examples">
+  <process id="branches" name="Branches" isExecutable="true">
+    <extensionElements>
+      <pw:participants>
+        <pw:participant name="ben" person="ben"/>
+        <pw:participant name="panel">
+          <pw:member person="joe"/><pw:member person="emily"/>
+        </pw:participant>
+        <pw:participant name="jane" person="jane"/>
+      </pw:participants>
+      <pw:startRule kind="person" ref="jane"/>
+    </extensionElements>
+    <startEvent id="start"/>
+    <sequenceFlow id="f0" sourceRef="start" targetRef="draft"/>
+    <userTask id="draft"><extensionElements>
+      <pw:actor source="starter"/></extensionElements></userTask>
+    <sequenceFlow id="f1" sourceRef="draft" targetRef="fork"/>
+    <parallelGateway id="fork"/>
+    <sequenceFlow id="f2" sourceRef="fork" targetRef="write"/>
+    <sequenceFlow id="f3" sourceRef="fork" targetRef="other"/>
+    <userTask id="write"><extensionElements>
+      <pw:actor source="starter"/></extensionElements></userTask>
+    <sequenceFlow id="f4" sourceRef="write" targetRef="vote"/>
+    <userTask id="vote" name="Vote"><extensionElements>
+      <pw:actor source="participant" ref="panel"/><pw:quorum expr="all"/><pw:veto/>
+    </extensionElements></userTask>
+    <sequenceFlow id="f5" sourceRef="vote" targetRef="voted"/>
+    <exclusiveGateway id="voted"/>
+    <sequenceFlow id="yes" sourceRef="voted" targetRef="join" pw:outcome="ok"/>
+    <sequenceFlow id="no" sourceRef="voted" targetRef="TARGET" pw:outcome="veto"/>
+    <userTask id="other"><extensionElements>
+      <pw:actor source="participant" ref="ben"/></extensionElements></userTask>
+    <sequenceFlow id="f6" sourceRef="other" targetRef="join"/>
+    <parallelGateway id="join"/>
+    <sequenceFlow id="f7" sourceRef="join" targetRef="end"/>
+    <endEvent id="end"/>
+  </process>
+</definitions>
+"""
+
+
+@pytest.mark.story("US-RUN-28")
+@pytest.mark.parametrize("finished", [False, True])
+@pytest.mark.parametrize(
+    ("target", "other"), [("write", None), ("draft", "-")], ids=["branch", "both"]
+)
+def test_a_block_beside_another_branch(
+    api: _Api,  # noqa: F811
+    target: str,
+    other: str | None,
+    finished: bool,
+) -> None:
+    """The other branch stands, unless the run goes back to before it began."""
+    run = _started(api, _BRANCHES.replace("TARGET", target))
+    for _ in range(2):  # Blocked twice, so the run goes back twice.
+        run.do("jane", "write")
+        if finished and run.state()["other"] == "open":
+            run.do("ben", "other")
+        run.answer("joe", {"choice": "veto", "reason": "No total"})
+        run.answer("emily", {})
+        state = run.state()
+        assert state[target] == "open"
+        assert state["vote"] == "-"
+        assert state["other"] == (other or ("done" if finished else "open"))
+        if target == "draft":
+            run.do("jane", "draft")
+    # By hand it works as before, and can be undone, but not what the block did.
+    before = run.state()
+    run.back("jane", "draft")
+    run.undo("jane")
+    assert run.state() == before
+    assert run.undo("alice", 409)["type"] == problem_type("no_revert")
+    run.do("jane", "write")
+    if run.state()["other"] == "open":
+        run.do("ben", "other")
+    run.answer("joe", {})
+    run.answer("emily", {})
+    run.state()
+    assert run.client("jane", "GET", f"runs/{run.id}")["status"] == "completed"
+
+
+@pytest.mark.story("US-RUN-28")
+def test_the_reason_stays_when_the_next_step_is_redone(api: _Api) -> None:  # noqa: F811
+    run = _started(api, _FIX)
+    run.answer("emily", _COUNT)
+    run.answer("joe", _BLOCK)
+    run.do("ben", "fix")
+    run.back("jane", "fix")
+    (task,) = run.client("ben", "GET", f"tasks?run={run.id}")["items"]
+    assert task["returned"]["reason"] == "Wrong sum"
+    assert [block["reason"] for block in task["blocks"]] == ["No total"]
+    assert ("joe", "veto", "No total") in run.votes("ben")
+    # A new vote settles it, and the old reason is not shown as the present one.
+    run.back("jane", "vote")
+    run.answer("emily", _COUNT)
+    run.answer("joe", {"choice": "veto", "reason": "Still no total"})
+    (task,) = run.client("ben", "GET", f"tasks?run={run.id}")["items"]
+    assert [block["reason"] for block in task["blocks"]] == ["Still no total"]
+
+
+@pytest.mark.story("US-RUN-28")
+def test_the_reason_is_shown_behind_a_join(api: _Api) -> None:  # noqa: F811
+    """Ben's branch finishes last, but the block is still why Jane cleans up."""
+    source = (
+        _BRANCHES.replace("TARGET", "either")
+        .replace(
+            'sourceRef="voted" targetRef="join"', 'sourceRef="voted" targetRef="either"'
+        )
+        .replace(
+            'sourceRef="join" targetRef="end"', 'sourceRef="join" targetRef="tidy"'
+        )
+        .replace(
+            '    <endEvent id="end"/>',
+            """    <exclusiveGateway id="either"/>
+    <sequenceFlow id="g0" sourceRef="either" targetRef="join"/>
+    <userTask id="tidy"><extensionElements>
+      <pw:actor source="starter"/></extensionElements></userTask>
+    <sequenceFlow id="g1" sourceRef="tidy" targetRef="end"/>
+    <endEvent id="end"/>""",
+        )
+    )
+    run = _started(api, source)
+    run.do("jane", "write")
+    run.answer("joe", {"choice": "veto", "reason": "No total"})
+    run.answer("emily", {})
+    assert run.state()["tidy"] == "-"
+    run.do("ben", "other")
+    (task,) = run.client("jane", "GET", f"tasks?run={run.id}")["items"]
+    assert (task["step_id"], task["blocks"][0]["reason"]) == ("tidy", "No total")

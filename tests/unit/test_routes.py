@@ -160,6 +160,13 @@ _PLAIN = ("start draft", "draft vote", "after_vote end ok")
             "unrouted_outcome",
             "vote",
         ),
+        # Both paths leave the step itself, one of them backwards.
+        (
+            _step("vote", '<pw:quorum expr="one"/><pw:veto/>'),
+            ("start draft", "draft vote", "vote end ok", "vote draft veto"),
+            "unrouted_outcome",
+            "vote",
+        ),
         # Only a vote can be blocked.
         (
             _step("vote", "<pw:veto/>"),
