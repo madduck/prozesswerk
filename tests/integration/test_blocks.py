@@ -95,7 +95,7 @@ class _Votes(_Run):
         return {step["id"]: step["certain"] for step in self.seen()["upcoming"]}
 
 
-def _started(client: _Api, xml: str) -> _Votes:
+def _started(client: _Api, xml: str, *, draft: bool = True) -> _Votes:
     """Start a run as Jane. Alice administers."""
     with Session(client.engine) as db, db.begin():
         admins = db.exec(select(Group).where(Group.name == "Administrators")).one()
@@ -112,7 +112,8 @@ def _started(client: _Api, xml: str) -> _Votes:
     definition = client("jane", "POST", "definitions", upload=data.getvalue())
     started = client("jane", "POST", "runs", body={"definition_id": definition["id"]})
     run = _Votes(client, started["id"])
-    run.do("jane", "draft")
+    if draft:
+        run.do("jane", "draft")
     return run
 
 

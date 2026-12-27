@@ -21,7 +21,7 @@ from ..db.identity import GroupMembership, User
 from ..db.runs import Activation, DataRecord, Event, Run, RunAppointee, Task
 from ..schemas import RunNotice
 from . import notices, reverts
-from .bpmn import BPMN, PW, Document, can_block, completion_rule, parse_bpmn
+from .bpmn import BPMN, PW, Document, can_block, completion_rule, parse_bpmn, required
 from .deadlines import due_at
 from .director import replay
 from .forms import (
@@ -322,7 +322,10 @@ def _advance(
         if not members:
             raise ValueError("actor_resolution_failed")
         _, expr = completion_rule(document, step)
-        result = len(members) if expr == "all" else 1
+        result = required(expr, len(members))
+        assert result is not None  # Deployment checked the rule.
+        if result > len(members):
+            raise RequestConflict("too_few_actors")
         deadline = due.get(step) or due_at(document, step, at)
         if deadline is not None:
             origin["deadline_at"] = deadline.isoformat()

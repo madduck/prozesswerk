@@ -7,12 +7,13 @@ from zipfile import ZipFile
 import pytest
 
 from prozesswerk.notifications.templates import TemplateError
-from prozesswerk.processes.bpmn import DefinitionError
+from prozesswerk.processes.bpmn import DefinitionError, required
 from prozesswerk.processes.bundle import BundleError
 from prozesswerk.processes.checklist import check_bundle
 
 _EXAMPLE = Path("examples/team-signoff/bundle/process.bpmn").read_text(encoding="utf-8")
 _ONE = '<pw:completion expr="one"/>'
+_RULES = ["one", "majority", "all", "count(2)", "percent(60)"]
 _RULE = '<pw:startRule kind="person" ref="jane"/>'
 
 
@@ -49,9 +50,9 @@ def test_modeler_output_deploys() -> None:
     assert result.bundle.files["process.bpmn"] == xml.encode()
 
 
-@pytest.mark.parametrize("completion", ["all", "one"])
-def test_ordinary_step_accepts_all_and_one(completion: str) -> None:
-    """Ordinary work may require every actor or one (ADR-0062)."""
+@pytest.mark.parametrize("completion", _RULES)
+def test_ordinary_step_accepts_a_rule(completion: str) -> None:
+    """Ordinary work may require one, some or all actors (ADR-0062)."""
     xml = _EXAMPLE.replace(_ONE, f'<pw:completion expr="{completion}"/>')
     assert set(check_bundle(_archive(xml)).forms) == {
         "draft",
@@ -61,20 +62,41 @@ def test_ordinary_step_accepts_all_and_one(completion: str) -> None:
     }
 
 
+@pytest.mark.parametrize("name", ["completion", "quorum"])
 @pytest.mark.parametrize(
-    "completion",
-    ['<pw:completion expr="majority"/>', '<pw:completion expr="count(2)"/>'],
+    "expr",
+    ["", "most", "count(0)", "count(-1)", "count(1.5)", "count(many)", "count()"]
+    + ["percent(0)", "percent(101)", "min(2, all)", "majority ", "1 + 1"],
 )
-def test_ordinary_step_rejects_other_completions(completion: str) -> None:
-    """Only `one` and `all` are accepted for ordinary work (ADR-0062)."""
+def test_other_rules_are_refused(name: str, expr: str) -> None:
+    """A rule that cannot be met or read fails at deployment."""
+    rule = f'<pw:{name} expr="{expr}"/>'
     with pytest.raises(DefinitionError) as error:
-        check_bundle(_archive(_EXAMPLE.replace(_ONE, completion, 1)))
-    assert error.value.code == "unsupported_completion"
+        check_bundle(_archive(_EXAMPLE.replace(_ONE, rule, 1)))
+    assert error.value.code == f"unsupported_{name}"
 
 
-@pytest.mark.parametrize("quorum", ["all", "one"])
-def test_voting_step_accepts_all_and_one(quorum: str) -> None:
-    """A voting step may require every actor or one, and nothing else (ADR-0062)."""
+@pytest.mark.story("US-RUN-03")
+@pytest.mark.parametrize(
+    ("expr", "needed"),
+    [
+        ("one", [1, 1, 1, 1, 1]),
+        ("majority", [1, 2, 2, 3, 3]),
+        ("all", [1, 2, 3, 4, 5]),
+        ("count(3)", [3, 3, 3, 3, 3]),
+        ("percent(50)", [1, 1, 2, 2, 3]),
+        ("percent(100)", [1, 2, 3, 4, 5]),
+        ("percent(1)", [1, 1, 1, 1, 1]),
+    ],
+)
+def test_how_many_a_rule_needs(expr: str, needed: list[int]) -> None:
+    """Percentages round up, and a fixed number does not follow the team size."""
+    assert [required(expr, actors) for actors in range(1, 6)] == needed
+
+
+@pytest.mark.parametrize("quorum", _RULES)
+def test_voting_step_accepts_a_rule(quorum: str) -> None:
+    """A vote may require one, some or all actors (ADR-0062)."""
     xml = _EXAMPLE.replace(_ONE, f'<pw:quorum expr="{quorum}"/>')
     assert set(check_bundle(_archive(xml)).forms) == {
         "draft",
@@ -87,8 +109,6 @@ def test_voting_step_accepts_all_and_one(quorum: str) -> None:
 @pytest.mark.parametrize(
     ("quorum", "code"),
     [
-        ('<pw:quorum expr="majority"/>', "unsupported_quorum"),
-        ('<pw:quorum expr="count(2)"/>', "unsupported_quorum"),
         ('<pw:quorum expr="all"/>' + _ONE, "conflicting_completion"),
     ],
 )
@@ -122,8 +142,7 @@ def test_starter_actor_is_accepted() -> None:
         (_ONE, _ONE * 2),
         (_ONE, _ONE + "unexpected"),
         (_ONE, "</extensionElements><extensionElements>"),
-        (_ONE, '<pw:quorum expr="majority"/>'),
-        (_ONE, '<pw:quorum expr="count(2)"/>'),
+        (_ONE, '<pw:quorum expr="count(0)"/>'),
         (_ONE, "<pw:quorum/>"),
         (_ONE, '<pw:quorum expr="all"/>' + _ONE),
         (_ONE, '<pw:completion expr="one"><pw:veto/></pw:completion>'),

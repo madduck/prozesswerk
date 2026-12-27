@@ -5,7 +5,7 @@ from datetime import datetime
 from uuid import UUID
 
 from ..db.runs import Activation, Event, Run, RunAppointee, Task
-from .bpmn import BPMN, PW, completion_rule, parse_bpmn
+from .bpmn import BPMN, PW, completion_rule, parse_bpmn, required
 from .director import replay
 from .forms import date_defaults, task_forms
 from .reverts import current, latest, restore, set_aside, undoes, undone_with
@@ -139,7 +139,7 @@ def compare(
                 _, expr = completion_rule(document, step)
                 if (p["completion_expr"], p["completion_result"]) != (
                     expr,
-                    len(members) if expr == "all" else 1,
+                    required(expr, len(members)),
                 ):
                     problems.add("completion")
                 waiting.update((aid, UUID(member)) for member in members)
@@ -271,7 +271,7 @@ def compare(
                 raise ValueError
             round_tasks = [o for o in assigned.values() if o.activation_id == parent]
             rule, expr = completion_rule(document, activation.step_id)
-            result = settle(rule, len(round_tasks) if expr == "all" else 1, round_tasks)
+            result = settle(rule, required(expr, len(round_tasks)) or 1, round_tasks)
             if result is None:
                 continue
             close = take("ActivationClosed")

@@ -1,5 +1,6 @@
 """Read the BPMN envelope and supported graph vocabulary before semantic checks."""
 
+import re
 from dataclasses import dataclass
 from xml.etree.ElementTree import Element, TreeBuilder
 from xml.parsers import expat
@@ -11,6 +12,8 @@ OUTCOME = f"{{{PW}}}outcome"
 BPMNDI = "http://www.omg.org/spec/BPMN/20100524/DI"
 DC = "http://www.omg.org/spec/DD/20100524/DC"
 DD = "http://www.omg.org/spec/DD/20100524/DI"
+# A rule with a number, such as `count(3)` or `percent(60)`.
+_COUNTED = re.compile(r"(count|percent)\(([1-9]\d{0,3})\)")
 _NODES = {
     "startEvent",
     "endEvent",
@@ -178,6 +181,24 @@ def completion_rule(document: Document, step: str) -> tuple[str, str]:
         return "quorum", vote.attrib["expr"]
     work = task.find(extensions + "completion")
     return "completion", "one" if work is None else work.attrib["expr"]
+
+
+def required(expr: str, actors: int) -> int | None:
+    """Return how many of the actors a completion or quorum rule needs.
+
+    The result can be more than there are, because a rule is never lowered silently
+    (ADR-0017). Returns None if the rule is not supported.
+    """
+    fixed = {"one": 1, "majority": actors // 2 + 1, "all": actors}
+    if expr in fixed:
+        return fixed[expr]
+    match = _COUNTED.fullmatch(expr)
+    if match is None:
+        return None
+    number = int(match[2])
+    if match[1] == "count":
+        return number
+    return (actors * number + 99) // 100 if number <= 100 else None
 
 
 def can_block(document: Document, step: str) -> bool:

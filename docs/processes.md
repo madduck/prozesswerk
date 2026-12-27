@@ -239,8 +239,7 @@ All extensions live in the `pw:` namespace inside `extensionElements`. These
 fragments show a panel voting on a proposal and a service publishing a document.
 The panel, tool and retry policy belong to this example. Several elements shown
 here are planned: `pw:close`, `pw:call`, `pw:retry` and `pw:onExhausted`.
-Deployment rejects them today. It accepts `pw:quorum` only with `one` or `all`,
-so it also rejects the `majority` shown here.
+Deployment rejects them today.
 
 ```xml
 <userTask id="review" name="Vote on proposal">
@@ -270,8 +269,8 @@ so it also rejects the `majority` shown here.
 | ---------------- | ------------------ | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pw:actor`       | User task          | Yes                               | Who may act. Only `source="participant"` works today. See Actor resolution.                                                                                                                                                                       |
 | `pw:form`        | User task          | No                                | JSON Schema for each actor's submission.                                                                                                                                                                                                          |
-| `pw:completion`  | Ordinary user task | No, default `one`                 | Built: `one` or `all` (ADR-0062). Other expressions are planned.                                                                                                                                                                                  |
-| `pw:quorum`      | Voting task        | Yes                               | Built: `one` or `all` (ADR-0062). Other expressions are planned.                                                                                                                                                                                  |
+| `pw:completion`  | Ordinary user task | No, default `one`                 | `one`, `majority`, `all`, `count(n)` or `percent(p)`. See Completing work.                                                                                                                                                                        |
+| `pw:quorum`      | Voting task        | Yes                               | As for `pw:completion`.                                                                                                                                                                                                                           |
 | `pw:veto`        | Voting task        | No, default not allowed           | Any actor may block the step. See Paths by outcome.                                                                                                                                                                                               |
 | `pw:close`       | User task          | No                                | Planned. Actors who may close the round early.                                                                                                                                                                                                    |
 | `pw:proxy`       | User task          | No, default not allowed           | Whether an administrator (ADR-0083) may complete a task for its actors. The owner (ADR-0041) is planned. Planned option `ownerAsActor` (default `forbid`) controls whether the owner may also do so for their own task; administrators never may. |
@@ -361,36 +360,35 @@ cancels any remaining tasks for that step, not other branches.
 
 Use `<pw:completion expr="one"/>` for ordinary work and `pw:quorum` instead for
 voting. A step declares one or the other, not both. Without either, one
-submission finishes the work. Planned: evaluate the CEL expression once per
-activation. Ordinary work records `count` without asking the actor to choose. A
+submission finishes the work. The engine applies the rule once, when the step
+opens. Ordinary work records `count` without asking the actor to choose. A
 voting step records `count` or, if allowed, `veto`.
 
-| Expression   | Meaning                                                                                 |
-| ------------ | --------------------------------------------------------------------------------------- |
-| `one`        | One actor.                                                                              |
-| `majority`   | Planned. More than half of the actors: 1 of 1, 2 of 3, 3 of 4.                          |
-| `all`        | Built for ordinary work (`pw:completion`) and voting (`pw:quorum`). Every actor counts. |
-| `count(n)`   | Planned. `n` different actors. Fails if there are fewer than `n` actors.                |
-| `percent(p)` | Planned. `p` per cent of the actors, rounded up.                                        |
-| `min(a, b)`  | Planned. Standard CEL minimum, for example `min(2, all)`.                               |
+| Expression   | Meaning                                                   |
+| ------------ | --------------------------------------------------------- |
+| `one`        | One actor.                                                |
+| `majority`   | More than half of the actors: 1 of 1, 2 of 3, 3 of 4.     |
+| `all`        | Every actor counts.                                       |
+| `count(n)`   | `n` different actors.                                     |
+| `percent(p)` | `p` per cent of the actors, rounded up.                   |
+| `min(a, b)`  | Planned. Standard CEL minimum, for example `min(2, all)`. |
 
-- Deployment accepts `one` or `all` for ordinary work and for a voting step.
-  Other expressions are rejected. Planned: the other helpers, with their literal
-  arguments checked at deploy time. `count(0)`, `percent(0)`, `percent(101)` and
-  negative counts are rejected.
-- Planned: the result must be an integer from 1 to the number of actors.
-  Otherwise the run parks with `InvalidCompletion` for work or `InvalidQuorum`
-  for voting.
+- These rules work for ordinary work and for voting steps. The engine reads them
+  itself. Other expressions, such as `min(a, b)`, wait for CEL (ADR-0056).
+- Deployment refuses anything else, and `count(0)`, `percent(0)` and
+  `percent(101)`, with `unsupported_completion` or `unsupported_quorum`.
+- If a step has fewer actors than `count(n)` needs, it cannot open. The rule is
+  not lowered (ADR-0017). Finishing the step before it, or starting the run, is
+  refused with `too_few_actors`. Planned: the run parks instead.
 - `StepActivated` records the actor list, the expression and the result.
 
 ## Voting steps
 
 Each actor named for a voting step (`pw:quorum`) casts one vote: `count` or,
-where `pw:veto` allows it, `veto`. With `expr="all"`, the round closes as `ok`
-on the last count, and the step completes and auto-advances. Until then the
-round stays open. With `expr="one"`, the first count closes it. There is no
-deadline, manual close or escalation yet. Planned: a step that requires
-confirmation after quorum (ADR-0040).
+where `pw:veto` allows it, `veto`. The round closes as `ok` with the last count
+that the rule needs, and the step completes and auto-advances. Until then the
+round stays open. There is no deadline, manual close or escalation yet. Planned:
+a step that requires confirmation after quorum (ADR-0040).
 
 - Auto-advance: reaching quorum closes the round and cancels outstanding tasks.
 - Confirmation: reaching quorum is recorded, and outstanding actors may still

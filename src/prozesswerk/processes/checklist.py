@@ -8,7 +8,7 @@ from xml.etree.ElementTree import Element
 
 from ..config.bundle import BundleConfig
 from ..notifications.templates import compile_template
-from .bpmn import BPMN, OUTCOME, PW, Document, parse_bpmn
+from .bpmn import BPMN, OUTCOME, PW, Document, parse_bpmn, required
 from .bundle import Bundle, read_bundle
 from .deadlines import check_deadlines
 from .forms import (
@@ -289,10 +289,11 @@ def check_bundle(raw: bytes) -> Checklist:
             if name == "webhook":
                 continue
             allowed.remove(name)
-            if name == "completion" and child.get("expr") not in ("all", "one"):
-                raise doc.error("unsupported_completion", child)
-            if name == "quorum" and child.get("expr") not in ("all", "one"):
-                raise doc.error("unsupported_quorum", child)
+            if (
+                name in ("completion", "quorum")
+                and required(child.get("expr", ""), 1) is None
+            ):
+                raise doc.error(f"unsupported_{name}", child)
             if name == "actor":
                 source = child.get("source")
                 if source == "field":

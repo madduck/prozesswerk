@@ -600,6 +600,7 @@ has the type `https://prozesswerk.example/problems/<name>`. Other errors use
 | `run_not_running`            | 409    | The run is cancelled or completed, so nothing more can be submitted or cancelled. A cancelled run cannot go back. |
 | `step_not_done`              | 409    | The run can go back only to a finished step. Read the progress again.                                             |
 | `step_has_no_actor`          | 409    | Nobody who could do the step again has an active account.                                                         |
+| `too_few_actors`             | 409    | The next step needs more people than are active. Add members, then try again.                                     |
 | `no_revert`                  | 409    | There is no revert left to undo.                                                                                  |
 | `work_since_revert`          | 409    | Someone has worked on a reopened step. An administrator can still undo the revert.                                |
 | `actor_inactive`             | 409    | A task would return to someone whose account is not active.                                                       |

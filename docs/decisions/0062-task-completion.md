@@ -46,3 +46,6 @@ event. Use these names from the first implementation, without aliases.
   and both checklist snapshots before implementing process persistence.
 - 2026-12-22: `pw:completion` now accepts `all` as well as `one`. `all` means
   every actor in the activation has submitted, as it does for the vote.
+- 2026-12-27: `majority`, `count(n)` and `percent(p)` are built, for work and
+  for votes. The engine reads these itself. CEL is needed only for other
+  expressions. A step with fewer actors than `count(n)` needs does not open.
