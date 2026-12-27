@@ -17,6 +17,7 @@ from sqlmodel import Session, SQLModel
 from prozesswerk.db.definitions import (
     ArchivedProcess,
     Definition,
+    DefinitionAsset,
     DefinitionDeclaredWebhook,
     DefinitionParticipant,
     DeploymentReceipt,
@@ -248,6 +249,19 @@ def _people_list(session: Session) -> None:
 
 def _archived_process(session: Session) -> None:
     session.add(ArchivedProcess(name="Draft"))
+    session.flush()
+
+
+def _timer_that_ends_its_step(session: Session) -> None:
+    timer = b'<boundaryEvent id="late" attachedToRef="write">'
+    session.add(
+        DefinitionAsset(
+            definition_id=_definition(session).id,
+            path="process.bpmn",
+            sha256="a" * 64,
+            content=timer,
+        )
+    )
     session.flush()
 
 
@@ -645,6 +659,12 @@ _GUARDS = [
         lambda db: _activation(db, deadline_at=NOW, escalation=0),
         "Cannot drop escalations",
         id="0048-waiting-strategies",
+    ),
+    pytest.param(
+        "0047",
+        _timer_that_ends_its_step,
+        "Cannot drop escalations",
+        id="0048-definitions",
     ),
     pytest.param(
         "0004",

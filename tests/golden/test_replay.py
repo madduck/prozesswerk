@@ -139,7 +139,11 @@ def test_replay_checks_each_escalation(process: Any) -> None:
         (first, {"action": "end"}),
         (first, {"position": None}),
         (second, {"position": 0}),
+        (second, {"position": 7}),
         (second, {"action": "none"}),
+        (second, {"action": "none", "position": None}),
+        # It opened with strategies, and stands as it did.
+        (first - 2, {"escalation": None}),
         # The first opening, and the one for the managers.
         (first - 2, {"escalation": 5}),
         (first - 2, {"deadline_at": "2026-02-01T00:00:00+00:00"}),

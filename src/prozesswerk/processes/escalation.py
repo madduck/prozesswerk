@@ -6,13 +6,16 @@ from collections.abc import Callable
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 from sqlmodel import Session, col, select
 
 from ..db.runs import Activation, Run
 from .execution import escalate
 
 logger = logging.getLogger(__name__)
+
+# One slow statement must hold up neither the other steps nor a shutdown.
+_PATIENCE = text("SET LOCAL statement_timeout = '10s'")
 
 
 def overdue(db: Session, at: datetime) -> list[UUID]:
@@ -33,20 +36,34 @@ def overdue(db: Session, at: datetime) -> list[UUID]:
     )
 
 
-def sweep(engine: Engine, at: datetime) -> None:
+def sweep(
+    engine: Engine,
+    at: datetime,
+    *,
+    stuck: set[UUID] | None = None,
+    stopping: Callable[[], bool] = lambda: False,
+) -> None:
     """Escalate every step that is due, each in a transaction of its own.
 
     A step that cannot escalate, for example because nobody could do what follows,
-    stays as it is. It is logged and tried again next time.
+    stays as it is and is tried again next time. `stuck` remembers these, so that
+    each is logged once.
     """
+    stuck = set() if stuck is None else stuck
     with Session(engine) as db:
         due = overdue(db, at)
+    stuck.intersection_update(due)
     for step in due:
+        if stopping():
+            return
         try:
             with Session(engine) as db, db.begin():
+                db.execute(_PATIENCE)
                 escalate(db, step, at)
         except Exception:  # One run must not stop the others.
-            logger.exception("Cannot escalate activation %s.", step)
+            if step not in stuck:
+                logger.exception("Cannot escalate activation %s.", step)
+            stuck.add(step)
 
 
 async def watch(
@@ -59,11 +76,18 @@ async def watch(
 
     The due dates are in the database, so nothing is lost while no server runs.
     """
+    stuck: set[UUID] = set()
+    away = False
     while not stop.is_set():
         try:
-            await asyncio.to_thread(sweep, engine, clock())
+            await asyncio.to_thread(
+                sweep, engine, clock(), stuck=stuck, stopping=stop.is_set
+            )
+            away = False
         except Exception:  # The database may be away for a while.
-            logger.exception("Cannot look for overdue steps.")
+            if not away:
+                logger.exception("Cannot look for overdue steps.")
+            away = True
         try:
             await asyncio.wait_for(stop.wait(), every)
         except TimeoutError:

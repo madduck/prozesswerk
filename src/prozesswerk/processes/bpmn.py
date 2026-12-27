@@ -248,7 +248,7 @@ def required(expr: str, actors: int) -> int | None:
 
 
 def allows(document: Document, step: str, option: str) -> bool:
-    """Tell whether a step declares `pw:veto`, `pw:note` or `pw:close` (ADR-0040)."""
+    """Tell whether a step declares an option such as `pw:veto` (ADR-0040)."""
     return any(
         node.get("id") == step
         and node.find(f"{{{BPMN}}}extensionElements/{{{PW}}}{option}") is not None
@@ -265,7 +265,11 @@ def outcomes(document: Document, step: str) -> list[str]:
     short = (
         allows(document, step, "note")
         or allows(document, step, "close")
-        or any(node.get("id") == clock_gateway(step) for node in document.process)
+        or any(
+            node.get("attachedToRef") == step
+            and node.get("cancelActivity", "true") != "false"
+            for node in document.process.findall(f"{{{BPMN}}}boundaryEvent")
+        )
     )
     blocked = allows(document, step, "veto")
     return ["ok"] + ["veto"] * blocked + ["expired"] * short

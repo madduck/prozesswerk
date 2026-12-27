@@ -5,7 +5,7 @@ ended stays recorded, so undoing the revert only removes the mark. Execution and
 replay share these functions and cannot drift.
 """
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from uuid import UUID
 
 from ..db.runs import Activation, Event, Run, Task
@@ -40,14 +40,20 @@ def returning(
     return [t for t in tasks if t.activation_id in marked and t.closed_seq == seq]
 
 
-def restore(activations: Iterable[Activation], tasks: Iterable[Task], seq: int) -> None:
-    """Remove the mark of the revert at ``seq``, and let its tasks wait again."""
+def restore(
+    activations: Iterable[Activation], tasks: Iterable[Task], seq: int
+) -> list[Activation]:
+    """Remove the mark of the revert at ``seq``, and let its tasks wait again.
+
+    Returns the activations that count again.
+    """
     for task in returning(activations, tasks, seq):
         task.status = "waiting"
         task.closed_seq = None
-    for activation in activations:
-        if activation.reverted_seq == seq:
-            activation.reverted_seq = None
+    restored = [a for a in activations if a.reverted_seq == seq]
+    for activation in restored:
+        activation.reverted_seq = None
+    return restored
 
 
 def undone_with(document: Document, step: str) -> set[str]:
@@ -124,15 +130,25 @@ def discards(
     revert: Event,
     activations: Iterable[Activation],
     tasks: Iterable[Task],
+    handovers: Collection[int],
 ) -> list[str]:
-    """Return the steps with work done since a revert, which undoing it sets aside."""
+    """Return the steps with work done since a revert, which undoing it sets aside.
+
+    `handovers` has the events that gave a step to other people. Work that was lost
+    like that since the revert counts too.
+    """
     affected = undone_with(document, str(revert.payload["target"]))
     worked = {t.activation_id for t in tasks if t.status == "submitted"}
     steps = {
-        step
-        for step, a in current(activations).items()
+        a.step_id
+        for a in activations
+        if (
+            a.reverted_seq is None
+            or a.reverted_seq in handovers
+            and a.reverted_seq > revert.seq
+        )
         # Someone may close a vote before anyone has answered.
-        if a.id in worked or a.close_reason == "manual_close"
+        and (a.id in worked or a.close_reason == "manual_close")
     }
     return [
         step.attrib["id"]

@@ -58,6 +58,12 @@ def _closure(reasons: str) -> None:
 def upgrade() -> None:
     """Record which strategy waits for a due date, and who only gets a step then."""
     op.add_column("activation", sa.Column("escalation", sa.Integer(), nullable=True))
+    op.add_column(
+        "activation",
+        sa.Column(
+            "opened_late", sa.Boolean(), nullable=False, server_default=sa.false()
+        ),
+    )
     op.create_check_constraint(
         "activation_escalation",
         "activation",
@@ -85,13 +91,19 @@ def downgrade() -> None:
     """Refuse to discard strategies that wait or have applied."""
     op.execute(
         "LOCK TABLE activation, definition_participant, event, "
-        "definition_declared_webhook IN ACCESS EXCLUSIVE MODE"
+        "definition_declared_webhook, definition_file IN ACCESS EXCLUSIVE MODE"
     )
     op.execute("""
         DO $$ BEGIN
             IF EXISTS (SELECT FROM event WHERE type = 'EscalationFired')
                 OR EXISTS (SELECT FROM activation WHERE escalation IS NOT NULL)
                 OR EXISTS (SELECT FROM definition_participant WHERE on_escalation)
+                -- A timer that ends its step, or any strategy.
+                OR EXISTS (
+                    SELECT FROM definition_file WHERE path = 'process.bpmn'
+                    AND encode(content, 'escape') ~
+                    '[:]escalation|boundaryEvent\\s(?![^>]*cancelActivity="false")'
+                )
             THEN
                 RAISE EXCEPTION 'Cannot drop escalations';
             END IF;
@@ -102,4 +114,5 @@ def downgrade() -> None:
     op.drop_column("definition_participant", "on_escalation")
     op.drop_index("activation_escalations", "activation")
     op.drop_constraint("activation_escalation", "activation", type_="check")
+    op.drop_column("activation", "opened_late")
     op.drop_column("activation", "escalation")

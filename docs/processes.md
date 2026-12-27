@@ -279,7 +279,7 @@ them today.
 | `pw:close`       | Voting task        | No                                | Who closes the vote: `source="starter"`, or `source="participant"` with `ref`. Without it, the vote closes by itself.                                                                                                                             |
 | `pw:proxy`       | User task          | No, default not allowed           | Whether an administrator (ADR-0083) may complete a task for its actors. The owner (ADR-0041) is planned. Planned option `ownerAsActor` (default `forbid`) controls whether the owner may also do so for their own task; administrators never may. |
 | `pw:advance`     | User task          | No, default `belowQuorum="false"` | Planned. Whether the process owner may close without quorum.                                                                                                                                                                                      |
-| `pw:escalation`  | Boundary timer     | No, repeatable                    | Planned. Strategy that fires when the timer does. See Escalation.                                                                                                                                                                                 |
+| `pw:escalation`  | Boundary timer     | No                                | What happens when the due date passes: a list of `pw:assign` with `source`, `ref` and `within` (ADR-0131). See Escalation.                                                                                                                        |
 | `pw:call`        | Service task       | Yes                               | Planned. Tool name and input expressions.                                                                                                                                                                                                         |
 | `pw:retry`       | Service task       | No, default `standard`            | Planned. Named retry policy. See Retry policies.                                                                                                                                                                                                  |
 | `pw:onExhausted` | Service task       | No, default `park`                | Planned. Where to go when retries run out.                                                                                                                                                                                                        |
@@ -534,7 +534,8 @@ run continues on the path from the timer:
   without one. The timer then needs one outgoing flow. It may lead back, as any
   path without approval may. With `cancelActivity="false"`, the last people keep
   the step, and the timer has no outgoing flow.
-- Each strategy applies once in a run. A step that a revert reopens stands as it
+- Each strategy applies once in a run. Undoing a revert also restores the
+  strategies as they were before it. A step that a revert reopens stands as it
   did. If its time has passed already, a handover applies at once, but the step
   does not end by itself.
 - A handover to nobody, or to fewer people than the step needs, is skipped.
@@ -1035,15 +1036,11 @@ version ever written.
 ## Non-goals for this version
 
 - Full BPMN 2.0 execution, and the element types outside the subset.
-- Message and signal events. Timer boundary events are supported for due dates.
+- Message and signal events. Timer boundary events are supported for due dates
+  and escalation.
 - Sub-processes, call activities and loops.
 - Notification channels other than email and webhook.
 - Automatic definition migration.
 - Delegation of votes to standing deputies (deferred).
 - Retention and erasure policy for form data. Redaction of missing data is
   supported.
-
-## Open questions
-
-- **Escalation strategy catalogue.** Pending (ADR-0022,
-  `0022-escalation-via-boundary-timers.md`).

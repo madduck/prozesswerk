@@ -29,10 +29,12 @@ from .bpmn import BPMN, PW, Document, allows, completion_rule, parse_bpmn, requi
 from .deadlines import (
     due_at,
     handed_over_at,
-    keep_open,
     next_strategy,
+    opens_late,
     past_due,
+    standing,
     strategies,
+    wait_again,
 )
 from .director import replay
 from .forms import (
@@ -303,19 +305,16 @@ def _opening(
     applied does not apply again (ADR-0125, ADR-0131).
     """
     step = node.attrib["id"]
-    before = [a for a in earlier if a.step_id == step]
-    if before:
-        last = max(before, key=lambda a: a.reverted_seq or 0)
+    last, position = standing(document, step, earlier)
+    if last is not None:
         source, chosen = last.actor_source, last.participant
         deadline = last.deadline_at
-        position = None if last.close_reason == "deadline" else last.escalation
     else:
         actor = node.find(f"{{{BPMN}}}extensionElements/{{{PW}}}actor")
         assert actor is not None
         source = actor.attrib["source"]
         chosen = participant or actor.get("ref") if source == "participant" else None
         deadline = due_at(document, step, at)
-        position = 0 if strategies(document, step) else None
     return _Opening(
         source, chosen, deadline, next_strategy(document, step, position, deadline, at)
     )
@@ -421,6 +420,7 @@ def _advance(
             date_defaults=date_defaults(document, forms.get(step), at, deadline),
             deadline_at=deadline,
             escalation=opening.escalation,
+            opened_late=opens_late(opening.escalation, deadline, at),
             closers=closers,
             caused_by_seq=cause,
             parent_activation_id=parent,
@@ -713,7 +713,10 @@ def undo_revert(
     last = reverts.latest(recorded)
     if last is None:
         raise RequestConflict("no_revert")
-    discarded = reverts.discards(document, last, activations, tasks)
+    handovers = db.exec(
+        select(Event.seq).where(Event.run_id == run.id, Event.type == "EscalationFired")
+    ).all()
+    discarded = reverts.discards(document, last, activations, tasks, handovers)
     if "Administrators" not in effective_groups(db, access.user_id):
         if last.actor_id != access.user_id:
             raise PermissionError("undo_not_allowed")
@@ -741,8 +744,7 @@ def undo_revert(
     reverts.set_aside(activations, tasks, steps, run.head_seq)
     # At most one open activation counts per step, so make room before restoring.
     db.flush()
-    reverts.restore(activations, tasks, last.seq)
-    keep_open(document, activations, at)
+    wait_again(document, reverts.restore(activations, tasks, last.seq), at)
     _resume(db, run, at, xml)
     return run
 
@@ -956,15 +958,20 @@ def _close(
         _send_back(db, run, at, xml, activation, target)
 
 
-def _locked(db: Session, activation_id: UUID) -> tuple[Run, Activation]:
-    """Lock the run of an activation, and read both as they are now."""
+def _locked(
+    db: Session, activation_id: UUID, *, wait: bool = True
+) -> tuple[Run | None, Activation]:
+    """Lock the run of an activation, and read both as they are now.
+
+    Without `wait`, there is no run if someone else is changing it.
+    """
     run = db.exec(
         select(Run)
         .join(Activation)
         .where(Activation.id == activation_id)
-        .with_for_update(of=Run)
+        .with_for_update(of=Run, skip_locked=not wait)
         .execution_options(populate_existing=True)
-    ).one()
+    ).one_or_none()
     return run, db.get_one(Activation, activation_id, populate_existing=True)
 
 
@@ -981,6 +988,7 @@ def close(
             read it.
     """
     run, activation = _locked(db, activation_id)
+    assert run is not None
     if access.user_id not in (activation.closers or ()):
         raise PermissionError("close_not_allowed")
     if run.status != "running":
@@ -1002,12 +1010,14 @@ def escalate(db: Session, activation_id: UUID, at: datetime) -> bool:
     """Apply the next strategy to a step whose due date has passed (ADR-0131).
 
     A strategy that hands the step to nobody, or to fewer people than it needs, is
-    skipped. If none is left, the step stays open. Return False if there is nothing
-    to do, because the step ended or changed in the meantime.
+    skipped. If none is left, the step stays open. So does a step that opened late,
+    because nobody had time for it. Return False if there is nothing to do now,
+    because the step ended or changed, or someone else is changing the run.
     """
-    run, activation = _locked(db, activation_id)
+    run, activation = _locked(db, activation_id, wait=False)
     if (
-        run.status != "running"
+        run is None
+        or run.status != "running"
         or activation.status != "open"
         or activation.reverted_seq is not None
         or not past_due(activation, at)
@@ -1022,6 +1032,8 @@ def escalate(db: Session, activation_id: UUID, at: datetime) -> bool:
     for position in range(activation.escalation, len(plan)):
         strategy = plan[position]
         if strategy is None:
+            if activation.opened_late:
+                break
             _event(
                 db, run, at, "EscalationFired", **about, action="end", position=position
             )

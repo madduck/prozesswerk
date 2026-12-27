@@ -215,6 +215,10 @@ class Activation(SQLModel, table=True):
     # The position of the strategy that applies at the due date. Null if the date
     # only informs, or nothing is left to do (ADR-0131).
     escalation: int | None = None
+    # Its time had passed when it opened, so it must not end by itself.
+    opened_late: bool = Field(
+        default=False, sa_column_kwargs={"server_default": sa.false()}
+    )
 
 
 class Task(SQLModel, table=True):

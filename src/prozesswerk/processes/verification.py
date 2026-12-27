@@ -7,11 +7,12 @@ from uuid import UUID
 from ..db.runs import Activation, Event, Run, RunAppointee, Task
 from .bpmn import BPMN, PW, allows, completion_rule, parse_bpmn, required
 from .deadlines import (
-    handed_over_at,
-    keep_open,
     next_strategy,
+    opens_late,
     past_due,
+    standing,
     strategies,
+    wait_again,
 )
 from .director import replay
 from .forms import date_defaults, task_forms
@@ -157,6 +158,10 @@ def compare(
                     raise ValueError
                 due = p.get("deadline_at")
                 deadline = datetime.fromisoformat(str(due)) if due else None
+                before, following = standing(document, step, opened.values())
+                waits_for = (
+                    None if p.get("escalation") is None else int(str(p["escalation"]))
+                )
                 opened[aid] = Activation(
                     id=aid,
                     run_id=run.id,
@@ -174,28 +179,30 @@ def compare(
                         document, forms.get(step), event.recorded_at, deadline
                     ),
                     deadline_at=deadline,
-                    escalation=None
-                    if (e := p.get("escalation")) is None
-                    else int(str(e)),
+                    escalation=waits_for,
+                    opened_late=opens_late(waits_for, deadline, event.recorded_at),
                     closers=[UUID(c) for c in closers]
                     if isinstance(closers, list)
                     else None,
                     caused_by_seq=cause.seq,
                     parent_activation_id=parent,
                 )
-                waits_for = opened[aid].escalation
-                if waits_for is not None and (
-                    waits_for not in range(len(strategies(document, step)))
-                    or next_strategy(
-                        document, step, waits_for, deadline, event.recorded_at
-                    )
-                    is None
-                ):
+                expected = handed or {
+                    "escalation": next_strategy(
+                        document, step, following, deadline, event.recorded_at
+                    ),
+                    # A step that opens again stands as it did.
+                    **(
+                        before.model_dump(
+                            include={"actor_source", "participant", "deadline_at"}
+                        )
+                        if before is not None
+                        else {}
+                    ),
+                }
+                if expected != opened[aid].model_dump(include=set(expected)):
                     raise ValueError
-                if handed is not None:
-                    if handed != opened[aid].model_dump(include=set(handed)):
-                        raise ValueError
-                    handed = None
+                handed = None
             if fresh:
                 if cause.payload["successors"] != [str(new[s]) for s in sorted(new)]:
                     raise ValueError
@@ -274,8 +281,11 @@ def compare(
                     cause.seq,
                 )
                 if last is not cause:
-                    restore(opened.values(), assigned.values(), last.seq)
-                    keep_open(document, opened.values(), cause.recorded_at)
+                    wait_again(
+                        document,
+                        restore(opened.values(), assigned.values(), last.seq),
+                        cause.recorded_at,
+                    )
                 rebuilt.status = "running"
                 rebuilt.completed_at = None
                 continue
@@ -292,16 +302,20 @@ def compare(
                     or activation.reverted_seq is not None
                 ):
                     raise ValueError
+                plan = strategies(document, activation.step_id)
+                left = range(activation.escalation or 0, len(plan))
                 if p["action"] == "none":
+                    may_end = any(plan[index] is None for index in left)
+                    if position is not None or may_end and not activation.opened_late:
+                        raise ValueError
                     activation.escalation = None
                     continue
-                plan = strategies(document, activation.step_id)
-                if not isinstance(position, int) or position < (
-                    activation.escalation or 0
-                ):
+                if not isinstance(position, int) or position not in left:
                     raise ValueError
                 strategy = plan[position]
-                if (strategy is None) != (p["action"] == "end"):
+                if (strategy is None) != (p["action"] == "end") or (
+                    strategy is None and activation.opened_late
+                ):
                     raise ValueError
                 if strategy is not None:
                     set_aside(
@@ -311,9 +325,6 @@ def compare(
                         "step_id": activation.step_id,
                         "actor_source": strategy.source,
                         "participant": strategy.participant,
-                        "deadline_at": handed_over_at(
-                            document, strategy, late.recorded_at
-                        ),
                         "escalation": position + 1
                         if position + 1 < len(plan)
                         else None,

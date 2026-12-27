@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from prozesswerk.processes.bpmn import DefinitionError
+from prozesswerk.processes.bpmn import DefinitionError, outcomes
 from prozesswerk.processes.checklist import check_bundle
 from prozesswerk.processes.deadlines import Handover, due_at, handed_to, strategies
 from prozesswerk.processes.forms import date_defaults
@@ -256,3 +256,39 @@ def test_a_vote_does_not_escalate() -> None:
     clock = _escalating(step="signoff") + _LATE.replace("due_draft", "due_signoff")
     with pytest.raises(DefinitionError, match="unsupported_expiry"):
         check_bundle(_bundle(clock, xml=vote))
+
+
+@pytest.mark.story("US-DES-04")
+@pytest.mark.parametrize("rule", ["quorum", "completion"])
+def test_a_rule_without_an_expression_is_refused(rule: str) -> None:
+    broken = _XML.replace("<pw:actor", f"<pw:{rule}/><pw:actor", 1)
+    assert broken.index(f"<pw:{rule}/>") > broken.index('id="draft"')
+    with pytest.raises(DefinitionError):
+        check_bundle(_bundle(_escalating() + _LATE, xml=broken))
+
+
+@pytest.mark.story("US-DES-04")
+@pytest.mark.parametrize("value", ["0", "no", ""])
+def test_a_timer_says_clearly_whether_it_ends_the_step(value: str) -> None:
+    clock = _escalating(event=f'cancelActivity="{value}"') + _LATE
+    with pytest.raises(DefinitionError, match="invalid_escalation"):
+        check_bundle(_bundle(clock))
+
+
+@pytest.mark.story("US-DES-04")
+def test_only_a_handover_names_someone() -> None:
+    ceo = '<pw:participant name="ceo" group="CEO"/></pw:participants>'
+    xml = _XML.replace("</pw:participants>", ceo)
+    clock = _escalating('source="participant" ref="ceo" within="PT2H"') + _LATE
+    assert handed_to(check_bundle(_bundle(clock, xml=xml)).document) == {"ceo"}
+    deliverable = xml.replace('recipient="starter"', 'recipient="ceo"')
+    checked = check_bundle(_bundle(clock, xml=deliverable))
+    assert handed_to(checked.document) == set()
+
+
+@pytest.mark.story("US-DES-04")
+def test_a_step_may_be_called_like_the_gateway_of_a_clock() -> None:
+    named = _XML.replace('"joe_task"', '"draft.clock"')
+    assert outcomes(check_bundle(_bundle("", xml=named)).document, "draft") == ["ok"]
+    with pytest.raises(DefinitionError):
+        check_bundle(_bundle(_escalating() + _LATE, xml=named))

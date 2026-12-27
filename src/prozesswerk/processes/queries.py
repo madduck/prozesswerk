@@ -94,7 +94,15 @@ def _declared_ahead(user_id: UUID) -> SelectOfScalar[UUID]:
     opened = exists().where(
         col(Activation.run_id) == col(Run.id),
         col(Activation.participant) == col(DefinitionParticipant.name),
-        col(Activation.reverted_seq).is_(None),
+        # A handover also sets an opening aside, but the step does not come back.
+        or_(
+            col(Activation.reverted_seq).is_(None),
+            exists().where(
+                col(Event.run_id) == col(Run.id),
+                col(Event.seq) == col(Activation.reverted_seq),
+                col(Event.type) == "EscalationFired",
+            ),
+        ),
     )
     return (
         select(Run.id)
@@ -304,6 +312,33 @@ def _handovers(
     }
 
 
+def _causes(
+    db: Session, activations: Iterable[Activation]
+) -> dict[UUID, tuple[UUID, int | None]]:
+    """Return the event that opened each step, before any handover.
+
+    The people who took over read why the step opened, as those before them did.
+    """
+    causes = {a.id: (a.run_id, a.caused_by_seq) for a in activations}
+    steps = {a.id: a.step_id for a in activations}
+    while handed := _handovers(db, set(causes.values())):
+        before = {
+            (a.run_id, a.reverted_seq, a.step_id): (a.run_id, a.caused_by_seq)
+            for a in db.exec(
+                select(Activation).where(
+                    tuple_(col(Activation.run_id), col(Activation.reverted_seq)).in_(
+                        handed
+                    )
+                )
+            )
+        }
+        causes = {
+            opened: before.get((*cause, steps[opened]), cause)
+            for opened, cause in causes.items()
+        }
+    return causes
+
+
 def _next_escalation(
     activation: Activation, plan: Sequence[Handover | None]
 ) -> Literal["assign", "end"] | None:
@@ -347,6 +382,7 @@ def _revert_views(
     document: Document,
     activations: Sequence[Activation],
     tasks: Sequence[Task],
+    handovers: Collection[int],
 ) -> list[schemas.RevertView]:
     """Describe each revert to one reader, with the reason only if it concerns them."""
     events = _revert_events(db, run.id)
@@ -359,8 +395,9 @@ def _revert_views(
     ended = {str(a.id): _shortfall(a) for a in activations}
     admin = "Administrators" in effective_groups(db, user_id)
     reads_all = user_id == run.starter_id or _oversight(db, user_id)
+    causes = _causes(db, activations)
     reopened = {
-        a.caused_by_seq
+        causes[a.id][1]
         for a in activations
         for task in tasks
         if task.activation_id == a.id and task.actor_id == user_id
@@ -374,7 +411,7 @@ def _revert_views(
         cause = blocked if isinstance(blocked, dict) else {}
         blocked_step = cause.get("step")
         discarded = (
-            reverts.discards(document, event, activations, tasks)
+            reverts.discards(document, event, activations, tasks, handovers)
             if event is last
             else []
         )
@@ -500,7 +537,9 @@ def progress(db: Session, user_id: UUID, run_id: UUID) -> schemas.RunProgress:
             and step not in current
             and any(step in way for way in ahead)
         ],
-        reverts=_revert_views(db, user_id, run, document, activations, tasks),
+        reverts=_revert_views(
+            db, user_id, run, document, activations, tasks, handovers
+        ),
         head_seq=run.head_seq,
     )
 
@@ -531,13 +570,12 @@ def _opened_unapproved(
     `led` has, for each run, the steps directly after each step and outcome.
     """
     activations = list(activations)
+    causes = _causes(db, activations)
     sent_back: dict[tuple[UUID, int | None], object] = {
         (event.run_id, event.seq): event.payload.get("blocked")
         for event in db.exec(
             select(Event).where(
-                tuple_(col(Event.run_id), col(Event.seq)).in_(
-                    {(a.run_id, a.caused_by_seq) for a in activations}
-                ),
+                tuple_(col(Event.run_id), col(Event.seq)).in_(set(causes.values())),
                 Event.type == "RunReverted",
             )
         )
@@ -550,7 +588,7 @@ def _opened_unapproved(
     ).all()
     found = {}
     for activation in activations:
-        cause = sent_back.get((activation.run_id, activation.caused_by_seq))
+        cause = sent_back.get(causes[activation.id])
         if isinstance(cause, dict):
             found[activation.id] = UUID(cause["activation_id"])
             continue
@@ -652,17 +690,17 @@ def _unapproved(
 
 def _returns(
     db: Session, rows: Sequence[tuple[Task, Activation, Run]]
-) -> dict[tuple[UUID, int | None], schemas.Returned]:
-    """Describe the reverts that opened these activations again."""
-    causes = {(run.id, a.caused_by_seq) for _, a, run in rows}
+) -> dict[UUID, schemas.Returned]:
+    """Describe the reverts that opened these activations again, by activation."""
+    causes = _causes(db, [activation for _, activation, _ in rows])
     events = db.exec(
         select(Event).where(
-            tuple_(col(Event.run_id), col(Event.seq)).in_(causes),
+            tuple_(col(Event.run_id), col(Event.seq)).in_(set(causes.values())),
             Event.type == "RunReverted",
         )
     ).all()
     people = _people(db, {event.actor_id for event in events if event.actor_id})
-    return {
+    returned = {
         (event.run_id, event.seq): schemas.Returned(
             by=people[event.actor_id],
             at=event.recorded_at,
@@ -670,6 +708,9 @@ def _returns(
         )
         for event in events
         if event.actor_id
+    }
+    return {
+        opened: returned[cause] for opened, cause in causes.items() if cause in returned
     }
 
 
@@ -822,7 +863,9 @@ def _task_views(
                 step_id=activation.step_id,
                 status=task.status,
                 deadline_at=activation.deadline_at,
-                next_escalation=_next_escalation(activation, label.strategies),
+                next_escalation=_next_escalation(activation, label.strategies)
+                if task.status == "waiting"
+                else None,
                 handed_over=(run.id, activation.caused_by_seq) in handovers,
                 head_seq=run.head_seq,
                 form=with_defaults(
@@ -831,7 +874,7 @@ def _task_views(
                 ),
                 time_zone=label.time_zone,
                 inputs=list(label.inputs),
-                returned=returns.get((run.id, activation.caused_by_seq)),
+                returned=returns.get(activation.id),
                 unapproved=unapproved.get(activation.id),
                 can_block=label.can_block,
                 can_abstain=label.can_abstain,

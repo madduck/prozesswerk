@@ -11,7 +11,7 @@ from xml.etree.ElementTree import Element
 from zoneinfo import ZoneInfo
 
 from ..db.runs import Activation
-from .bpmn import BPMN, PW, Document, clock_gateway, completion_rule
+from .bpmn import BPMN, PW, Document, allows, clock_gateway
 
 _B = f"{{{BPMN}}}"
 _ZONE = f"{{{PW}}}timeZone"
@@ -99,16 +99,13 @@ def strategies(document: Document, step: str) -> list[Handover | None]:
 
 
 def handed_to(document: Document) -> set[str]:
-    """Return the participants that only get a step if it is handed to them."""
-    given = {
-        node.attrib["ref"]
-        for node in document.process.findall(f"{_B}boundaryEvent/{_ASSIGN}")
-        if "ref" in node.attrib
-    }
-    actors = document.process.findall(
-        f"{_B}userTask/{_B}extensionElements/{{{PW}}}actor"
-    )
-    return given - {actor.get("ref") for actor in actors}
+    """Return the participants that nothing names but a handover."""
+    named: dict[bool, set[str | None]] = {True: set(), False: set()}
+    for node in document.process.iter():
+        if node.tag.startswith(f"{{{PW}}}"):
+            handover = node.tag == f"{{{PW}}}assign"
+            named[handover] |= {node.get("ref"), node.get("recipient")}
+    return {name for name in named[True] - named[False] if name is not None}
 
 
 def handed_over_at(document: Document, handover: Handover, at: datetime) -> datetime:
@@ -144,19 +141,36 @@ def past_due(activation: Activation, at: datetime) -> bool:
     )
 
 
-def keep_open(
-    document: Document, activations: Iterable[Activation], at: datetime
+def opens_late(position: int | None, deadline: datetime | None, at: datetime) -> bool:
+    """Tell whether a handover is due as soon as a step opens."""
+    return position is not None and deadline is not None and deadline <= at
+
+
+def standing(
+    document: Document, step: str, earlier: Iterable[Activation]
+) -> tuple[Activation | None, int | None]:
+    """Return the opening that a step continues, if any, and its next strategy.
+
+    A strategy that has applied does not apply again.
+    """
+    before = [a for a in earlier if a.step_id == step]
+    if not before:
+        return None, 0 if strategies(document, step) else None
+    last = max(before, key=lambda a: a.reverted_seq or 0)
+    return last, None if last.close_reason == "deadline" else last.escalation
+
+
+def wait_again(
+    document: Document, restored: Iterable[Activation], at: datetime
 ) -> None:
-    """Apply `next_strategy` to steps that wait again because a revert was undone."""
-    for activation in activations:
-        if activation.status == "open" and activation.reverted_seq is None:
+    """Treat steps that wait again after an undone revert as if they opened now."""
+    for activation in restored:
+        if activation.status == "open":
+            deadline = activation.deadline_at
             activation.escalation = next_strategy(
-                document,
-                activation.step_id,
-                activation.escalation,
-                activation.deadline_at,
-                at,
+                document, activation.step_id, activation.escalation, deadline, at
             )
+            activation.opened_late = opens_late(activation.escalation, deadline, at)
 
 
 def _check_strategies(
@@ -169,13 +183,15 @@ def _check_strategies(
             the clock does not match whether the timer ends its step.
     """
     step = event.attrib["attachedToRef"]
+    if event.get("cancelActivity", "true") not in ("true", "false"):
+        raise document.error("invalid_escalation", event)
     nodes = event.findall(_ASSIGN)
     ends = event.get("cancelActivity", "true") != "false"
     sources = [
         flow.get("sourceRef") for flow in document.process.findall(_B + "sequenceFlow")
     ]
     leads_on = event.attrib["id"] in sources
-    if (ends or nodes or leads_on) and completion_rule(document, step)[0] == "quorum":
+    if (ends or nodes or leads_on) and allows(document, step, "quorum"):
         raise document.error("unsupported_expiry", event)
     if leads_on or ends != (clock_gateway(step) in sources):
         raise document.error("invalid_escalation", event)

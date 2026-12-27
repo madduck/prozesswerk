@@ -32,13 +32,15 @@ are and whether a timer may have several.
 
 - A step that a revert reopens stands as it did: the same people, the same due
   date and the strategies that are left. This also stops a run whose path from
-  the timer leads back, because the list ends.
+  the timer leads back, because the list ends. Undoing a revert restores the
+  step as it was before, with its strategies: the detour does not count.
 - If the time of a step has passed already when it opens, a handover applies at
   once, because the new people get time of their own. A step never ends like
   that, because nobody could have done it. It stays open and overdue. The same
   holds for a fixed date before the start of the run.
 - A handover to nobody, or to fewer people than the step needs, is skipped. If
-  no strategy is left, the people who have the step keep it.
+  no strategy is left, the people who have the step keep it. This also holds for
+  a step that opened late, instead of ending it.
 
 ### Answers after the due date
 
@@ -65,7 +67,7 @@ Event order: `EscalationFired`, then either `StepActivated` or
 
 If the server is down, a step escalates late. If nobody can do what follows a
 step that ends, the step stays open and takes no answers. The server logs that
-and tries again.
+once and tries again.
 
 A step whose list is used up can wait for ever. The run shows it as overdue.
 

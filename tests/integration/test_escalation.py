@@ -11,8 +11,8 @@ from sqlalchemy import Engine, create_engine
 from sqlmodel import Session, select
 
 from prozesswerk.api.problems import problem_type
-from prozesswerk.db.identity import User
-from prozesswerk.db.runs import Activation, Event
+from prozesswerk.db.identity import Group, GroupMembership, Source, User
+from prozesswerk.db.runs import Activation, Event, Run, Task
 from prozesswerk.notifications.delivery import envelope
 from prozesswerk.processes import escalation
 from prozesswerk.processes.execution import escalate
@@ -325,9 +325,11 @@ def test_one_stuck_run_does_not_stop_the_others(
         ).one()
         later.escalation = None
     clock(hours=4)
+    stuck: set[UUID] = set()
     with caplog.at_level(logging.ERROR):
-        _sweep(run)
-    assert "Cannot escalate activation" in caplog.text
+        for _ in range(3):
+            escalation.sweep(api.engine, kickoff.NOW, stuck=stuck)
+    assert caplog.text.count("Cannot escalate activation") == 1
     assert _items(run, "check")[-1]["status"] == "open"
     with Session(api.engine) as db, db.begin():
         db.get_one(User, api.users["jane"].id).is_active = True
@@ -366,4 +368,144 @@ def test_the_server_watches_until_it_stops(
     assert _waiting(run) == ["emily"]
     away = create_engine("postgresql+psycopg://nobody@127.0.0.1:1/none")
     asyncio.run(exercise(away))
-    assert "Cannot look for overdue steps" in caplog.text
+    assert caplog.text.count("Cannot look for overdue steps") == 1
+
+
+_EMPTY = _ASSIGN.replace('"emily"', '"nobody"')
+
+
+@pytest.mark.story("US-DES-04")
+def test_a_late_step_does_not_end_when_nobody_can_take_over(
+    api: _Api,  # noqa: F811
+    clock: Any,
+) -> None:
+    """A step that ends must have been open while there was time."""
+    run = _started(api, _PROCESS.replace(_ASSIGN, _EMPTY))
+    run.back("jane", "draft")
+    clock(hours=5)
+    run.do("jane", "draft")
+    _sweep(run)
+    assert _waiting(run) == ["ben", "joe"]
+    assert run.state()["check"] == "open"
+    run.do("joe", "check")
+    run.do("ben", "check")
+    assert run.state()["publish"] == "open"
+
+
+@pytest.mark.story("US-DES-04")
+def test_an_undone_revert_does_not_end_a_step_that_nobody_takes_over(
+    api: _Api,  # noqa: F811
+    clock: Any,
+) -> None:
+    run = _started(api, _PROCESS.replace(_ASSIGN, _EMPTY))
+    run.back("jane", "draft")
+    clock(hours=5)
+    run.undo("jane")
+    _sweep(run)
+    assert run.state()["check"] == "open"
+    assert _waiting(run) == ["ben", "joe"]
+
+
+# Emily works at the same time as Joe and Ben, and nothing connects the two.
+_PARALLEL = _ONLY_END.replace(
+    'sourceRef="draft" targetRef="check"/>',
+    """sourceRef="draft" targetRef="split"/>
+    <parallelGateway id="split"/>
+    <sequenceFlow id="p1" sourceRef="split" targetRef="check"/>
+    <sequenceFlow id="p2" sourceRef="split" targetRef="price"/>
+    <userTask id="price" name="Price"><extensionElements>
+      <pw:actor source="participant" ref="emily"/>
+    </extensionElements></userTask>
+    <sequenceFlow id="p3" sourceRef="price" targetRef="quote"/>
+    <userTask id="quote" name="Quote"><extensionElements>
+      <pw:actor source="participant" ref="emily"/>
+    </extensionElements></userTask>
+    <sequenceFlow id="p4" sourceRef="quote" targetRef="quoted"/>
+    <endEvent id="quoted"/>""",
+)
+
+
+@pytest.mark.story("US-DES-04")
+def test_undoing_a_revert_leaves_other_branches_alone(
+    api: _Api,  # noqa: F811
+    clock: Any,
+) -> None:
+    run = _started(api, _PARALLEL)
+    run.do("emily", "price")
+    run.back("jane", "price")
+    clock(hours=5)
+    # The engine has not looked yet when Jane undoes that.
+    run.undo("jane")
+    _sweep(run)
+    assert run.state()["explain"] == "open"
+
+
+@pytest.mark.story("US-DES-04")
+def test_whoever_takes_over_reads_why_the_step_came_back(
+    api: _Api,  # noqa: F811
+    clock: Any,
+) -> None:
+    run = _started(api, _PROCESS)
+    run.do("joe", "check")
+    run.do("ben", "check")
+    run.back("jane", "check")
+    run.do("joe", "check")
+    # Joe has worked since, so Jane cannot undo it any more.
+    assert run.undo("jane", 409)["type"] == problem_type("work_since_revert")
+    clock(hours=4)
+    _sweep(run)
+    (task,) = run.client("emily", "GET", "tasks")["items"]
+    assert (task["returned"]["reason"], task["handed_over"]) == ("Wrong sum", True)
+    (revert,) = run.seen("emily")["reverts"]
+    assert revert["reason"] == "Wrong sum"
+    # His work is lost to the handover, and it still counts.
+    assert run.undo("jane", 409)["type"] == problem_type("work_since_revert")
+
+
+@pytest.mark.story("US-DES-04")
+def test_a_lost_step_opens_the_run_to_nobody_new(
+    api: _Api,  # noqa: F811
+    clock: Any,
+) -> None:
+    """Someone who joins the group after it lost the step has no part in the run."""
+    desk = """<pw:participant name="desk">
+          <pw:member person="joe"/><pw:member person="ben"/>
+        </pw:participant>"""
+    group = '<pw:participant name="desk" group="Finance"/>'
+    assert desk in _PROCESS
+    run = _started(api, _PROCESS.replace(desk, group))
+    clock(hours=4)
+    _sweep(run)
+    with Session(api.engine) as db, db.begin():
+        finance = db.exec(select(Group).where(Group.name == "Finance")).one()
+        db.add(
+            GroupMembership(
+                user_id=api.users["joe"].id, group_id=finance.id, source=Source.local
+            )
+        )
+    run.client("joe", "GET", f"runs/{run.id}", 404)
+    # Ben had the step, so he still sees the run. His task promises nothing.
+    assert run.client("ben", "GET", f"runs/{run.id}")["status"] == "running"
+    with Session(api.engine) as db:
+        lost = db.exec(
+            select(Task.id).where(Task.actor_id == api.users["ben"].id)
+        ).one()
+    assert run.client("ben", "GET", f"tasks/{lost}")["next_escalation"] is None
+
+
+@pytest.mark.story("US-DES-04")
+def test_a_run_that_someone_changes_waits_for_the_next_look(
+    api: _Api,  # noqa: F811
+    clock: Any,
+) -> None:
+    run = _started(api, _PROCESS)
+    clock(hours=4)
+    with Session(api.engine) as other, other.begin():
+        other.exec(select(Run).with_for_update()).all()
+        _sweep(run)
+    assert _waiting(run) == ["ben", "joe"]
+    # A server that stops does not start anything new.
+    escalation.sweep(api.engine, kickoff.NOW, stopping=lambda: True)
+    assert _waiting(run) == ["ben", "joe"]
+    _sweep(run)
+    assert _waiting(run) == ["emily"]
