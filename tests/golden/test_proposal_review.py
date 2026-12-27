@@ -1,10 +1,10 @@
-"""Golden run: a blocked vote sends the work back, and the next one passes (US-RUN-28)."""
+"""Golden run: a blocked vote sends the work back, and the next one passes (US-RUN-29)."""
 
 import pytest
 from inline_snapshot import snapshot
 
 
-@pytest.mark.story("US-RUN-28")
+@pytest.mark.story("US-RUN-29")
 def test_a_blocked_proposal_is_revised_and_published(process) -> None:
     run = process.deploy("proposal-review", groups={"Panel": ["mary", "ben", "joe"]})
     run.start(by="mary", at="09:00")

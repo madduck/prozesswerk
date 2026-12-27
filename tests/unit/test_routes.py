@@ -72,7 +72,7 @@ _FORWARD = _xml(
 )
 
 
-@pytest.mark.story("US-DES-13")
+@pytest.mark.story("US-DES-14")
 def test_paths_part_and_meet_again() -> None:
     check_bundle(_archive(_FORWARD))
     xml = _FORWARD.encode()
@@ -90,7 +90,7 @@ def test_paths_part_and_meet_again() -> None:
     assert replay(xml, history).ends == ("end",)
 
 
-@pytest.mark.story("US-DES-13")
+@pytest.mark.story("US-DES-14")
 def test_an_arrow_back_is_not_a_circle() -> None:
     """Both votes send the run back, the second one from a path of the first."""
     source = _xml(
@@ -113,7 +113,7 @@ def test_an_arrow_back_is_not_a_circle() -> None:
     assert [way.back for way in ways if way.back] == [("second", "draft")]
 
 
-@pytest.mark.story("US-DES-13")
+@pytest.mark.story("US-DES-14")
 def test_a_branch_can_be_redone_after_a_join() -> None:
     """Whatever branch a run takes first, both are done before the vote."""
     source = _xml(
@@ -136,7 +136,7 @@ def test_a_branch_can_be_redone_after_a_join() -> None:
 _PLAIN = ("start draft", "draft vote", "after_vote end ok")
 
 
-@pytest.mark.story("US-DES-13")
+@pytest.mark.story("US-DES-14")
 @pytest.mark.parametrize(
     ("steps", "flows", "code", "element"),
     [
@@ -252,7 +252,7 @@ def test_refused_paths(
     assert element in (None, error.value.element_id)
 
 
-@pytest.mark.story("US-DES-13")
+@pytest.mark.story("US-DES-14")
 def test_the_way_back_leads_to_a_step_that_was_done() -> None:
     """The run may have skipped `fix`, so nothing can send it back there."""
     source = _xml(
@@ -273,7 +273,7 @@ def test_the_way_back_leads_to_a_step_that_was_done() -> None:
     assert error.value.element_id == "f6"
 
 
-@pytest.mark.story("US-DES-13")
+@pytest.mark.story("US-DES-14")
 def test_a_step_takes_people_only_from_a_form_that_is_always_filled_in() -> None:
     chosen = 'source="field" step="{}" field="who"'
 
@@ -302,7 +302,7 @@ def test_a_step_takes_people_only_from_a_form_that_is_always_filled_in() -> None
             check_bundle(process(source))
 
 
-@pytest.mark.story("US-DES-13")
+@pytest.mark.story("US-DES-14")
 def test_too_many_independent_votes_are_refused() -> None:
     names = [f"v{number}" for number in range(9)]
     flows = [f"start {names[0]}"]

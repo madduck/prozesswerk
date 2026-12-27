@@ -271,7 +271,7 @@ people know when it should be done.
 - A form can suggest a date some days before the step is due.
 - A step that is reopened stays due when it was first due.
 
-**US-DES-13. Choosing the path by outcome.** As a designer, I draw where a run
+**US-DES-14. Choosing the path by outcome.** As a designer, I draw where a run
 goes when a step is approved and when it is blocked, so rejected work is revised
 or ends.
 
@@ -352,7 +352,7 @@ so that a concern is recorded or stops the step as the designer intended.
   When the round closes, any block makes the outcome `veto`, even if quorum was
   reached (ADR-0040).
 
-**US-RUN-28. Blocking a step.** As an actor, I block a step with a reason, so
+**US-RUN-29. Blocking a step.** As an actor, I block a step with a reason, so
 the run takes the path for that instead of going on.
 
 - I can block only where the step allows it, and must say why. I fill in no

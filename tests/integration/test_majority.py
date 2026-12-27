@@ -42,7 +42,7 @@ def test_the_third_of_five_approvals_ends_the_vote(
 
 
 @pytest.mark.story("US-RUN-03")
-@pytest.mark.story("US-RUN-28")
+@pytest.mark.story("US-RUN-29")
 def test_a_majority_does_not_outvote_a_block(api: _Api) -> None:  # noqa: F811
     run = _voting(api, "majority")
     run.answer("joe", _NO)
