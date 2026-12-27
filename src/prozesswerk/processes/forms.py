@@ -1,8 +1,9 @@
 """Validate embedded JSON Schema forms without fetching external resources."""
 
 import json
-from collections.abc import Collection, Mapping
-from datetime import datetime, timedelta
+import re
+from collections.abc import Collection, Iterator, Mapping
+from datetime import date, datetime, timedelta
 from functools import cache
 from urllib.parse import urlsplit
 from xml.etree.ElementTree import Element
@@ -21,6 +22,7 @@ PERSON = "x-pw-person"
 
 
 _DATE = "x-pw-default-date"
+_TIME = "x-pw-default-time"
 _READ_ONLY = "x-pw-read-only"
 _INTERNAL = "x-pw-internal"
 _DEFAULT_TYPES = ("string", "integer", "number", "boolean")
@@ -28,6 +30,11 @@ _ZONE = f"{{{PW}}}timeZone"
 _WEEK = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 _zones = cache(available_timezones)
 _formats = FormatChecker()
+# The names are from the OpenAPI registry. JSON Schema's own `time` and `date-time`
+# need seconds and an offset (ADR-0130).
+_CLOCK = "time-local"
+_DATE_TIME = "date-time-local"
+_HH_MM = re.compile(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]")
 
 
 def _is_link(value: object) -> bool:
@@ -57,21 +64,45 @@ def _is_link(value: object) -> bool:
 _formats.checks("uri")(_is_link)
 
 
+def _is_time(value: object) -> bool:
+    """Accept hours and minutes. A value that is not text has a separate error."""
+    return not isinstance(value, str) or _HH_MM.fullmatch(value) is not None
+
+
+def _is_date_time(value: object) -> bool:
+    """Accept a date and a time to the minute, joined by `T`."""
+    if not isinstance(value, str):
+        return True
+    day, _, time = value.partition("T")
+    return bool(_formats.conforms(day, "date")) and _is_time(time)
+
+
+_formats.checks(_CLOCK)(_is_time)
+_formats.checks(_DATE_TIME)(_is_date_time)
+
+
+def _subschemas(schema: object) -> Iterator[dict[str, object]]:
+    """Yield a checked schema and every schema inside it."""
+    pending: list[object] = [schema]
+    while pending:
+        schema = pending.pop()
+        if isinstance(schema, dict):
+            pending.extend(DRAFT202012.subresources_of(schema))
+            yield schema
+
+
 def check_links(doc: Document, forms: Mapping[str, dict[str, object]]) -> None:
     """Check link fields at deployment, not when reading old definitions."""
     for node in doc.process:
-        pending: list[object] = [forms.get(node.get("id", ""), {})]
-        while pending:
-            schema = pending.pop()
-            if not isinstance(schema, dict):
-                continue
-            pending.extend(DRAFT202012.subresources_of(schema))
+        for schema in _subschemas(forms.get(node.get("id", ""), {})):
             if schema.get("format") != "uri":
                 continue
             offered = [schema[key] for key in ("const", "default") if key in schema]
+            choices = schema.get("enum", [])
+            assert isinstance(choices, list)  # The schema was checked.
             if schema.get("type") != "string" or not all(
                 isinstance(value, str) and _is_link(value)
-                for value in [*offered, *schema.get("enum", [])]
+                for value in [*offered, *choices]
             ):
                 raise doc.error(_form_code(node), node)
 
@@ -99,21 +130,34 @@ def _form_code(node: Element) -> str:
     return "invalid_form" if node.tag == f"{{{BPMN}}}userTask" else "invalid_start_form"
 
 
+def time_zone(doc: Document) -> str | None:
+    """Return the zone that the dates and times of a process are in, if it names one."""
+    return doc.process.get(_ZONE)
+
+
 def check_dates(doc: Document, forms: Mapping[str, dict[str, object]]) -> None:
-    """Check date suggestions at deployment, not when reading old definitions."""
-    zone = doc.process.get(_ZONE)
+    """Check dates and times at deployment, not when reading old definitions.
+
+    A time is local to the process, so its form needs a time zone (ADR-0130).
+    """
+    zone = time_zone(doc)
     if zone is not None and zone not in _zones():
         raise doc.error("invalid_time_zone", doc.process)
     timed = timed_steps(doc)
     for node in doc.process:
-        fields = forms.get(node.get("id", ""), {}).get("properties")
+        form = forms.get(node.get("id", ""), {})
+        if zone is None and any(
+            schema.get("format") in (_CLOCK, _DATE_TIME) for schema in _subschemas(form)
+        ):
+            raise doc.error("invalid_time_zone", doc.process)
+        fields = form.get("properties")
         if not isinstance(fields, dict):
             continue
         code = _form_code(node)
         for field in fields.values():
             if not isinstance(field, dict):
                 continue
-            if _DATE not in field:
+            if not field.keys() & {_DATE, _TIME}:
                 if (
                     field.get("format") == "date"
                     and "default" in field
@@ -126,15 +170,25 @@ def check_dates(doc: Document, forms: Mapping[str, dict[str, object]]) -> None:
                 continue
             if zone is None:
                 raise doc.error("invalid_time_zone", doc.process)
-            rule = field[_DATE]
+            both = field.get("format") == _DATE_TIME
             if (
                 field.get("type") != "string"
-                or field.get("format") != "date"
-                or field["maxLength"] < 10
+                or not (both or field.get("format") == "date")
+                or field["maxLength"] < (16 if both else 10)
                 or field.keys() & {"default", "enum", PERSON, "$ref"}
-                or not isinstance(rule, dict)
-                or len(rule) != 1
             ):
+                raise doc.error(code, node)
+            if _TIME in field and not (
+                both and isinstance(field[_TIME], str) and _is_time(field[_TIME])
+            ):
+                raise doc.error(code, node)
+            if _DATE not in field:
+                continue
+            rule = field[_DATE]
+            # `default` needs both parts, so a fixed date without a time goes here.
+            if both and isinstance(rule, str) and _formats.conforms(rule, "date"):
+                continue
+            if not isinstance(rule, dict) or len(rule) != 1:
                 raise doc.error(code, node)
             key, value = next(iter(rule.items()))
             if not (
@@ -225,9 +279,10 @@ def date_defaults(
 ) -> dict[str, str] | None:
     """Resolve calendar offsets once per activation or start-form request.
 
-    ``due`` is when the step is due, for dates that count back from it.
+    ``due`` is when the step is due, for dates that count back from it. The result
+    has a time only if the field suggests one.
     """
-    zone = doc.process.get(_ZONE)
+    zone = time_zone(doc)
     fields = form.get("properties") if form else None
     if not zone or not isinstance(fields, dict):
         return None
@@ -237,7 +292,9 @@ def date_defaults(
         if isinstance(field, dict) and _DATE in field:
             rule = field[_DATE]
             start = anchor
-            if "days_before_deadline" in rule:
+            if isinstance(rule, str):
+                start, days = date.fromisoformat(rule), 0
+            elif "days_before_deadline" in rule:
                 assert due is not None  # Deployment checked that the step has one.
                 start = due.astimezone(ZoneInfo(zone)).date()
                 days = -rule["days_before_deadline"]
@@ -245,21 +302,32 @@ def date_defaults(
                 days = (_WEEK.index(rule["next_weekday"]) - anchor.weekday()) % 7 or 7
             else:
                 days = rule["days_from_activation"]
-            result[name] = (start + timedelta(days=days)).isoformat()
+            day = (start + timedelta(days=days)).isoformat()
+            result[name] = f"{day}T{field[_TIME]}" if _TIME in field else day
     return result or None
 
 
 def with_defaults(
     form: dict[str, object] | None, defaults: dict[str, str] | None
 ) -> dict[str, object] | None:
-    """Replace rules with literals without changing a shared task schema."""
+    """Replace rules with literals without changing a shared task schema.
+
+    A date without its time is not a whole answer. It stays a suggestion for the
+    date part instead of a `default`, which a submission would store.
+    """
     if not defaults:
         return form
     assert form and isinstance(form["properties"], dict)
     fields = form["properties"].copy()
-    for name, day in defaults.items():
-        fields[name] = {**fields[name], "default": day}
-        del fields[name][_DATE]
+    for name, value in defaults.items():
+        field = fields[name].copy()
+        if field["format"] == _DATE_TIME and _TIME not in field:
+            field[_DATE] = value
+        else:
+            field["default"] = value
+            del field[_DATE]
+            field.pop(_TIME, None)
+        fields[name] = field
     return {**form, "properties": fields}
 
 

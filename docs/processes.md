@@ -555,6 +555,34 @@ Task forms use the date when the step starts. Start forms use the request date.
 The actor can edit or clear the suggestion. If the client leaves the field out,
 the engine stores the suggestion (ADR-0126).
 
+### Times (ADR-0130)
+
+A string field asks for a date, a time or both. The `format` decides which:
+
+| `format`            | Value                                  | `maxLength` |
+| ------------------- | -------------------------------------- | ----------- |
+| `"date"`            | `YYYY-MM-DD`, such as `2028-02-29`     | 10          |
+| `"time-local"`      | `HH:MM`, such as `09:30`               | 5           |
+| `"date-time-local"` | `YYYY-MM-DDTHH:MM`, `2028-02-29T09:30` | 16          |
+
+Times use the 24-hour clock and have no seconds. They are in the time zone of
+the process, so a form with a time needs `pw:timeZone`. Without it, deployment
+fails with `invalid_time_zone`. The engine stores the text and does not check
+whether the clocks skip that time.
+
+To suggest a time, use `"default": "09:30"`. To suggest a fixed date and time,
+use `"default": "2028-02-29T09:30"`. A top-level `date-time-local` field can
+suggest each part separately instead:
+
+- `"x-pw-default-time": "09:30"` suggests the time.
+- `"x-pw-default-date"` suggests the date. It takes the rules above, or a fixed
+  date such as `"2028-02-29"`.
+
+If the field has both, they form one suggestion, and the engine stores it if the
+client leaves the field out. If it has only one, the client shows that part and
+the person adds the other. The engine then stores nothing for a field that is
+left out.
+
 ### Defaults and fixed values (ADR-0126)
 
 A top-level `string`, `integer`, `number` or `boolean` field may carry a

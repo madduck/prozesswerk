@@ -28,7 +28,7 @@ from .bpmn import BPMN, PW, parse_bpmn
 from .bundle import add_files
 from .checklist import Checklist, check_bundle
 from .execution import startable
-from .forms import date_defaults, start_form, with_defaults
+from .forms import date_defaults, start_form, time_zone, with_defaults
 from .participants import bind_participants
 from .queries import candidates
 
@@ -276,6 +276,7 @@ def _views(
         participants[participant.definition_id][participant.name] = participant.kind
     forms: dict[UUID, dict[str, object] | None] = {}
     icons: dict[UUID, str | None] = {}
+    zones: dict[UUID, str | None] = {}
     for definition_id, content in db.exec(
         select(DefinitionAsset.definition_id, DefinitionAsset.content).where(
             col(DefinitionAsset.definition_id).in_(ids),
@@ -288,6 +289,7 @@ def _views(
         forms[definition_id] = with_defaults(
             form, date_defaults(doc, form, anchors[definition_id])
         )
+        zones[definition_id] = time_zone(doc)
         icon = doc.process.find(f"{{{BPMN}}}extensionElements/{{{PW}}}icon")
         icons[definition_id] = icon.get("name") if icon is not None else None
     return [
@@ -299,6 +301,7 @@ def _views(
                 "participants": participants[row.id],
                 "start_form": forms[row.id],
                 "icon": icons[row.id],
+                "time_zone": zones[row.id],
             }
         )
         for row in rows

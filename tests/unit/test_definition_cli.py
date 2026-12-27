@@ -23,6 +23,7 @@ VIEW = {
     "participants": {"reviewer": "person"},
     "start_form": None,
     "icon": None,
+    "time_zone": None,
     "candidates": {"responsible": [{"id": ID, "display_name": "Emily"}]},
     "unbound_webhooks": None,
 }

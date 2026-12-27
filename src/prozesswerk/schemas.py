@@ -93,6 +93,8 @@ class DefinitionView(BaseModel):
     start_form: dict[str, object] | None
     # The Lucide name the process declares, or null (ADR-0121).
     icon: str | None
+    # The IANA zone of every time in its forms, or null (ADR-0130).
+    time_zone: str | None
     # Filled only for a caller who may start this version (ADR-0110).
     candidates: dict[str, list[Person]] = Field(default_factory=dict)
     # Declared webhooks it cannot use. Only the answer to a deployment has them.
@@ -368,6 +370,8 @@ class TaskView(BaseModel):
     deadline_at: AwareDatetime | None
     head_seq: int
     form: dict[str, object] | None
+    # The IANA zone of every time in the form, or null (ADR-0130).
+    time_zone: str | None
     inputs: list[InputRef]
     # Set if a revert opened this step again.
     returned: "Returned | None" = None

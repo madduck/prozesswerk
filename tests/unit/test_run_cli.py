@@ -48,6 +48,7 @@ TASK = {
     "status": "waiting",
     "head_seq": 3,
     "form": None,
+    "time_zone": None,
     "inputs": [{"step": "draft", "field": "summary"}],
     "returned": None,
     "previous": None,

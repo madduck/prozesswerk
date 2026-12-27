@@ -77,3 +77,41 @@ def test_replay_agrees_with_suggested_dates(
     with Session(api.engine) as db, db.begin():
         db.exec(select(Activation)).one().date_defaults = {"summary": "2030-01-01"}
     assert api("alice", "GET", f"runs/{run}/replay")["mismatches"] == ["activations"]
+
+
+@pytest.mark.story("US-DES-02")
+def test_a_time_comes_with_the_zone_it_is_in(
+    api: kickoff._Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Readers learn the zone, and a date rule with a time makes one default."""
+    field = {
+        "type": "string",
+        "format": "date-time-local",
+        "maxLength": 16,
+        "x-pw-default-date": {"days_from_activation": 2},
+        "x-pw-default-time": "09:30",
+    }
+    plain = api("jane", "POST", "definitions", upload=kickoff._bundle(variant="plain"))
+    assert plain["time_zone"] is None
+    xml = kickoff._EXAMPLE.replace(
+        "<process ", '<process pw:timeZone="Europe/Berlin" '
+    ).replace('{"type": "string", "maxLength": 4096}', json.dumps(field), 1)
+    monkeypatch.setattr(kickoff, "_EXAMPLE", xml)
+    bundle = kickoff._bundle(
+        form={"type": "object", "properties": {"at": field}}, variant="times"
+    )
+    definition = api("jane", "POST", "definitions", upload=bundle)
+    assert definition["time_zone"] == "Europe/Berlin"
+    assert definition["start_form"]["properties"]["at"]["default"] == "2026-12-17T09:30"
+    refused = api(
+        "jane",
+        "POST",
+        "runs",
+        422,
+        body={"definition_id": definition["id"], "kickoff": {"at": "2026-12-17"}},
+    )
+    assert refused["fields"] == {"at": "format"}
+    api("jane", "POST", "runs", body={"definition_id": definition["id"]})
+    (task,) = api("jane", "GET", "tasks")["items"]
+    assert task["time_zone"] == "Europe/Berlin"
+    assert task["form"]["properties"]["summary"]["default"] == "2026-12-17T09:30"

@@ -23,7 +23,7 @@ from ..db.runs import Activation, Event, Run, RunAppointee, Task, closes
 from . import cursors, reverts
 from .bpmn import BPMN, PW, Document, allows, completion_rule, parse_bpmn
 from .execution import active_members
-from .forms import PERSON, POOL, task_forms, with_defaults
+from .forms import PERSON, POOL, task_forms, time_zone, with_defaults
 from .graph import steps_in_order
 from .routes import led_to, routes
 from .verification import compare
@@ -707,6 +707,7 @@ class _Label(NamedTuple):
     can_abstain: bool = False
     # The steps directly after it, for each outcome without approval.
     led_to: Mapping[str, Collection[str]] = {}
+    time_zone: str | None = None
 
 
 def _definitions(
@@ -745,6 +746,7 @@ def _definitions(
                 allows(doc, step.attrib["id"], "veto"),
                 allows(doc, step.attrib["id"], "note"),
                 led.get(step.attrib["id"], {}),
+                time_zone(doc),
             )
     return forms, labels
 
@@ -774,6 +776,7 @@ def _task_views(
                     forms[run.definition_id].get(activation.step_id),
                     activation.date_defaults,
                 ),
+                time_zone=label.time_zone,
                 inputs=list(label.inputs),
                 returned=returns.get((run.id, activation.caused_by_seq)),
                 unapproved=unapproved.get(activation.id),

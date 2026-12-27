@@ -117,14 +117,14 @@ the same way.
 Deploy and show return `id`, `name`, `version`, `bundle_hash`, `start_kind`,
 `start_ref` (the participant name or null for `any_authenticated`),
 `participants` (participant names mapped to kinds), `start_form` (the start form
-schema, or null) and `icon` (the Lucide name from the process, or null;
-ADR-0121). `candidates` lists the active members that each people field of the
-start form offers. It is filled with `startable=true`, and when you show one
-version that you may start. Otherwise it is empty (ADR-0110). List returns these
-records in `items` with `next_cursor`. Repacking the files of the latest version
-returns that version. Deploying the files of an older version creates a new
-version, which restores them (ADR-0014). Reusing an unexpired key for different
-files returns 409. The server checks membership of `Designers` or
+schema, or null), `icon` (the Lucide name from the process, or null; ADR-0121)
+and `time_zone` (ADR-0130). `candidates` lists the active members that each
+people field of the start form offers. It is filled with `startable=true`, and
+when you show one version that you may start. Otherwise it is empty (ADR-0110).
+List returns these records in `items` with `next_cursor`. Repacking the files of
+the latest version returns that version. Deploying the files of an older version
+creates a new version, which restores them (ADR-0014). Reusing an unexpired key
+for different files returns 409. The server checks membership of `Designers` or
 `Administrators` on every upload.
 
 An administrator archives a process in all its versions with
@@ -139,6 +139,13 @@ Schema `default` in `YYYY-MM-DD` form (ADR-0113). A definition GET uses the
 request date. The deployment response uses the version’s deployment date. Tasks
 use the stored suggestions for that activation. The XML and bundle keep the
 original rules.
+
+`time_zone` on definitions and tasks is the process’s IANA time zone, or null.
+Show it next to each time in a form. Every `time-local` and `date-time-local`
+value is in that zone (ADR-0130). If a `date-time-local` field suggests both
+parts, they arrive as one `default`. If it suggests only one, the form keeps
+`x-pw-default-date` as a `YYYY-MM-DD` date or `x-pw-default-time` as `HH:MM`.
+Prefill that part only.
 
 A submission or kickoff that leaves out a field with a `default` stores that
 default. Send null for a field that the person cleared. It then stays

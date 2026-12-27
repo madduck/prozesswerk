@@ -176,6 +176,9 @@ submits in JSON Schema, so the form and its validation come from one source.
 - I can suggest a fixed date, a calendar offset or the next weekday. Everyone
   sees the same suggestion for one activation. A start form uses the request
   date. The actor can change or clear the suggestion.
+- I can ask for a date, a time in hours and minutes, or both, and suggest each
+  part separately. Times are in the time zone of the process, and the form names
+  it. A process without a time zone cannot ask for a time (ADR-0130).
 
 **US-DES-03. Changing a process.** As a designer, I deploy a changed process
 without affecting runs already running.
