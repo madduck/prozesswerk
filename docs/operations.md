@@ -237,32 +237,15 @@ The superuser password cannot be changed this way: change it in the database and
 in `.env` together.
 
 To create the first administrator, run `pwk admin bootstrap NAME` in the `api`
-container. To upgrade, take a backup, then rebuild and start the stack. The
-migration runs before the new API starts.
+container. The migration runs before the new API starts.
 
 ## Migrations
 
 - Alembic. Downgrades exist for development and tests. Production is
   forward-only. A downgrade that would drop data refuses while that data exists.
   A production rollback is a restore from backup.
-- Expand then contract. A change that breaks the previous API or worker is split
-  across two releases.
 - A migration sets the application role's grants, including the absence of
   update and delete on the event, data and system log tables (ADR-0060).
-- Every migration is tested against a copy of the previous schema.
-
-## Upgrade order
-
-1. Take a backup, and confirm it restores (see Backup).
-2. Run migrations as a one-shot job, to head.
-3. Once a worker exists (planned), start the new worker and stop the old one
-   once its in-flight jobs finish. PgQueuer leases make a stopped worker's
-   unfinished jobs available to the new one.
-4. Start the new API, and stop the old one.
-5. Run the smoke test: start a run, complete a step, check the event log.
-
-Old and new versions must coexist for the duration of the upgrade. That is the
-expand rule above, and it is why migrations run before either process changes.
 
 ## Backup and restore
 
