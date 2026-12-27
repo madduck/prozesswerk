@@ -298,6 +298,11 @@ def test_t14_cli_covers_api_and_rotates(
     stopped = command("runs", "cancel", cancelled_id, "--reason", "Mistaken start")
     assert stopped["status"] == "cancelled"
     assert command("runs", "archive", cancelled_id)["status"] == "archived"
+    hidden = runner.invoke(
+        app, ["definitions", "archive", "Draft"], catch_exceptions=False
+    )
+    assert (hidden.exit_code, hidden.output) == (0, "")
+    assert command("definitions", "list")["items"] == []
     assert runner.invoke(app, ["auth", "logout"], catch_exceptions=False).exit_code == 0
     assert not token_file.exists()
     with Session(app_database) as db:

@@ -12,8 +12,9 @@ and ADR-0012 for CLI coverage.
   (ADR-0019).
 - All clients must send `X-Prozesswerk-Request: 1` on POST, PUT, PATCH and
   DELETE.
-- Outside `/auth`, POST requests require `Idempotency-Key`. Use a UUID unless
-  noted otherwise. Receipts expire after the configured retention period.
+- Outside `/auth`, POST requests that change data require `Idempotency-Key`,
+  except `POST /definitions/archive`, which can be repeated safely. Use a UUID
+  unless noted otherwise. Receipts expire after the configured retention period.
 - API errors use `application/problem+json` (RFC 9457). Branch on `type`. See
   [Problem types](#problem-types).
 - Lists take `limit` (1–200, default 50) and `cursor`, and return `items` and
@@ -126,6 +127,13 @@ version, which restores them (ADR-0014). Reusing an unexpired key for different
 files returns 409. The server checks membership of `Designers` or
 `Administrators` on every upload.
 
+An administrator archives a process in all its versions with
+`POST /definitions/archive` and the body `{"name": "Team sign-off"}`. The answer
+is 204, also if the process is archived already. Archived processes are not
+listed and cannot be started, but each version can still be read by its ID, and
+runs in progress continue. `GET /definitions?archived=true` lists only them.
+Deploying the process again restores it (ADR-0128).
+
 For date fields, `start_form` and task `form` return a suggested date as a JSON
 Schema `default` in `YYYY-MM-DD` form (ADR-0113). A definition GET uses the
 request date. The deployment response uses the version’s deployment date. Tasks
@@ -155,16 +163,17 @@ names its declaration. The engine reports the first error only.
 `definitions deploy` and `definitions validate` write these diagnostic fields as
 JSON to standard error and exit with status 1.
 
-| Method and path                 | Purpose                                                                                                                                                                                                               | Who                           | CLI                      |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ------------------------ |
-| `POST /definitions`             | Deploys a checklist ZIP with BPMN, templates and assets (ADR-0048), or a plain BPMN file (ADR-0088). The BPMN includes the start rule (ADR-0035).                                                                     | `Designers`, `Administrators` | `definitions deploy`     |
-| `GET /definitions`              | Lists versions by deployment time, newest first. With `startable=true`, lists only the latest version of each name that the caller may start (ADR-0079), with `candidates` for its start form (ADR-0110).             | Any authenticated user        | `definitions list`       |
-| `GET /definitions/{id}`         | One definition, with its start rule and declared participants, and `candidates` if the caller may start it (ADR-0110).                                                                                                | Any authenticated user        | `definitions show`       |
-| `GET /definitions/{id}/summary` | **Planned:** each step with its actor source, form, retry and escalation summary, and any unsupported element (US-DIS-02).                                                                                            | Any authenticated user        | `definitions summary`    |
-| `GET /definitions/{id}/xml`     | The deployed `process.bpmn` as XML (ADR-0084).                                                                                                                                                                        | `Designers`, `Administrators` | `definitions show --xml` |
-| `GET /definitions/{id}/bundle`  | The deployed bundle as a ZIP, with every stored file (ADR-0084). Browser download; no CLI command yet.                                                                                                                | `Designers`, `Administrators` | —                        |
-| `GET /directory`                | Lists active logins (`provider`, `subject`, `display_name`) and every group with the logins of its members, for choosing participants (ADR-0114). `include_inactive=true` adds deactivated accounts. No sign-in data. | `Designers`, `Administrators` | `directory list`         |
-| `POST /definitions/validate`    | Validates a bundle or a plain BPMN file as a deployment does, and stores nothing. Used by the modeler (ADR-0033).                                                                                                     | `Designers`, `Administrators` | `definitions validate`   |
+| Method and path                 | Purpose                                                                                                                                                                                                                                                                                       | Who                           | CLI                      |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ------------------------ |
+| `POST /definitions`             | Deploys a checklist ZIP with BPMN, templates and assets (ADR-0048), or a plain BPMN file (ADR-0088). The BPMN includes the start rule (ADR-0035).                                                                                                                                             | `Designers`, `Administrators` | `definitions deploy`     |
+| `GET /definitions`              | Lists versions by deployment time, newest first. With `startable=true`, lists only the latest version of each name that the caller may start (ADR-0079), with `candidates` for its start form (ADR-0110). Archived processes are left out, unless `archived=true` lists only them (ADR-0128). | Any authenticated user        | `definitions list`       |
+| `GET /definitions/{id}`         | One definition, with its start rule and declared participants, and `candidates` if the caller may start it (ADR-0110).                                                                                                                                                                        | Any authenticated user        | `definitions show`       |
+| `GET /definitions/{id}/summary` | **Planned:** each step with its actor source, form, retry and escalation summary, and any unsupported element (US-DIS-02).                                                                                                                                                                    | Any authenticated user        | `definitions summary`    |
+| `GET /definitions/{id}/xml`     | The deployed `process.bpmn` as XML (ADR-0084).                                                                                                                                                                                                                                                | `Designers`, `Administrators` | `definitions show --xml` |
+| `GET /definitions/{id}/bundle`  | The deployed bundle as a ZIP, with every stored file (ADR-0084). Browser download; no CLI command yet.                                                                                                                                                                                        | `Designers`, `Administrators` | —                        |
+| `GET /directory`                | Lists active logins (`provider`, `subject`, `display_name`) and every group with the logins of its members, for choosing participants (ADR-0114). `include_inactive=true` adds deactivated accounts. No sign-in data.                                                                         | `Designers`, `Administrators` | `directory list`         |
+| `POST /definitions/archive`     | Archives a process in all its versions, so that it is not listed and cannot be started (ADR-0128).                                                                                                                                                                                            | `Administrators`              | `definitions archive`    |
+| `POST /definitions/validate`    | Validates a bundle or a plain BPMN file as a deployment does, and stores nothing. Used by the modeler (ADR-0033).                                                                                                                                                                             | `Designers`, `Administrators` | `definitions validate`   |
 
 ## Guest tasks (planned)
 
@@ -611,6 +620,7 @@ has the type `https://prozesswerk.example/problems/<name>`. Other errors use
 | `already_submitted`          | 409    | You already submitted this task.                                                                              |
 | `activation_closed`          | 409    | The step closed before your submission, for example another member signed off.                                |
 | `superseded_definition`      | 409    | A newer version of the definition exists. Start the latest one.                                               |
+| `process_archived`           | 409    | The process is archived. Deploy it again to restore it (ADR-0128).                                            |
 | `base_superseded`            | 409    | Someone deployed a newer version than the one you edited. Compare your changes with it (ADR-0108).            |
 | `process_exists`             | 409    | A process with this name exists, and `base=none` asked for a new one (ADR-0108).                              |
 | `username_taken`             | 409    | An account with this username exists.                                                                         |

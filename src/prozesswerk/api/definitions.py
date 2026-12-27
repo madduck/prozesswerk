@@ -29,7 +29,7 @@ from ..processes import deployment
 from ..processes.bpmn import DefinitionError
 from ..processes.bundle import BPMN_MEDIA_TYPES, BundleError, archive_for_upload
 from ..processes.participants import UnknownParticipant
-from ..schemas import DefinitionPage, DefinitionView
+from ..schemas import ArchiveProcess, DefinitionPage, DefinitionView
 from .authentication import Authentication
 from .problems import problem_type, problems
 
@@ -124,6 +124,22 @@ def register_definitions(
         with _rejections(), Session(engine) as db:
             deployment.validate(db, access.user_id, archive, base)
 
+    @app.post(
+        "/api/v1/definitions/archive",
+        status_code=204,
+        responses=problems(401, 403, 404, 422),
+    )
+    def archive_process(
+        body: ArchiveProcess, access: Annotated[Access, Depends(current)]
+    ) -> None:
+        with Session(engine) as db, db.begin():
+            try:
+                deployment.archive(db, access.user_id, body.name, clock())
+            except PermissionError:
+                raise HTTPException(403) from None
+            except LookupError:
+                raise HTTPException(404) from None
+
     @app.get("/api/v1/definitions", responses=problems(401, 422))
     def catalogue(
         response: Response,
@@ -131,12 +147,18 @@ def register_definitions(
         limit: Annotated[int, Query(ge=1, le=200)] = 50,
         cursor: UUID | None = None,
         startable: bool = False,
+        archived: bool = False,
     ) -> DefinitionPage:
         response.headers["Cache-Control"] = "no-store"
         with Session(engine) as db:
             try:
                 return deployment.page(
-                    db, limit, cursor, access.user_id if startable else None, at=clock()
+                    db,
+                    limit,
+                    cursor,
+                    access.user_id if startable else None,
+                    at=clock(),
+                    archived=archived,
                 )
             except ValueError:
                 raise HTTPException(422) from None

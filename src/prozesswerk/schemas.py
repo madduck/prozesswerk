@@ -106,6 +106,13 @@ class DefinitionPage(BaseModel):
     next_cursor: UUID | None
 
 
+class ArchiveProcess(BaseModel):
+    """Name the process to archive, in all its versions (ADR-0128)."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: StoredText
+
+
 class StartRun(BaseModel):
     """Start a checklist pinned to one version, with optional kickoff data."""
 

@@ -26,6 +26,8 @@ class SystemEventType(StrEnum):
     WebhookCreated = "WebhookCreated"
     WebhookChanged = "WebhookChanged"
     WebhookDeleted = "WebhookDeleted"
+    ProcessArchived = "ProcessArchived"
+    ProcessRestored = "ProcessRestored"
 
 
 class SystemEvent(SQLModel, table=True):

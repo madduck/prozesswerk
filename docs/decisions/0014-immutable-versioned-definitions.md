@@ -47,6 +47,7 @@ refuses while two versions share a hash (ADR-0099).
 
 ## History
 
+- 2026-12-27: Deploying an archived process also restores it (ADR-0128).
 - 2026-12-24: Compare content with the latest version only, so that older
   content can be restored as a new version. Before, identical content returned
   any existing version, and a superseded version cannot start runs.

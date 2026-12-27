@@ -47,6 +47,7 @@ from ..api.admin_schemas import (
 )
 from ..api.problems import BASE, Problem
 from ..schemas import (
+    ArchiveProcess,
     CancelRun,
     CurrentUser,
     DefinitionPage,
@@ -172,6 +173,14 @@ class ListDefinitions:
     limit: int
     cursor: UUID | None
     startable: bool = False
+    archived: bool = False
+
+
+@dataclass(frozen=True)
+class ArchiveDefinition:
+    """Archive a process in all its versions."""
+
+    body: ArchiveProcess
 
 
 @dataclass(frozen=True)
@@ -301,6 +310,7 @@ Action = (
     | Deploy
     | Validate
     | ListDefinitions
+    | ArchiveDefinition
     | ShowDefinition
     | Watch
 )
@@ -458,6 +468,11 @@ async def _request(
                         ).format(name=webhook),
                         err=True,
                     )
+        elif isinstance(action, ArchiveDefinition):
+            response = await http.post(
+                "definitions/archive", json=action.body.model_dump(), headers=headers
+            )
+            response.raise_for_status()
         elif isinstance(action, ShowDefinition):
             response = await http.get(
                 f"definitions/{action.definition_id}", headers=headers
@@ -522,6 +537,8 @@ async def _request(
                 params["cursor"] = str(action.cursor)
             if isinstance(action, ListDefinitions) and action.startable:
                 params["startable"] = "true"
+            if isinstance(action, ListDefinitions) and action.archived:
+                params["archived"] = "true"
             page: type[SystemEvents | DefinitionPage | RunPage | TaskPage]
             if isinstance(action, ListWork):
                 endpoint = action.endpoint

@@ -42,6 +42,12 @@ Immutable. One row per deployed version (ADR-0014).
 
 Constraints: unique `(name, version)`.
 
+### archived_process
+
+The names of archived processes (ADR-0128). `name` is the primary key and
+matches `definition.name`. The row covers all versions, and deploying the
+process again deletes it. The system log holds who archived it and when.
+
 ### definition_file
 
 The files of a bundle, stored by hash (ADR-0048).

@@ -20,6 +20,7 @@ from ..config.auth import AuthSettings
 from ..config.bundle import BundleConfig
 from ..db.engine import database_engine
 from ..schemas import (
+    ArchiveProcess,
     CancelRun,
     Deliverables,
     Directory,
@@ -278,10 +279,32 @@ def list_definitions(
         bool,
         typer.Option(help=_("Only the latest versions this account may start.")),
     ] = False,
+    archived: Annotated[
+        bool, typer.Option(help=_("Show archived processes instead of the others."))
+    ] = False,
     server: Server = None,
 ) -> None:
     """Show one page of deployed versions."""
-    client.run(client.ListDefinitions(limit, cursor, startable), server)
+    client.run(client.ListDefinitions(limit, cursor, startable, archived), server)
+
+
+@definitions.command(
+    "archive", help=_("Archive a process, hiding every version of it from the list.")
+)
+def archive_process(
+    name: Annotated[
+        str, typer.Argument(help=_("The name of the process, as the list shows it."))
+    ],
+    server: Server = None,
+) -> None:
+    """Archive a process (administrators only). Deploying it again restores it."""
+    try:
+        body = ArchiveProcess(name=name)
+    except ValueError:
+        raise typer.BadParameter(
+            _("This is not a process name."), param_hint="NAME"
+        ) from None
+    client.run(client.ArchiveDefinition(body), server)
 
 
 @directory.command("list", help=_("List active logins and group names."))

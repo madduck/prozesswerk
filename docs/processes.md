@@ -81,6 +81,9 @@ wraps (ADR-0088).
   version, so you can restore older content by deploying it again (ADR-0014).
 - A run pins its definition for life. Runs already in progress are never moved
   to a new version.
+- An administrator can archive a process that is no longer used. It leaves the
+  list and cannot be started, and runs in progress continue. Deploying it again
+  restores it (ADR-0128).
 
 ## Notifications in the definition
 
@@ -883,6 +886,8 @@ and `RunCompleted`. Rows marked Planned are not written yet.
 | Event                    | Recorded when                                                                                                                                                                                                      |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `DefinitionDeployed`     | A definition version is stored. It goes to the system log, not to a run.                                                                                                                                           |
+| `ProcessArchived`        | An administrator archives a process. It goes to the system log (ADR-0128).                                                                                                                                         |
+| `ProcessRestored`        | A deployment restores an archived process. It goes to the system log (ADR-0128).                                                                                                                                   |
 | `RunStarted`             | A run starts. Records the starter and the people picked in the start form (`named`, ADR-0110).                                                                                                                     |
 | `StepActivated`          | A step activates. Records its parent activation, the participant if the step has one, the actor set, the completion expression and result, and the due date if the step has one. Planned: the escalation schedule. |
 | `TaskCreated`            | A user task gets its id.                                                                                                                                                                                           |

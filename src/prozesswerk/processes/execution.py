@@ -11,6 +11,7 @@ from ..auth.groups import effective_groups
 from ..auth.sessions import RequestConflict
 from ..auth.tokens import Access
 from ..db.definitions import (
+    ArchivedProcess,
     Definition,
     DefinitionAsset,
     DefinitionMember,
@@ -395,6 +396,7 @@ def start(
     Raises:
         InvalidSubmission: The kickoff data does not match the start form.
         ValueError: The chosen first actor has no active members.
+        RequestConflict: The process is archived, or this version is not its latest.
     """
     kickoff = kickoff or {}
     definition = db.get(Definition, definition_id)
@@ -405,6 +407,8 @@ def start(
     )
     if db.exec(admitted).first() is None:
         raise PermissionError
+    if db.get(ArchivedProcess, definition.name) is not None:
+        raise RequestConflict("process_archived")
     latest = db.exec(
         select(func.max(Definition.version)).where(Definition.name == definition.name)
     ).one()

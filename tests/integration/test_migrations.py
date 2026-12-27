@@ -15,6 +15,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlmodel import Session, SQLModel
 
 from prozesswerk.db.definitions import (
+    ArchivedProcess,
     Definition,
     DefinitionDeclaredWebhook,
     DefinitionParticipant,
@@ -242,6 +243,11 @@ def _people_list(session: Session) -> None:
     session.add(
         DefinitionParticipant(definition_id=definition.id, name="party", kind="people")
     )
+    session.flush()
+
+
+def _archived_process(session: Session) -> None:
+    session.add(ArchivedProcess(name="Draft"))
     session.flush()
 
 
@@ -611,6 +617,12 @@ _GUARDS = [
         id="0044-blocks",
     ),
     pytest.param(
+        "0045",
+        _archived_process,
+        "Cannot drop archived processes",
+        id="0046-archived-processes",
+    ),
+    pytest.param(
         "0004",
         _login_failures,
         "Cannot drop login failure counters",
@@ -729,6 +741,12 @@ _CONSTRAINTS = [
         id="0045-archived-completed-runs",
     ),
     pytest.param(
+        "0045",
+        partial(_audit_event, event_type="ProcessRestored"),
+        "system_event_type",
+        id="0046-restored-processes",
+    ),
+    pytest.param(
         "0036",
         partial(_audit_event, event_type="WebhookCreated"),
         "system_event_type",
@@ -755,7 +773,7 @@ def test_downgrade_refuses_stored_data(
     with pytest.raises(DBAPIError, match=message), session.begin_nested():
         _downgrade(session, target)
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0045"
+    assert _revision(session.connection()) == "0046"
 
 
 _CHECKED_TABLE = re.compile(r'FROM\s+"?(\w+)"?')
@@ -819,7 +837,7 @@ def test_downgrade_refuses_rows_breaking_constraint(
         _downgrade(session, target)
     assert error.value.orig.diag.constraint_name == constraint
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0045"
+    assert _revision(session.connection()) == "0046"
 
 
 @pytest.mark.parametrize("target", _TARGETS)

@@ -146,3 +146,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0125](0125-due-dates-that-inform.md)                           | Due dates that only inform                        | Accepted, review once expiry is built                                         |
 | [0126](0126-form-defaults.md)                                   | Defaults and fixed values in forms                | Accepted                                                                      |
 | [0127](0127-outcomes-choose-the-path.md)                        | How a step ends chooses the path                  | Accepted                                                                      |
+| [0128](0128-archived-processes.md)                              | Archiving processes                               | Accepted                                                                      |

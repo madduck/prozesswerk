@@ -26,6 +26,10 @@ tasks, shared tasks, parallel branches and optional forms.
   file, or with its files as a ZIP bundle. A change creates a new version.
   Existing runs keep their original version. `pwk definitions validate` checks a
   file without deploying it.
+- Administrators can archive a process that is no longer used, in all its
+  versions, with `pwk definitions archive NAME`. Nobody can start it then, and
+  runs in progress continue. `pwk definitions list --archived` shows archived
+  processes. Deploying a process again restores it.
 - A process can name a Lucide icon with `<pw:icon name="clipboard-check"/>`. The
   definition returns it as `icon`. Werkbank shows it in its start lists.
 - In Werkbank, the separate browser interface, designers and administrators can

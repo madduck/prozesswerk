@@ -25,6 +25,13 @@ class Definition(SQLModel, table=True):
     deployed_at: datetime = Field(sa_type=sa.DateTime(timezone=True))
 
 
+class ArchivedProcess(SQLModel, table=True):
+    """The name of a process hidden from the catalogue, in all versions (ADR-0128)."""
+
+    __tablename__ = "archived_process"
+    name: str = Field(sa_type=sa.Text, primary_key=True)
+
+
 class DefinitionParticipant(SQLModel, table=True):
     """A participant bound to a user or group ID at deployment.
 

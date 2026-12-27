@@ -84,7 +84,7 @@ class _Api:
 
         response = asyncio.run(send())
         assert response.status_code == status, response.text
-        return response.json()
+        return response.json() if response.content else {}
 
 
 @pytest.fixture

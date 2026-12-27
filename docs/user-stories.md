@@ -784,6 +784,19 @@ that nothing uses, so the list of groups stays current.
   valid.
 - Users are not deleted. Deactivation (US-AUTH-06) keeps their history.
 
+**US-OPS-04. Archiving a process.** As an administrator, I archive a process
+that is no longer used, so it leaves the list and nobody starts it by mistake.
+
+- Every version leaves the list of definitions, and `archived=true` lists only
+  archived processes.
+- Starting a run is refused with 409 `process_archived`. Runs in progress
+  continue, and nothing is deleted (ADR-0128).
+- Only administrators may archive. Anyone else gets 403, and an unknown name
+  gets 404.
+- Deploying the process again restores it, with the same version if the content
+  is the same.
+- `ProcessArchived` and `ProcessRestored` are recorded with the actor.
+
 **US-OPS-02. Bootstrapping the first administrator.** As an operator, I create
 the first administrator directly on the server, so someone can log in.
 

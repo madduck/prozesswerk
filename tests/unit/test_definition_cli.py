@@ -153,3 +153,30 @@ def test_missing_bundle(tmp_path: Path, requests: list[httpx2.Request]) -> None:
     assert result.exit_code == 2
     assert "Cannot read the bundle" in result.stderr
     assert not requests
+
+
+def test_archive_names_the_process(requests: list[httpx2.Request]) -> None:
+    result = CliRunner().invoke(
+        app, ["definitions", "archive", "Leave / holiday"], catch_exceptions=False
+    )
+    assert (result.exit_code, result.stdout) == (0, "")
+    (request,) = requests
+    assert (request.method, request.url.path) == ("POST", "/api/v1/definitions/archive")
+    assert json.loads(request.content) == {"name": "Leave / holiday"}
+
+
+def test_archive_refuses_a_name_that_cannot_exist(
+    requests: list[httpx2.Request],
+) -> None:
+    result = CliRunner().invoke(app, ["definitions", "archive", "a\x00b"])
+    assert result.exit_code == 2
+    assert requests == []
+
+
+def test_list_archived(requests: list[httpx2.Request]) -> None:
+    result = CliRunner().invoke(
+        app, ["definitions", "list", "--archived"], catch_exceptions=False
+    )
+    assert result.exit_code == 0, result.output
+    (request,) = requests
+    assert dict(request.url.params) == {"limit": "50", "archived": "true"}

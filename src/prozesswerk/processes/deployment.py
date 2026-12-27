@@ -5,14 +5,15 @@ from hashlib import sha256
 from typing import Literal
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, func, tuple_
+from sqlalchemy import ColumnElement, and_, exists, func, tuple_
 from sqlalchemy.orm import aliased
 from sqlmodel import Session, col, select
 
-from ..auth.administration import require_definition_editor
+from ..auth.administration import require_admin, require_definition_editor
 from ..auth.sessions import RequestConflict
 from ..db.audit import SystemEvent, SystemEventType
 from ..db.definitions import (
+    ArchivedProcess,
     Definition,
     DefinitionAsset,
     DefinitionDeclaredWebhook,
@@ -78,6 +79,17 @@ def _latest(db: Session, name: str, base: Base) -> Definition | None:
     return latest
 
 
+def _lock(db: Session) -> None:
+    """Hold one lock for retry keys, versions per name and archived names."""
+    db.exec(select(func.pg_advisory_xact_lock(func.hashtext("prozesswerk.deployment"))))
+
+
+def _audit(
+    db: Session, actor: UUID, at: datetime, event: SystemEventType, **payload: object
+) -> None:
+    db.add(SystemEvent(type=event, actor=str(actor), occurred_at=at, payload=payload))
+
+
 def _with_unbound(
     db: Session, view: DefinitionView, checked: Checklist
 ) -> DefinitionView:
@@ -101,8 +113,9 @@ def deploy(
 ) -> DefinitionView:
     """Make a checked bundle the latest version of its process.
 
-    If the latest version already has this content, return it (ADR-0014). `base`
-    is the version the bundle was edited from, or `none` for a new process.
+    If the latest version already has this content, return it (ADR-0014). An
+    archived process is restored (ADR-0128). `base` is the version the bundle was
+    edited from, or `none` for a new process.
 
     Raises:
         PermissionError: The caller is not a designer or administrator.
@@ -115,8 +128,7 @@ def deploy(
     checked, name = _checked(db, raw, base)
     process = checked.document.process
     bundle = checked.bundle
-    # One transaction lock protects both actor-scoped keys and per-name versions.
-    db.exec(select(func.pg_advisory_xact_lock(func.hashtext("prozesswerk.deployment"))))
+    _lock(db)
     receipt = db.get(DeploymentReceipt, (actor, key), populate_existing=True)
     if receipt is not None and receipt.expires_at > at:
         result = show(db, receipt.definition_id)
@@ -182,18 +194,19 @@ def deploy(
                     content=content,
                 )
             )
-        db.add(
-            SystemEvent(
-                type=SystemEventType.DefinitionDeployed,
-                actor=str(actor),
-                occurred_at=at,
-                payload={
-                    "definition_id": str(row.id),
-                    "name": name,
-                    "version": row.version,
-                },
-            )
+        _audit(
+            db,
+            actor,
+            at,
+            SystemEventType.DefinitionDeployed,
+            definition_id=str(row.id),
+            name=name,
+            version=row.version,
         )
+    archived = db.get(ArchivedProcess, name)
+    if archived is not None:
+        db.delete(archived)
+        _audit(db, actor, at, SystemEventType.ProcessRestored, name=name)
 
     if receipt is None:
         db.add(
@@ -206,6 +219,24 @@ def deploy(
         receipt.expires_at = at + retention
     db.flush()
     return _with_unbound(db, show(db, row.id), checked)
+
+
+def archive(db: Session, actor: UUID, name: str, at: datetime) -> None:
+    """Hide a process in all versions and refuse new runs of it (ADR-0128).
+
+    Runs in progress continue. Archiving it again changes nothing.
+
+    Raises:
+        PermissionError: The caller is not an administrator.
+        LookupError: No version of the process exists.
+    """
+    require_admin(db, actor)
+    _lock(db)
+    if _latest(db, name, None) is None:
+        raise LookupError(name)
+    if db.get(ArchivedProcess, name) is None:
+        db.add(ArchivedProcess(name=name))
+        _audit(db, actor, at, SystemEventType.ProcessArchived, name=name)
 
 
 def validate(db: Session, actor: UUID, raw: bytes, base: Base = None) -> None:
@@ -274,11 +305,19 @@ def _views(
     ]
 
 
+def _archived() -> ColumnElement[bool]:
+    return exists().where(col(ArchivedProcess.name) == col(Definition.name))
+
+
 def _may_start(user_id: UUID) -> ColumnElement[bool]:
     """Match the latest version of each name that the user may start (ADR-0079)."""
     newer = aliased(Definition)
     latest = select(func.max(newer.version)).where(newer.name == Definition.name)
-    return and_(startable(user_id), col(Definition.version) == latest.scalar_subquery())
+    return and_(
+        startable(user_id),
+        col(Definition.version) == latest.scalar_subquery(),
+        ~_archived(),
+    )
 
 
 def page(
@@ -288,15 +327,17 @@ def page(
     startable_by: UUID | None = None,
     *,
     at: datetime | None = None,
+    archived: bool = False,
 ) -> DefinitionPage:
     """List newest versions first, rejecting invalid limits and cursors.
 
     With `startable_by`, list only the latest version of each name that the
     user may start (ADR-0079), with the people its start form offers (ADR-0110).
+    Archived processes are left out unless `archived` asks for only them (ADR-0128).
     """
     if not 1 <= limit <= 200:
         raise ValueError("invalid_limit")
-    query = select(Definition)
+    query = select(Definition).where(_archived() if archived else ~_archived())
     if startable_by is not None:
         query = query.where(_may_start(startable_by))
     if cursor is not None:
