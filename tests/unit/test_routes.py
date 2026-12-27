@@ -273,6 +273,91 @@ def test_the_way_back_leads_to_a_step_that_was_done() -> None:
     assert error.value.element_id == "f6"
 
 
+def _short(options: str) -> str:
+    """Return a vote with these options, and the gateway after it."""
+    return _vote("vote").replace("<pw:veto/>", options)
+
+
+@pytest.mark.story("US-DES-15")
+@pytest.mark.parametrize(
+    ("options", "drawn", "taken"),
+    [
+        # A vote that falls short takes the path of a block, unless it has its own.
+        ("<pw:veto/><pw:note/>", ["veto"], {"veto": "no", "expired": "no"}),
+        (
+            '<pw:veto/><pw:close source="starter"/>',
+            ["veto", "expired"],
+            {"veto": "no", "expired": "again"},
+        ),
+        ("<pw:note/>", ["expired"], {"expired": "again"}),
+        # So nothing has to be redrawn if nobody may block any more.
+        ("<pw:note/>", ["veto"], {"expired": "no"}),
+    ],
+)
+def test_the_path_of_a_vote_that_falls_short(
+    options: str, drawn: list[str], taken: dict[str, str]
+) -> None:
+    target = {"veto": "no", "expired": "again"}
+    source = _xml(
+        _step("draft") + _short(options) + "".join(_step(target[o]) for o in drawn),
+        "start draft",
+        "draft vote",
+        "after_vote end ok",
+        *(f"after_vote {target[outcome]} {outcome}" for outcome in drawn),
+        *(f"{target[outcome]} end" for outcome in drawn),
+    )
+    check_bundle(_archive(source))
+    for outcome, step in taken.items():
+        history = [("draft", "ok"), ("vote", outcome)]
+        assert replay(source.encode(), history).ready == (step,)
+
+
+@pytest.mark.story("US-DES-15")
+def test_a_vote_can_start_again_itself() -> None:
+    source = _xml(
+        _step("draft") + _short("<pw:note/>"),
+        "start draft",
+        "draft vote",
+        "after_vote end ok",
+        "after_vote vote expired",
+    )
+    check_bundle(_archive(source))
+
+
+@pytest.mark.story("US-DES-15")
+@pytest.mark.parametrize(
+    ("options", "drawn", "code"),
+    [
+        # Falling short needs a path, even if nobody can block.
+        ("<pw:note/>", [], "unrouted_outcome"),
+        ("<pw:veto/><pw:note/>", ["expired"], "unrouted_outcome"),
+        ("<pw:veto/>", ["veto", "expired"], "unrouted_outcome"),
+        ("<pw:close/>", ["expired"], "invalid_close"),
+        ('<pw:close source="field"/>', ["expired"], "invalid_close"),
+        ('<pw:close source="starter" ref="finance"/>', ["expired"], "invalid_close"),
+        ('<pw:close source="participant" ref="x"/>', ["expired"], "invalid_close"),
+    ],
+)
+def test_refused_options(options: str, drawn: list[str], code: str) -> None:
+    source = _xml(
+        _step("draft") + _short(options),
+        "start draft",
+        "draft vote",
+        "after_vote end ok",
+        *(f"after_vote draft {outcome}" for outcome in drawn),
+    )
+    with pytest.raises(DefinitionError, match=code):
+        check_bundle(_archive(source))
+
+
+@pytest.mark.story("US-DES-15")
+@pytest.mark.parametrize("option", ["note", 'close source="starter"'])
+def test_only_votes_have_options(option: str) -> None:
+    source = _xml(_step("draft", f"<pw:{option}/>"), "start draft", "draft end")
+    with pytest.raises(DefinitionError, match=f"invalid_{option.split()[0]}"):
+        check_bundle(_archive(source))
+
+
 @pytest.mark.story("US-DES-14")
 def test_a_step_takes_people_only_from_a_form_that_is_always_filled_in() -> None:
     chosen = 'source="field" step="{}" field="who"'

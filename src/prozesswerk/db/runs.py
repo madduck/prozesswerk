@@ -4,8 +4,8 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 import sqlalchemy as sa
-from sqlalchemy.dialects.postgresql import JSONB
-from sqlmodel import Field, SQLModel
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlmodel import Field, SQLModel, col
 
 RUN_EVENT_TYPES = (
     "RunStarted",
@@ -151,8 +151,8 @@ class Activation(SQLModel, table=True):
             "(status = 'open' AND closed_at IS NULL AND close_reason IS NULL AND outcome IS NULL) "
             "OR (status = 'closed' AND closed_at IS NOT NULL "
             "AND close_reason IS NOT NULL "
-            "AND close_reason IN ('completion', 'quorum', 'answered') "
-            "AND outcome IS NOT NULL AND outcome IN ('ok', 'veto'))",
+            "AND close_reason IN ('completion', 'quorum', 'answered', 'manual_close') "
+            "AND outcome IS NOT NULL AND outcome IN ('ok', 'veto', 'expired'))",
             name="activation_closure",
         ),
         sa.CheckConstraint(
@@ -164,6 +164,12 @@ class Activation(SQLModel, table=True):
             "step_id",
             unique=True,
             postgresql_where=sa.text("status = 'open' AND reverted_seq IS NULL"),
+        ),
+        sa.Index(
+            "activation_closers",
+            "closers",
+            postgresql_using="gin",
+            postgresql_where=sa.text("closers IS NOT NULL"),
         ),
     )
     id: UUID = Field(default_factory=uuid4, primary_key=True)
@@ -182,6 +188,8 @@ class Activation(SQLModel, table=True):
     completion_expr: str = Field(sa_type=sa.Text)
     completion_result: int
     count_total: int = 0
+    # Who may close the vote, fixed when it opens. Null if it closes by itself.
+    closers: list[UUID] | None = Field(default=None, sa_type=ARRAY(sa.Uuid))
     activated_at: datetime = Field(sa_type=sa.DateTime(timezone=True))
     date_defaults: dict[str, str] | None = Field(
         default=None, sa_type=JSONB(none_as_null=True)
@@ -201,9 +209,9 @@ class Task(SQLModel, table=True):
         ),
         sa.CheckConstraint(
             "(status = 'submitted' AND submitted_seq IS NOT NULL "
-            "AND choice IS NOT NULL AND choice IN ('count', 'veto') "
+            "AND choice IS NOT NULL AND choice IN ('count', 'note', 'veto') "
             "AND ((source = 'self' AND submitted_by_id IS NOT DISTINCT FROM actor_id "
-            "AND (reason IS NULL) = (choice = 'count')) "
+            "AND (choice = 'note' OR (reason IS NULL) = (choice = 'count'))) "
             "OR (source = 'proxy' AND submitted_by_id IS NOT NULL "
             "AND submitted_by_id <> actor_id AND reason IS NOT NULL))) "
             "OR (status <> 'submitted' AND submitted_seq IS NULL AND choice IS NULL "
@@ -232,3 +240,8 @@ class Task(SQLModel, table=True):
     submitted_seq: int | None = None
     created_seq: int
     closed_seq: int | None = None
+
+
+def closes(user_id: UUID) -> sa.ColumnElement[bool]:
+    """Match the votes that the user may close, or could have closed (ADR-0129)."""
+    return sa.cast(col(Activation.closers), ARRAY(sa.Uuid)).contains([user_id])

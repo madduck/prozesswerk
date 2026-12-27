@@ -6,11 +6,10 @@ from dataclasses import dataclass, field
 from xml.etree.ElementTree import Element
 
 from ..db.runs import Task
-from .bpmn import BPMN, OUTCOME, Document, can_block, completion_rule
-from .graph import forward_flows, next_steps, return_flows
+from .bpmn import BPMN, OUTCOME, Document, allows, completion_rule, outcomes
+from .graph import forward_flows, next_steps, path_for, return_flows
 
 _B = f"{{{BPMN}}}"
-_OUTCOMES = ["ok", "veto"]
 # More than six votes that do not depend on each other are refused.
 _LIMIT = 64
 
@@ -29,16 +28,24 @@ class Route:
     back: tuple[str, str] | None = None
 
 
-def settle(rule: str, needed: int, tasks: Iterable[Task]) -> tuple[str, str] | None:
+def settle(
+    rule: str, needed: int, tasks: Iterable[Task], *, closing: bool | None = None
+) -> tuple[str, str] | None:
     """Return why and how a step ends after these submissions, or None if it goes on.
 
     It ends when enough actors count, or when nobody is left to answer (ADR-0040).
+    `closing` is set for a vote that a named person closes, and true once they do
+    (ADR-0129).
     """
+    tasks = list(tasks)
     votes = Counter(task.choice for task in tasks if task.status == "submitted")
     reached = votes["count"] >= needed
+    outcome = "veto" if votes["veto"] else "ok" if reached else "expired"
+    if closing is not None:
+        return ("manual_close", outcome) if closing else None
     if not reached and any(task.status == "waiting" for task in tasks):
         return None
-    return rule if reached else "answered", "veto" if votes["veto"] else "ok"
+    return rule if reached else "answered", outcome
 
 
 def _returns(document: Document) -> dict[tuple[str, str], str]:
@@ -57,21 +64,24 @@ def _returns(document: Document) -> dict[tuple[str, str], str]:
 
 def sends_back(document: Document, step: str, outcome: str) -> str | None:
     """Return the step that this outcome of a step sends the run back to, if any."""
-    return _returns(document).get((step, outcome))
+    return _returns(document).get((step, path_for(document, step, outcome)))
 
 
-def led_by_block(document: Document) -> dict[str, set[str]]:
-    """Map each step whose block leads on to the steps directly after the block."""
+def led_to(document: Document) -> dict[str, dict[str, set[str]]]:
+    """Map each step and outcome without approval to the steps directly after it."""
     flows = forward_flows(document)
     before = {flow.attrib["targetRef"]: flow.attrib["sourceRef"] for flow in flows}
     steps = {t.attrib["id"] for t in document.process.findall(_B + "userTask")}
-    led = {}
+    led: dict[str, dict[str, set[str]]] = defaultdict(dict)
     for flow in flows:
-        if flow.get(OUTCOME) == "veto":
-            target = flow.attrib["targetRef"]
-            led[before[flow.attrib["sourceRef"]]] = (
-                {target} if target in steps else next_steps(document, target)
-            )
+        if OUTCOME not in flow.attrib:
+            continue
+        step, target = before[flow.attrib["sourceRef"]], flow.attrib["targetRef"]
+        for outcome in ("veto", "expired"):
+            if path_for(document, step, outcome) == flow.attrib[OUTCOME]:
+                led[step][outcome] = (
+                    {target} if target in steps else next_steps(document, target)
+                )
     return led
 
 
@@ -87,10 +97,11 @@ class _Net:
             self.leaving[flow.attrib["sourceRef"]].append(flow)
             self.entering[flow.attrib["targetRef"]] += 1
         self.returns = _returns(document)
-        self.blockable = {
-            key
+        # Only outcomes with a path of their own make a difference.
+        self.paths = {
+            key: sorted({path_for(document, key, o) for o in outcomes(document, key)})
             for key, node in self.nodes.items()
-            if node.tag == _B + "userTask" and can_block(document, key)
+            if node.tag == _B + "userTask"
         }
         start = document.process.find(_B + "startEvent")
         assert start is not None
@@ -108,12 +119,14 @@ def routes(document: Document, decided: Mapping[str, str] | None = None) -> list
     """
     net = _Net(document)
     found: list[Route] = []
-    pending = [dict(decided or {})]
+    pending = [
+        {step: path_for(document, step, how) for step, how in (decided or {}).items()}
+    ]
     while pending:
-        outcomes = pending.pop()
-        route = _follow(net, outcomes)
+        known = pending.pop()
+        route = _follow(net, known)
         if isinstance(route, str):
-            pending.extend({**outcomes, route: outcome} for outcome in _OUTCOMES)
+            pending.extend({**known, route: path} for path in net.paths[route])
         else:
             found.append(route)
         if len(found) + len(pending) > _LIMIT:
@@ -121,7 +134,7 @@ def routes(document: Document, decided: Mapping[str, str] | None = None) -> list
     return found
 
 
-def _follow(net: _Net, outcomes: Mapping[str, str]) -> Route | str:
+def _follow(net: _Net, known: Mapping[str, str]) -> Route | str:
     """Follow one way, or return the step whose outcome decides how it goes on."""
     nodes, leaving, entering = net.nodes, net.leaving, net.entering
     route = Route()
@@ -141,9 +154,9 @@ def _follow(net: _Net, outcomes: Mapping[str, str]) -> Route | str:
         outcome = None
         if node.tag == _B + "userTask":
             route.opened[key] = done
-            if key in net.blockable and key not in outcomes:
+            if len(net.paths[key]) > 1 and key not in known:
                 return key
-            result = outcomes.get(key, "ok")
+            result = known.get(key, "ok")
             done |= {(key, result)}
             for flow in leaving[key]:
                 last[flow.attrib["targetRef"]] = key
@@ -151,7 +164,7 @@ def _follow(net: _Net, outcomes: Mapping[str, str]) -> Route | str:
                 route.back = (key, target)
                 return route
         elif any(OUTCOME in flow.attrib for flow in leaving[key]):
-            outcome = outcomes[last[key]]
+            outcome = known[last[key]]
         moving.extend(
             (flow.attrib["targetRef"], done)
             for flow in leaving[key]
@@ -172,15 +185,21 @@ def _check_outcomes(document: Document) -> None:
     flows = document.process.findall(_B + "sequenceFlow")
     for task in document.process.findall(_B + "userTask"):
         key = task.attrib["id"]
-        if not can_block(document, key):
+        for option in ("veto", "note", "close"):
+            if (
+                allows(document, key, option)
+                and completion_rule(document, key)[0] != "quorum"
+            ):
+                raise document.error(f"invalid_{option}", task)
+        possible = outcomes(document, key)
+        if possible == ["ok"]:
             continue
-        if completion_rule(document, key)[0] != "quorum":
-            raise document.error("invalid_veto", task)
         following = [f.attrib["targetRef"] for f in flows if f.get("sourceRef") == key]
         routed = sorted(
             f.get(OUTCOME, "") for f in flows if f.get("sourceRef") in following
         )
-        if len(following) != 1 or routed != _OUTCOMES:
+        needed = sorted({path_for(document, key, outcome) for outcome in possible})
+        if len(following) != 1 or routed != needed:
             raise document.error("unrouted_outcome", task)
     gateways = {
         node.attrib["id"] for node in document.process.findall(_B + "exclusiveGateway")
@@ -193,7 +212,7 @@ def _check_outcomes(document: Document) -> None:
         if (
             gateway not in gateways
             or len(before) != 1
-            or not can_block(document, before[0])
+            or outcomes(document, before[0]) == ["ok"]
         ):
             raise document.error("invalid_outcome", flow)
 
@@ -212,6 +231,7 @@ def check_routes(document: Document) -> list[Route]:
         if route.back is None:
             continue
         step, target = route.back
-        if target not in {done for done, _ in route.opened[step]}:
+        # A vote may also start again itself.
+        if target not in {step} | {done for done, _ in route.opened[step]}:
             raise document.error("invalid_return", back[target])
     return found

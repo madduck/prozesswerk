@@ -81,6 +81,7 @@ def test_t14_cli_covers_api_and_rotates(
             "/api/v1/tasks",
             "/api/v1/webhooks",
             "/api/v1/webhook-declarations",
+            "/api/v1/activations",
         }:
             assert set(request.url.params) <= {"limit", "cursor"}
         elif path == "/api/v1/webhooks/{name}":
@@ -290,6 +291,14 @@ def test_t14_cli_covers_api_and_rotates(
         "runs", "undo-revert", run_id, "--head-seq", str(reopened["head_seq"])
     )
     assert restored["status"] == "completed"
+    assert command("activations", "list") == {"items": [], "next_cursor": None}
+    # Nobody closes this step by hand, so the route refuses.
+    resource_ids.add(written["id"])
+    refused = runner.invoke(
+        app,
+        ["activations", "close", written["id"], "--head-seq", str(done["head_seq"])],
+    )
+    assert refused.exit_code == 1
     cancelled = command("runs", "start", definition_id)
     cancelled_id = str(cancelled["id"])
     resource_ids.add(cancelled_id)

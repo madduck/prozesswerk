@@ -22,11 +22,13 @@ from ..db.engine import database_engine
 from ..schemas import (
     ArchiveProcess,
     CancelRun,
+    CloseVote,
     Deliverables,
     Directory,
     EventPage,
     LocalCredentials,
     LocaleChange,
+    OpenVotePage,
     Preferences,
     RenameRun,
     ReplayReport,
@@ -68,6 +70,10 @@ directory = typer.Typer(
 app.add_typer(directory, name="directory")
 runs = typer.Typer(no_args_is_help=True, help=_("Start, follow and inspect runs."))
 app.add_typer(runs, name="runs")
+activations = typer.Typer(
+    no_args_is_help=True, help=_("List and close the votes that wait for you.")
+)
+app.add_typer(activations, name="activations")
 tasks = typer.Typer(no_args_is_help=True, help=_("List, show and submit your tasks."))
 app.add_typer(tasks, name="tasks")
 sessions = typer.Typer(no_args_is_help=True, help=_("Manage user sessions."))
@@ -541,6 +547,32 @@ def run_events(
     client.run(client.Get(f"runs/{run_id}/events", EventPage, params), server)
 
 
+@activations.command("list", help=_("List the open votes that you may close."))
+def list_open_votes(
+    limit: Limit = 50, cursor: str | None = None, server: Server = None
+) -> None:
+    """Show one page of votes and how they stand, oldest first."""
+    client.run(client.Get("activations", OpenVotePage, _page(limit, cursor)), server)
+
+
+@activations.command("close", help=_("Close a vote with the answers it has."))
+def close_vote(
+    activation_id: UUID,
+    head_seq: Annotated[int, typer.Option(min=1)],
+    idempotency_key: UUID | None = None,
+    server: Server = None,
+) -> None:
+    """Close the vote against the revision shown by activations list."""
+    client.run(
+        client.RunChange(
+            f"activations/{activation_id}/close",
+            CloseVote(head_seq=head_seq),
+            idempotency_key or uuid4(),
+        ),
+        server,
+    )
+
+
 @tasks.command("list", help=_("List your waiting tasks."))
 def list_tasks(
     limit: Limit = 50,
@@ -564,13 +596,13 @@ def submit_task(
     head_seq: Annotated[int, typer.Option(min=1)],
     data: str = "{}",
     choice: Annotated[
-        Vote, typer.Option(help=_("Use veto to block the step, with a reason."))
+        Vote, typer.Option(help=_("Use veto to block the step, or note to abstain."))
     ] = Vote.COUNT,
     reason: Annotated[
         str | None,
         typer.Option(
             help=_(
-                "Why you block the step. Otherwise records a proxy submission for the "
+                "Why you block or abstain. Otherwise records a proxy submission for the "
                 "assignee (administrators only)."
             )
         ),

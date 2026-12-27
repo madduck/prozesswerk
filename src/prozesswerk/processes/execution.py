@@ -22,7 +22,7 @@ from ..db.identity import GroupMembership, User
 from ..db.runs import Activation, DataRecord, Event, Run, RunAppointee, Task
 from ..schemas import RunNotice
 from . import notices, reverts
-from .bpmn import BPMN, PW, Document, can_block, completion_rule, parse_bpmn, required
+from .bpmn import BPMN, PW, Document, allows, completion_rule, parse_bpmn, required
 from .deadlines import due_at
 from .director import replay
 from .forms import (
@@ -98,6 +98,8 @@ def _chosen(db: Session, run: Run, step: str, field: str) -> list[UUID]:
             for event in recorded
             if event.payload.get("step") == step
             and event.payload["activation_id"] in counts
+            # Whoever abstains names nobody.
+            and event.payload["choice"] == "count"
         ),
         recorded[0],
     )
@@ -236,6 +238,35 @@ def _complete(
     )
 
 
+def _active_starter(db: Session, run: Run) -> list[UUID]:
+    active = select(User.id).where(
+        User.id == run.starter_id, col(User.is_active).is_(True)
+    )
+    return list(db.exec(active))
+
+
+def _closers(db: Session, run: Run, document: Document, step: str) -> list[UUID] | None:
+    """Return who may close this vote, or None if it closes by itself (ADR-0129).
+
+    Raises:
+        ValueError: Nobody who may close it has an active account.
+    """
+    if not allows(document, step, "close"):
+        return None
+    close = document.process.find(
+        f"{{{BPMN}}}userTask[@id='{step}']/{{{BPMN}}}extensionElements/{{{PW}}}close"
+    )
+    assert close is not None
+    people = (
+        _active_starter(db, run)
+        if close.attrib["source"] == "starter"
+        else active_members(db, run.definition_id, close.attrib["ref"])
+    )
+    if not people:
+        raise ValueError("actor_resolution_failed")
+    return people
+
+
 def _advance(
     db: Session,
     run: Run,
@@ -302,13 +333,7 @@ def _advance(
         origin: dict[str, object] = {}
         if source == "starter":
             step_participant = None
-            members = list(
-                db.exec(
-                    select(User.id).where(
-                        User.id == run.starter_id, col(User.is_active).is_(True)
-                    )
-                )
-            )
+            members = _active_starter(db, run)
         elif source == "field":
             step_participant = None
             origin = {
@@ -327,6 +352,9 @@ def _advance(
         assert result is not None  # Deployment checked the rule.
         if result > len(members):
             raise RequestConflict("too_few_actors")
+        closers = _closers(db, run, document, step)
+        if closers is not None:
+            origin["closers"] = list(map(str, closers))
         deadline = due.get(step) or due_at(document, step, at)
         if deadline is not None:
             origin["deadline_at"] = deadline.isoformat()
@@ -342,6 +370,7 @@ def _advance(
             activated_at=at,
             date_defaults=date_defaults(document, forms.get(step), at, deadline),
             deadline_at=deadline,
+            closers=closers,
             caused_by_seq=cause,
             parent_activation_id=parent,
         )
@@ -577,7 +606,7 @@ def revert(
 def _send_back(
     db: Session, run: Run, at: datetime, xml: bytes, blocked: Activation, target: str
 ) -> None:
-    """Send the run back because a step was blocked, as its definition says."""
+    """Send the run back because a step was not approved, as its definition says."""
     activations, tasks = _state(db, run)
     document = parse_bpmn(xml)
     _event(
@@ -589,7 +618,12 @@ def _send_back(
         undone=reverts.undoes(document, activations, target),
         reason=None,
         was_completed=False,
-        blocked={"step": blocked.step_id, "activation_id": str(blocked.id)},
+        blocked={
+            "step": blocked.step_id,
+            "activation_id": str(blocked.id),
+            # Left out for a block, as before votes could fall short.
+            **({} if blocked.outcome == "veto" else {"outcome": blocked.outcome}),
+        },
     )
     steps = reverts.undone_with(document, target)
     reverts.set_aside(activations, tasks, steps, run.head_seq)
@@ -721,13 +755,13 @@ def submit(
 ) -> Run:
     """Serialise competing submissions on the run before reading task state.
 
-    A block (``choice="veto"``) needs a ``reason`` and carries no form values. With
-    a reason and no block, or for someone else's task, an administrator records the
-    submission for the assigned person, where the step declares ``pw:proxy``
-    (ADR-0083).
+    A block (``veto``) needs a ``reason``, an abstention (``note``) may have one, and
+    neither carries form values. With a reason for ordinary work, or for someone
+    else's task, an administrator records the submission for the assigned person,
+    where the step declares ``pw:proxy`` (ADR-0083).
     """
-    blocking = choice == "veto"
-    proxy = reason is not None and not blocking
+    declining = choice != "count"
+    proxy = reason is not None and not declining
     if proxy:
         require_admin(db, access.user_id)
     run = db.exec(
@@ -743,7 +777,7 @@ def submit(
     if run.status != "running":
         raise RequestConflict("run_not_running")
     task = db.get_one(Task, task_id, populate_existing=True)
-    if blocking and task.actor_id != access.user_id:
+    if declining and task.actor_id != access.user_id:
         proxy = "Administrators" in effective_groups(db, access.user_id)
     if not proxy:
         if task.actor_id != access.user_id:
@@ -761,14 +795,14 @@ def submit(
     document = parse_bpmn(xml)
     if proxy and activation.step_id not in proxy_steps(document):
         raise PermissionError("proxy_not_allowed")
-    if blocking and not can_block(document, activation.step_id):
-        raise PermissionError("veto_not_allowed")
-    if blocking and reason is None:
+    if declining and not allows(document, activation.step_id, choice):
+        raise PermissionError(f"{choice}_not_allowed")
+    if reason is None and (choice == "veto" or proxy):
         raise InvalidSubmission({"reason": "required"})
-    # Someone who blocks answers no form.
+    # Someone who does not approve answers no form.
     schema = (
         None
-        if blocking
+        if declining
         else with_defaults(
             task_forms(document).get(activation.step_id), activation.date_defaults
         )
@@ -817,30 +851,89 @@ def submit(
     _appoint(db, run, schema, data)
     tasks = list(db.exec(select(Task).where(Task.activation_id == activation.id)))
     rule, _ = completion_rule(document, activation.step_id)
-    result = settle(rule, activation.completion_result, tasks)
-    if result is None:
-        return run
+    result = settle(
+        rule,
+        activation.completion_result,
+        tasks,
+        closing=None if activation.closers is None else False,
+    )
+    if result is not None:
+        _close(db, run, at, xml, activation, tasks, result, output=task.data_ref)
+    return run
+
+
+def _close(
+    db: Session,
+    run: Run,
+    at: datetime,
+    xml: bytes,
+    activation: Activation,
+    tasks: list[Task],
+    result: tuple[str, str],
+    *,
+    output: UUID | None = None,
+    access: Access | None = None,
+) -> None:
+    """End a step as `result` says, and continue on the path for that."""
     activation.status = "closed"
     activation.closed_at = at
-    activation.close_reason, activation.outcome = close_reason, outcome = result
-    activation.count_total = sum(other.choice == "count" for other in tasks)
+    activation.close_reason, activation.outcome = reason, outcome = result
+    activation.count_total = sum(task.choice == "count" for task in tasks)
     _event(
         db,
         run,
         at,
         "ActivationClosed",
-        **common,
-        reason=close_reason,
+        access,
+        step=activation.step_id,
+        activation_id=str(activation.id),
+        reason=reason,
         outcome=outcome,
     )
-    for other in tasks:
-        if other.status == "waiting":
-            other.status = "cancelled"
-        other.closed_seq = run.head_seq
-    target = sends_back(document, activation.step_id, outcome)
+    for task in tasks:
+        if task.status == "waiting":
+            task.status = "cancelled"
+        task.closed_seq = run.head_seq
+    target = sends_back(parse_bpmn(xml), activation.step_id, outcome)
     if target is None:
-        _advance(db, run, at, xml, activation, task.data_ref)
+        _advance(db, run, at, xml, activation, output)
     else:
-        _complete(db, run, at, activation, task.data_ref, [])
+        _complete(db, run, at, activation, output, [])
         _send_back(db, run, at, xml, activation, target)
+
+
+def close(
+    db: Session, activation_id: UUID, access: Access, head_seq: int, at: datetime
+) -> Run:
+    """Close a vote by hand, with the answers there are (ADR-0040, ADR-0129).
+
+    The caller must have checked that the user can see the run.
+
+    Raises:
+        PermissionError: The caller is not one of the people who may close it.
+        RequestConflict: The vote or its run has ended, or changed since the caller
+            read it.
+    """
+    run = db.exec(
+        select(Run)
+        .join(Activation)
+        .where(Activation.id == activation_id)
+        .with_for_update(of=Run)
+        .execution_options(populate_existing=True)
+    ).one()
+    activation = db.get_one(Activation, activation_id, populate_existing=True)
+    if access.user_id not in (activation.closers or ()):
+        raise PermissionError("close_not_allowed")
+    if run.status != "running":
+        raise RequestConflict("run_not_running")
+    if activation.status != "open" or activation.reverted_seq is not None:
+        raise RequestConflict("activation_closed")
+    if run.head_seq != head_seq:
+        raise RequestConflict("stale_revision")
+    xml = db.get_one(DefinitionAsset, (run.definition_id, "process.bpmn")).content
+    tasks = list(db.exec(select(Task).where(Task.activation_id == activation.id)))
+    rule, _ = completion_rule(parse_bpmn(xml), activation.step_id)
+    result = settle(rule, activation.completion_result, tasks, closing=True)
+    assert result is not None
+    _close(db, run, at, xml, activation, tasks, result, access=access)
     return run

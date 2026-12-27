@@ -109,6 +109,19 @@ class _Run:
             head = db.exec(select(Run.head_seq).where(Run.id == self.id)).one()
             execution.revert(db, self.id, _access(by), to, reason, head, _at(at))
 
+    def close(self, step: str, *, by: str, at: str) -> None:
+        """Close an open vote by hand."""
+        with _session(self.connection) as db:
+            head = db.exec(select(Run.head_seq).where(Run.id == self.id)).one()
+            vote = db.exec(
+                select(Activation.id).where(
+                    Activation.run_id == self.id,
+                    Activation.step_id == step,
+                    Activation.status == "open",
+                )
+            ).one()
+            execution.close(db, vote, _access(by), head, _at(at))
+
     def undo(self, *, by: str, at: str, reason: str | None = None) -> None:
         """Undo the latest time the run was sent back."""
         with _session(self.connection) as db:
@@ -227,12 +240,7 @@ def _event(event: Event) -> dict[str, object]:
         "RevertUndone",
     }:
         item["step"] = payload["step"]
-    if event.type in {
-        "RunStarted",
-        "TaskSubmitted",
-        "RunReverted",
-        "RevertUndone",
-    } and (event.actor_id is not None):
+    if event.type != "RunRenamed" and event.actor_id is not None:
         item["actor"] = _NAMES[event.actor_id]
     match event.type:
         case "StepActivated":

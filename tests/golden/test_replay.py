@@ -101,9 +101,25 @@ def test_replay_finds_changed_results(process: Any) -> None:
     for index, change in (
         (blocked - 2, {"outcome": "ok"}),
         (blocked, {"undone": []}),
+        (blocked, {"blocked": None}),
         (len(kinds) - 1, {"ends": []}),
     ):
         assert _mismatches(scenario, {index: change}) == ["events"], change
+
+
+def test_replay_checks_who_closed_a_vote(process: Any) -> None:
+    """Only a person recorded when the vote opened can close it."""
+    groups = {"Committee": ["mary", "ben"], "Chairs": ["alice"]}
+    scenario = process.deploy("committee-decision", groups=groups)
+    scenario.start(by="mary", at="09:00")
+    scenario.task("propose").act(by="mary", at="09:10", choice="count", motion="A")
+    opened = len(scenario.trace()) - 3
+    scenario.task("decide").act(by="ben", at="10:00", choice="note")
+    scenario.close("decide", by="alice", at="11:00")
+    assert _mismatches(scenario) == []
+    assert _mismatches(scenario, {opened: {"closers": None}}) == ["events"]
+    other = {"closers": [str(_USERS["ben"])]}
+    assert _mismatches(scenario, {opened: other}) == ["events"]
 
 
 def _mismatches(

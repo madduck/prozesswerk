@@ -623,6 +623,18 @@ _GUARDS = [
         id="0046-archived-processes",
     ),
     pytest.param(
+        "0046",
+        partial(_proxy_task, choice="note"),
+        "Cannot drop abstentions or closers",
+        id="0047-abstentions",
+    ),
+    pytest.param(
+        "0046",
+        lambda db: _activation(db, closers=[_user(db).id]),
+        "Cannot drop abstentions or closers",
+        id="0047-closers",
+    ),
+    pytest.param(
         "0004",
         _login_failures,
         "Cannot drop login failure counters",
@@ -773,7 +785,7 @@ def test_downgrade_refuses_stored_data(
     with pytest.raises(DBAPIError, match=message), session.begin_nested():
         _downgrade(session, target)
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0046"
+    assert _revision(session.connection()) == "0047"
 
 
 _CHECKED_TABLE = re.compile(r'FROM\s+"?(\w+)"?')
@@ -837,7 +849,7 @@ def test_downgrade_refuses_rows_breaking_constraint(
         _downgrade(session, target)
     assert error.value.orig.diag.constraint_name == constraint
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0046"
+    assert _revision(session.connection()) == "0047"
 
 
 @pytest.mark.parametrize("target", _TARGETS)

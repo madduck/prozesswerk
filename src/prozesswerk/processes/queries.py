@@ -1,6 +1,6 @@
 """Read checklist projections and event metadata without loading form values."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any, Literal, NamedTuple
 from uuid import UUID
@@ -19,13 +19,13 @@ from ..db.definitions import (
     DefinitionParticipant,
 )
 from ..db.identity import Group, GroupMembership, User
-from ..db.runs import Activation, Event, Run, RunAppointee, Task
+from ..db.runs import Activation, Event, Run, RunAppointee, Task, closes
 from . import cursors, reverts
-from .bpmn import BPMN, PW, Document, can_block, parse_bpmn
+from .bpmn import BPMN, PW, Document, allows, completion_rule, parse_bpmn
 from .execution import active_members
 from .forms import PERSON, POOL, task_forms, with_defaults
 from .graph import steps_in_order
-from .routes import led_by_block, routes
+from .routes import led_to, routes
 from .verification import compare
 
 _RUN_KEY = TypeAdapter(tuple[AwareDatetime, UUID])
@@ -64,10 +64,12 @@ def _oversight(db: Session, user_id: UUID) -> bool:
 def _participant(user_id: UUID) -> ColumnElement[bool]:
     assigned = select(Activation.run_id).join(Task).where(Task.actor_id == user_id)
     named = select(RunAppointee.run_id).where(RunAppointee.user_id == user_id)
+    closing = select(Activation.run_id).where(closes(user_id))
     return (
         (col(Run.starter_id) == user_id)
         | col(Run.id).in_(assigned)
         | col(Run.id).in_(named)
+        | col(Run.id).in_(closing)
         | col(Run.id).in_(_declared_ahead(user_id))
     )
 
@@ -332,7 +334,8 @@ def _revert_views(
             continue
         step = str(event.payload["target"])
         blocked = event.payload.get("blocked")
-        blocked_step = blocked["step"] if isinstance(blocked, dict) else None
+        cause = blocked if isinstance(blocked, dict) else {}
+        blocked_step = cause.get("step")
         discarded = (
             reverts.discards(document, event, activations, tasks)
             if event is last
@@ -349,6 +352,8 @@ def _revert_views(
                 step_name=names[step],
                 blocked_step_id=blocked_step,
                 blocked_step_name=names[blocked_step] if blocked_step else None,
+                # Older events name no outcome. It was always a block.
+                blocked_outcome=cause.get("outcome", "veto") if cause else None,
                 undone_by=people[undoing]
                 if (entry := undone.get(event.seq)) and (undoing := entry.actor_id)
                 else None,
@@ -423,6 +428,14 @@ def progress(db: Session, user_id: UUID, run_id: UUID) -> schemas.RunProgress:
                     for task in tasks
                     if task.activation_id == opened.id and task.status == "submitted"
                 ],
+                tally=_tally(opened, tasks)
+                if opened.id in concerned
+                and completion_rule(document, opened.step_id)[0] == "quorum"
+                else None,
+                can_close=run.status == "running"
+                and opened.status == "open"
+                and opened.reverted_seq is None
+                and user_id in (opened.closers or ()),
                 undoes=allowed.get(opened.step_id)
                 if opened.reverted_seq is None
                 else None,
@@ -444,14 +457,30 @@ def progress(db: Session, user_id: UUID, run_id: UUID) -> schemas.RunProgress:
     )
 
 
-def _opened_by_block(
+def _tally(activation: Activation, tasks: Iterable[Task]) -> schemas.Tally:
+    """Count the answers to a vote."""
+    votes = Counter(
+        task.choice or task.status
+        for task in tasks
+        if task.activation_id == activation.id
+    )
+    return schemas.Tally(
+        needed=activation.completion_result,
+        approvals=votes["count"],
+        blocks=votes["veto"],
+        abstentions=votes["note"],
+        waiting=votes["waiting"],
+    )
+
+
+def _opened_unapproved(
     db: Session,
     activations: Iterable[Activation],
-    led: Mapping[UUID, Mapping[str, Collection[str]]],
+    led: Mapping[UUID, Mapping[str, Mapping[str, Collection[str]]]],
 ) -> dict[UUID, UUID]:
-    """Map each activation that a blocked step led to onto the blocked activation.
+    """Map each activation to the one without approval that led to it, if any.
 
-    `led` has, for each run, the steps directly after each step that can be blocked.
+    `led` has, for each run, the steps directly after each step and outcome.
     """
     activations = list(activations)
     sent_back: dict[tuple[UUID, int | None], object] = {
@@ -468,7 +497,7 @@ def _opened_by_block(
     blocked = db.exec(
         select(Activation).where(
             col(Activation.run_id).in_({a.run_id for a in activations}),
-            Activation.outcome == "veto",
+            col(Activation.outcome).in_(("veto", "expired")),
         )
     ).all()
     found = {}
@@ -482,17 +511,20 @@ def _opened_by_block(
             if (block.run_id, block.reverted_seq) == (
                 activation.run_id,
                 activation.reverted_seq,
-            ) and activation.step_id in led[block.run_id].get(block.step_id, ()):
+            ) and activation.step_id in led[block.run_id].get(block.step_id, {}).get(
+                str(block.outcome), ()
+            ):
                 found[activation.id] = block.id
     return found
 
 
 def _vote(task: Task, user_id: UUID, concerned: set[UUID]) -> dict[str, Any]:
-    """Return how someone voted, and why they blocked, if the user may know."""
+    """Return how someone voted, and why, if the user may know."""
     if task.actor_id != user_id and task.activation_id not in concerned:
         return {"choice": None, "reason": None}
-    blocked = task.choice == "veto"
-    return {"choice": task.choice, "reason": task.reason if blocked else None}
+    # The reason of a proxy approval is for the events only (ADR-0123).
+    reason = None if task.choice == "count" else task.reason
+    return {"choice": task.choice, "reason": reason}
 
 
 def _concerned(
@@ -507,46 +539,66 @@ def _concerned(
     if user_id == run.starter_id or _oversight(db, user_id):
         return {activation.id for activation in activations}
     mine = {task.activation_id for task in tasks if task.actor_id == user_id}
-    led = _opened_by_block(db, activations, {run.id: led_by_block(document)})
-    return {blocked for opened, blocked in led.items() if opened in mine}
+    led = _opened_unapproved(db, activations, {run.id: led_to(document)})
+    closing = {a.id for a in activations if user_id in (a.closers or ())}
+    steps = {activation.id: activation.step_id for activation in activations}
+    # A vote that starts again does not tell the voters how the others voted.
+    return closing | {
+        before
+        for opened, before in led.items()
+        if opened in mine and steps[opened] != steps[before]
+    }
 
 
-def _blocks(
+def _unapproved(
     db: Session,
     rows: Sequence[tuple[Task, Activation, Run]],
     labels: Mapping[tuple[UUID, str], "_Label"],
-) -> dict[UUID, list[schemas.Block]]:
-    """Return who blocked the step that led to each activation, and why."""
-    after: dict[UUID, dict[str, Collection[str]]] = {
+) -> dict[UUID, schemas.Unapproved]:
+    """Describe the step without approval that led to each activation."""
+    after = {
         run.id: {
-            step: label.led_by_block
+            step: label.led_to
             for (definition_id, step), label in labels.items()
             if definition_id == run.definition_id
         }
         for _, _, run in rows
     }
-    led = _opened_by_block(db, [activation for _, activation, _ in rows], after)
+    led = _opened_unapproved(db, [activation for _, activation, _ in rows], after)
     definitions = {activation.id: run.definition_id for _, activation, run in rows}
-    votes = db.exec(
-        select(Task, Activation, User)
-        .select_from(Task)
-        .join(Activation)
+    steps = {activation.id: activation.step_id for _, activation, _ in rows}
+    before = {
+        activation.id: activation
+        for activation in db.exec(
+            select(Activation).where(col(Activation.id).in_(led.values()))
+        )
+    }
+    answers: dict[UUID, list[schemas.Answer]] = defaultdict(list)
+    for task, user in db.exec(
+        select(Task, User)
         .join(User, col(User.id) == col(Task.actor_id))
-        .where(col(Task.activation_id).in_(led.values()), Task.choice == "veto")
+        .where(
+            col(Task.activation_id).in_(before),
+            col(Task.choice).in_(("veto", "note")),
+        )
         .order_by(col(Task.submitted_seq))
-    ).all()
-    return {
-        opened: [
-            schemas.Block(
-                step_id=activation.step_id,
-                step_name=labels[definitions[opened], activation.step_id].name,
+    ):
+        answers[task.activation_id].append(
+            schemas.Answer(
                 by=schemas.Person(id=user.id, display_name=user.display_name),
-                reason=str(task.reason),
+                choice=schemas.Vote(str(task.choice)),
+                reason=task.reason,
             )
-            for task, activation, user in votes
-            if activation.id == blocked
-        ]
-        for opened, blocked in led.items()
+        )
+    return {
+        opened: schemas.Unapproved(
+            step_id=before[source].step_id,
+            step_name=labels[definitions[opened], before[source].step_id].name,
+            outcome="veto" if before[source].outcome == "veto" else "expired",
+            # The same people vote again, and do not see how the others voted.
+            answers=[] if steps[opened] == before[source].step_id else answers[source],
+        )
+        for opened, source in led.items()
     }
 
 
@@ -652,8 +704,9 @@ class _Label(NamedTuple):
     text: Mapping[str, str] = {}
     inputs: Sequence[schemas.InputRef] = ()
     can_block: bool = False
-    # The steps that a block of this one leads on to.
-    led_by_block: Collection[str] = ()
+    can_abstain: bool = False
+    # The steps directly after it, for each outcome without approval.
+    led_to: Mapping[str, Collection[str]] = {}
 
 
 def _definitions(
@@ -678,7 +731,7 @@ def _definitions(
         forms[definition_id] = task_forms(doc)
         for end in doc.process.findall(f"{{{BPMN}}}endEvent"):
             labels[definition_id, end.attrib["id"]] = _Label(end.get("name"))
-        led = led_by_block(doc)
+        led = led_to(doc)
         for step in doc.process.findall(f"{{{BPMN}}}userTask"):
             extensions = f"{{{BPMN}}}extensionElements/{{{PW}}}"
             label = step.find(extensions + "label")
@@ -689,8 +742,9 @@ def _definitions(
                     schemas.InputRef(step=ref.attrib["step"], field=ref.attrib["field"])
                     for ref in step.findall(extensions + "input")
                 ],
-                can_block(doc, step.attrib["id"]),
-                led.get(step.attrib["id"], ()),
+                allows(doc, step.attrib["id"], "veto"),
+                allows(doc, step.attrib["id"], "note"),
+                led.get(step.attrib["id"], {}),
             )
     return forms, labels
 
@@ -700,7 +754,7 @@ def _task_views(
 ) -> list[schemas.TaskView]:
     forms, labels = _definitions(db, {run.definition_id for _, _, run in rows})
     returns = _returns(db, rows)
-    blocks = _blocks(db, rows, labels)
+    unapproved = _unapproved(db, rows, labels)
     views = []
     for task, activation, run in rows:
         label = labels[run.definition_id, activation.step_id]
@@ -722,8 +776,9 @@ def _task_views(
                 ),
                 inputs=list(label.inputs),
                 returned=returns.get((run.id, activation.caused_by_seq)),
-                blocks=blocks.get(activation.id, []),
+                unapproved=unapproved.get(activation.id),
                 can_block=label.can_block,
+                can_abstain=label.can_abstain,
             )
         )
     return views
@@ -788,6 +843,64 @@ def tasks(
     return schemas.TaskPage(
         items=_task_views(db, rows[:limit]),
         next_cursor=_task_cursor(rows, limit),
+    )
+
+
+def run_of_vote(db: Session, user_id: UUID, activation_id: UUID) -> UUID:
+    """Return the run of an activation that the user can see.
+
+    Raises:
+        LookupError: The activation does not exist, or the user cannot see its run.
+    """
+    activation = db.get(Activation, activation_id)
+    if activation is None or not visible(db, user_id, activation.run_id):
+        raise LookupError
+    return activation.run_id
+
+
+def open_votes(
+    db: Session, user_id: UUID, limit: int, cursor: str | None
+) -> schemas.OpenVotePage:
+    """List the open votes that the caller may close, oldest first (ADR-0129).
+
+    Raises:
+        ValueError: The cursor is not one that a previous page returned.
+    """
+    order = (col(Activation.activated_at), col(Activation.id))
+    query = (
+        select(Activation, Run)
+        .join(Run)
+        .where(
+            closes(user_id),
+            Activation.status == "open",
+            col(Activation.reverted_seq).is_(None),
+            Run.status == "running",
+        )
+    )
+    if cursor is not None:
+        query = query.where(tuple_(*order) > cursors.decode_key(cursor, _RUN_KEY))
+    rows = db.exec(query.order_by(*order).limit(limit + 1)).all()
+    page = rows[:limit]
+    _, labels = _definitions(db, {run.definition_id for _, run in page})
+    tasks = db.exec(
+        select(Task).where(col(Task.activation_id).in_([a.id for a, _ in page]))
+    ).all()
+    last = page[-1][0] if len(rows) > limit else None
+    return schemas.OpenVotePage(
+        items=[
+            schemas.OpenVote(
+                activation_id=vote.id,
+                run_id=run.id,
+                head_seq=run.head_seq,
+                step_id=vote.step_id,
+                step_name=labels[run.definition_id, vote.step_id].name,
+                activated_at=vote.activated_at,
+                deadline_at=vote.deadline_at,
+                tally=_tally(vote, tasks),
+            )
+            for vote, run in page
+        ],
+        next_cursor=cursors.encode_key((last.activated_at, last.id)) if last else None,
     )
 
 

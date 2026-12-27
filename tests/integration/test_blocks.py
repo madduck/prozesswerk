@@ -133,9 +133,12 @@ def test_a_block_takes_its_own_path(api: _Api) -> None:  # noqa: F811
     (task,) = run.client("ben", "GET", f"tasks?run={run.id}")["items"]
     assert (task["can_block"], task["returned"]) == (False, None)
     joe = {"id": str(run.client.users["joe"].id), "display_name": "joe"}
-    assert task["blocks"] == [
-        {"step_id": "vote", "step_name": "Vote", "by": joe, "reason": "No total"}
-    ]
+    assert task["unapproved"] == {
+        "step_id": "vote",
+        "step_name": "Vote",
+        "outcome": "veto",
+        "answers": [{"by": joe, "choice": "veto", "reason": "No total"}],
+    }
     block = ("joe", "veto", "No total")
     for reader in ("ben", "jane", "alice"):
         assert run.votes(reader) == [block, ("emily", "count", None)]
@@ -183,7 +186,7 @@ def test_an_approved_vote_takes_the_other_path(api: _Api) -> None:  # noqa: F811
     run.answer("emily", _COUNT)
     assert run.state() == {"draft": "done", "vote": "done", "publish": "open"}
     (task,) = run.client("jane", "GET", f"tasks?run={run.id}")["items"]
-    assert task["blocks"] == []
+    assert task["unapproved"] is None
     assert run.client("jane", "GET", f"runs/{run.id}")["results"] == []
     run.do("jane", "publish")
     assert run.client("jane", "GET", f"runs/{run.id}")["results"] == ["Published"]
@@ -200,13 +203,14 @@ def test_a_block_sends_the_run_back(api: _Api) -> None:  # noqa: F811
 
     (task,) = run.client("jane", "GET", f"tasks?run={run.id}")["items"]
     assert task["returned"] is None
-    assert [(b["by"]["display_name"], b["reason"]) for b in task["blocks"]] == [
-        ("joe", "No total")
-    ]
+    assert [
+        (b["by"]["display_name"], b["reason"]) for b in task["unapproved"]["answers"]
+    ] == [("joe", "No total")]
     (back,) = run.seen("emily")["reverts"]
     assert back["by"] is back["reason"] is back["undone_by"] is None
     assert (back["step_id"], back["step_name"]) == ("draft", "Draft")
     assert (back["blocked_step_id"], back["blocked_step_name"]) == ("vote", "Vote")
+    assert back["blocked_outcome"] == "veto"
     # Undoing it would only bring back the block.
     assert run.seen("alice")["reverts"][0]["can_undo"] is False
     assert run.undo("alice", 409)["type"] == problem_type("no_revert")
@@ -364,14 +368,16 @@ def test_the_reason_stays_when_the_next_step_is_redone(api: _Api) -> None:  # no
     run.back("jane", "fix")
     (task,) = run.client("ben", "GET", f"tasks?run={run.id}")["items"]
     assert task["returned"]["reason"] == "Wrong sum"
-    assert [block["reason"] for block in task["blocks"]] == ["No total"]
+    assert [block["reason"] for block in task["unapproved"]["answers"]] == ["No total"]
     assert ("joe", "veto", "No total") in run.votes("ben")
     # A new vote settles it, and the old reason is not shown as the present one.
     run.back("jane", "vote")
     run.answer("emily", _COUNT)
     run.answer("joe", {"choice": "veto", "reason": "Still no total"})
     (task,) = run.client("ben", "GET", f"tasks?run={run.id}")["items"]
-    assert [block["reason"] for block in task["blocks"]] == ["Still no total"]
+    assert [block["reason"] for block in task["unapproved"]["answers"]] == [
+        "Still no total"
+    ]
 
 
 @pytest.mark.story("US-RUN-29")
@@ -402,4 +408,7 @@ def test_the_reason_is_shown_behind_a_join(api: _Api) -> None:  # noqa: F811
     assert run.state()["tidy"] == "-"
     run.do("ben", "other")
     (task,) = run.client("jane", "GET", f"tasks?run={run.id}")["items"]
-    assert (task["step_id"], task["blocks"][0]["reason"]) == ("tidy", "No total")
+    assert (task["step_id"], task["unapproved"]["answers"][0]["reason"]) == (
+        "tidy",
+        "No total",
+    )

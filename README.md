@@ -84,8 +84,8 @@ request sequence. The running server lists its routes and request formats at
 A step finishes when one, a majority, a fixed number, a percentage or all of its
 people have submitted. The same rules apply to steps that ask for votes. A vote
 can also be blocked, which leads to a different path or back to an earlier step.
-Abstentions are planned. Use separate parallel steps when people must do
-different tasks.
+People can abstain, and a named person can close the vote. Use separate parallel
+steps when people must do different tasks.
 
 A named person must still be active when the form is submitted or the run
 starts. A step's members are fixed when the step starts (ADR-0017), so a later

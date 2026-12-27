@@ -125,9 +125,10 @@ class StartRun(BaseModel):
 
 
 class Vote(StrEnum):
-    """What a submission says: the work is done or approved, or the step is blocked."""
+    """What a submission says: done or approved, an abstention, or a block."""
 
     COUNT = "count"
+    NOTE = "note"
     VETO = "veto"
 
 
@@ -135,8 +136,8 @@ class Submission(BaseModel):
     """Submit form values against the run revision the actor saw.
 
     An administrator sends a ``reason`` to record a proxy submission for the
-    assigned person (ADR-0083). A block (``veto``) always needs a ``reason`` and
-    carries no form values (ADR-0127).
+    assigned person (ADR-0083). A block (``veto``) always needs a ``reason``, and
+    an abstention (``note``) may have one. Neither carries form values (ADR-0129).
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -227,10 +228,20 @@ class Contributor(Person):
 
     # An administrator recorded it for them (ADR-0083).
     proxy: bool
-    # How they voted, and why they blocked the step. Null unless the reader may
-    # know (ADR-0127).
+    # How they voted, and why they did not approve. Null unless the reader may know
+    # (ADR-0127).
     choice: Vote | None
     reason: str | None
+
+
+class Tally(BaseModel):
+    """How a vote stands. Only the people who may know the votes get it."""
+
+    needed: int
+    approvals: int
+    blocks: int
+    abstentions: int
+    waiting: int
 
 
 class ActivationView(BaseModel):
@@ -247,6 +258,10 @@ class ActivationView(BaseModel):
     deadline_at: AwareDatetime | None
     waiting_on: list[Person]
     done_by: list[Contributor]
+    # Set for a vote, if the reader may know how people voted (ADR-0129).
+    tally: Tally | None
+    # The caller may close this vote now.
+    can_close: bool
     # Set if the caller may send the run back to this step: the steps that this
     # would undo as well.
     undoes: list[str] | None
@@ -261,13 +276,22 @@ class StepRef(BaseModel):
     certain: bool
 
 
-class Block(BaseModel):
-    """Who blocked an earlier step and why, for the people who now act on it."""
+class Answer(BaseModel):
+    """Someone who did not approve a step. An abstention may have no reason."""
+
+    by: Person
+    choice: Vote
+    reason: str | None
+
+
+class Unapproved(BaseModel):
+    """An earlier step that was not approved, for the people who now act on it."""
 
     step_id: str
     step_name: str | None
-    by: Person
-    reason: str
+    # ``veto``: someone blocked it. ``expired``: it got too few approvals.
+    outcome: Literal["veto", "expired"]
+    answers: list[Answer]
 
 
 class Returned(BaseModel):
@@ -281,8 +305,8 @@ class Returned(BaseModel):
 class RevertView(BaseModel):
     """One revert of a run, and whether the caller can undo it (ADR-0124).
 
-    If a blocked step sent the run back, nobody did: ``by`` is null, and the blocked
-    step is named (ADR-0127).
+    If a step that was not approved sent the run back, nobody did: ``by`` is null, and
+    that step is named with its outcome (ADR-0127).
     """
 
     by: Person | None
@@ -290,6 +314,7 @@ class RevertView(BaseModel):
     reason: str | None
     blocked_step_id: str | None
     blocked_step_name: str | None
+    blocked_outcome: Literal["veto", "expired"] | None
     step_id: str
     step_name: str | None
     undone_by: Person | None
@@ -346,10 +371,11 @@ class TaskView(BaseModel):
     inputs: list[InputRef]
     # Set if a revert opened this step again.
     returned: "Returned | None" = None
-    # Set if the step opened because these people blocked an earlier one.
-    blocks: list[Block] = Field(default_factory=list)
-    # The actor may block the step instead of submitting it.
+    # Set if the step opened because an earlier one was not approved.
+    unapproved: Unapproved | None = None
+    # The actor may block the step, or abstain, instead of submitting it.
     can_block: bool
+    can_abstain: bool
     # The caller's own earlier answers, to start from. Only when showing one task.
     previous: dict[str, object] | None = None
     # Only for the assigned person and administrators (ADR-0092).
@@ -360,6 +386,33 @@ class TaskPage(BaseModel):
     """A page of the caller’s waiting tasks, soonest deadline first."""
 
     items: list[TaskView]
+    next_cursor: str | None
+
+
+class CloseVote(BaseModel):
+    """Close a vote against the run revision that the caller saw (ADR-0129)."""
+
+    model_config = ConfigDict(extra="forbid")
+    head_seq: int = Field(strict=True, ge=1)
+
+
+class OpenVote(BaseModel):
+    """An open vote that the caller may close, and how it stands."""
+
+    activation_id: UUID
+    run_id: UUID
+    head_seq: int
+    step_id: str
+    step_name: str | None
+    activated_at: AwareDatetime
+    deadline_at: AwareDatetime | None
+    tally: Tally
+
+
+class OpenVotePage(BaseModel):
+    """A page of votes that the caller may close, oldest first."""
+
+    items: list[OpenVote]
     next_cursor: str | None
 
 

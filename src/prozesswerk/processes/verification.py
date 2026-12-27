@@ -5,7 +5,7 @@ from datetime import datetime
 from uuid import UUID
 
 from ..db.runs import Activation, Event, Run, RunAppointee, Task
-from .bpmn import BPMN, PW, completion_rule, parse_bpmn, required
+from .bpmn import BPMN, PW, allows, completion_rule, parse_bpmn, required
 from .director import replay
 from .forms import date_defaults, task_forms
 from .reverts import current, latest, restore, set_aside, undoes, undone_with
@@ -143,6 +143,9 @@ def compare(
                 ):
                     problems.add("completion")
                 waiting.update((aid, UUID(member)) for member in members)
+                closers = p.get("closers")
+                if (closers is not None) != allows(document, step, "close"):
+                    raise ValueError
                 due = p.get("deadline_at")
                 deadline = datetime.fromisoformat(str(due)) if due else None
                 opened[aid] = Activation(
@@ -162,6 +165,9 @@ def compare(
                         document, forms.get(step), event.recorded_at, deadline
                     ),
                     deadline_at=deadline,
+                    closers=[UUID(c) for c in closers]
+                    if isinstance(closers, list)
+                    else None,
                     caused_by_seq=cause.seq,
                     parent_activation_id=parent,
                 )
@@ -247,33 +253,55 @@ def compare(
                 rebuilt.status = "running"
                 rebuilt.completed_at = None
                 continue
-            event = take("TaskSubmitted", (1, 2))
-            p = event.payload
-            appoint(event)
-            task = assigned[UUID(str(p["task_id"]))]
-            parent = task.activation_id
-            activation = opened[parent]
-            # An administrator submits a proxy for the task's actor (ADR-0083).
-            assignee = p["on_behalf_of"] if p["source"] == "proxy" else event.actor_id
-            if (
-                task.status != "waiting"
-                or str(task.actor_id) != str(assignee)
-                or p["submitted_by"] != str(event.actor_id)
-            ):
-                raise ValueError
-            task.status = "submitted"
-            task.submitted_by_id = event.actor_id
-            task.submitted_seq = seq
-            task.source = str(p["source"])
-            task.choice = str(p["choice"])
-            explained = task.source == "proxy" or task.choice == "veto"
-            task.reason = str(p["reason"]) if explained else None
-            task.data_ref = UUID(str(p["data_ref"])) if p["data_ref"] else None
-            if (p["activation_id"], p["step"]) != (str(parent), activation.step_id):
-                raise ValueError
+            by_hand = events[seq].type == "ActivationClosed"
+            if by_hand:
+                # Someone closes a vote without a submission of their own.
+                parent = UUID(str(events[seq].payload["activation_id"]))
+                activation = opened[parent]
+                data_ref = None
+                if (
+                    events[seq].actor_id not in (activation.closers or ())
+                    or activation.status != "open"
+                    or activation.reverted_seq is not None
+                ):
+                    raise ValueError
+            else:
+                event = take("TaskSubmitted", (1, 2))
+                p = event.payload
+                appoint(event)
+                task = assigned[UUID(str(p["task_id"]))]
+                parent = task.activation_id
+                activation = opened[parent]
+                # An administrator submits a proxy for the task's actor (ADR-0083).
+                assignee = (
+                    p["on_behalf_of"] if p["source"] == "proxy" else event.actor_id
+                )
+                if (
+                    task.status != "waiting"
+                    or str(task.actor_id) != str(assignee)
+                    or p["submitted_by"] != str(event.actor_id)
+                ):
+                    raise ValueError
+                task.status = "submitted"
+                task.submitted_by_id = event.actor_id
+                task.submitted_seq = seq
+                task.source = str(p["source"])
+                task.choice = str(p["choice"])
+                explained = task.source == "proxy" or task.choice != "count"
+                reason = p.get("reason") if explained else None
+                task.reason = None if reason is None else str(reason)
+                task.data_ref = UUID(str(p["data_ref"])) if p["data_ref"] else None
+                if (p["activation_id"], p["step"]) != (str(parent), activation.step_id):
+                    raise ValueError
+                data_ref = p["data_ref"]
             round_tasks = [o for o in assigned.values() if o.activation_id == parent]
             rule, expr = completion_rule(document, activation.step_id)
-            result = settle(rule, required(expr, len(round_tasks)) or 1, round_tasks)
+            result = settle(
+                rule,
+                required(expr, len(round_tasks)) or 1,
+                round_tasks,
+                closing=None if activation.closers is None else by_hand,
+            )
             if result is None:
                 continue
             close = take("ActivationClosed")
@@ -292,7 +320,7 @@ def compare(
             fresh = True
             if cause.payload["output"] != {
                 "outcome": activation.outcome,
-                "data_ref": p["data_ref"],
+                "data_ref": data_ref,
             }:
                 raise ValueError
             for item in (close, cause):
@@ -306,10 +334,18 @@ def compare(
             if target is not None:
                 cause = take("RunReverted")
                 p = cause.payload
-                if (p["target"], p["undone"], p["blocked"]) != (
+                blocked = p["blocked"]
+                if not isinstance(blocked, dict):
+                    raise TypeError
+                # Older events name no outcome. It was always a block.
+                if (p["target"], p["undone"], {"outcome": "veto", **blocked}) != (
                     target,
                     undoes(document, opened.values(), target),
-                    {"step": activation.step_id, "activation_id": str(parent)},
+                    {
+                        "step": activation.step_id,
+                        "activation_id": str(parent),
+                        "outcome": activation.outcome,
+                    },
                 ):
                     raise ValueError
                 returns.append(cause)

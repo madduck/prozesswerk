@@ -108,8 +108,8 @@ Golden runs to write first, from the specs:
 1. **Team sign-off** (US-RUN-13): written in
    `tests/golden/test_team_signoff.py`.
 2. **Majority quorum:** five actors, completion on the third `count`.
-3. **Confirmation after quorum:** the round stays open until a named actor
-   closes it.
+3. **Confirmation after quorum** (US-RUN-10): written in
+   `tests/golden/test_committee_decision.py`.
 4. **Veto at close** (US-RUN-29): written in
    `tests/golden/test_proposal_review.py`.
 5. **Proxy vote:** the owner votes for an unavailable actor, with a reason;

@@ -128,7 +128,12 @@ def discards(
     """Return the steps with work done since a revert, which undoing it sets aside."""
     affected = undone_with(document, str(revert.payload["target"]))
     worked = {t.activation_id for t in tasks if t.status == "submitted"}
-    steps = {s for s, a in current(activations).items() if a.id in worked}
+    steps = {
+        step
+        for step, a in current(activations).items()
+        # Someone may close a vote before anyone has answered.
+        if a.id in worked or a.close_reason == "manual_close"
+    }
     return [
         step.attrib["id"]
         for step in steps_in_order(document)

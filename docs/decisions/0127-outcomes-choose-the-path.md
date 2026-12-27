@@ -1,6 +1,7 @@
 # ADR-0127: How a step ends chooses the path
 
-- **Status:** Accepted. Amends ADR-0029, ADR-0040 and ADR-0124.
+- **Status:** Accepted. Amends ADR-0029, ADR-0040 and ADR-0124. Amended by
+  ADR-0129.
 - **Specs:** `docs/processes.md`, `docs/data-model.md`, `docs/api.md`
 - **Date:** 2026-12-26
 
@@ -72,4 +73,6 @@ Runs that completed before this change have no named end.
 
 ## History
 
+- 2026-12-27: Amended by ADR-0129: a vote can also fall short, and `blocks` on a
+  task became `unapproved`.
 - 2026-12-26: Accepted.

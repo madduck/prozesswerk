@@ -49,6 +49,20 @@ def return_flows(doc: Document) -> list[Element]:
     return back
 
 
+def path_for(doc: Document, step: str, outcome: str) -> str:
+    """Return the outcome whose path a step takes when it ends like this.
+
+    A vote that falls short takes the path of a block, unless it has its own
+    (ADR-0129).
+    """
+    flows = doc.process.findall(_PREFIX + "sequenceFlow")
+    after = {f.get("targetRef") for f in flows if f.get("sourceRef") == step}
+    named = {f.get(OUTCOME) for f in flows if f.get("sourceRef") in after}
+    if outcome == "expired" and "expired" not in named and "veto" in named:
+        return "veto"
+    return outcome
+
+
 def forward_flows(doc: Document) -> list[Element]:
     """Return the flows that lead on. Together they have no circle."""
     back = return_flows(doc)

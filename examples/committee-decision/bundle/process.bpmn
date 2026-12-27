@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:pw="https://prozesswerk.example/ns"
+             id="committee-decision" targetNamespace="https://prozesswerk.example/examples">
+  <process id="committee_decision" name="Committee decision" isExecutable="true">
+    <extensionElements>
+      <pw:participants>
+        <pw:participant name="committee" group="Committee"/>
+        <pw:participant name="chairs" group="Chairs"/>
+      </pw:participants>
+      <pw:startRule kind="group" ref="committee"/>
+    </extensionElements>
+
+    <startEvent id="start"/>
+    <sequenceFlow id="f0" sourceRef="start" targetRef="propose"/>
+
+    <userTask id="propose" name="Propose">
+      <extensionElements>
+        <pw:actor source="starter"/>
+        <pw:form>{"type": "object", "required": ["motion"],
+          "properties": {"motion": {"type": "string", "maxLength": 2000}}}</pw:form>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="f1" sourceRef="propose" targetRef="decide"/>
+
+    <userTask id="decide" name="Decide">
+      <extensionElements>
+        <pw:actor source="participant" ref="committee"/>
+        <pw:label action="In favour" done="Vote recorded"/>
+        <pw:quorum expr="majority"/>
+        <pw:note/>
+        <pw:close source="participant" ref="chairs"/>
+        <pw:input step="propose" field="motion"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="f2" sourceRef="decide" targetRef="decided"/>
+
+    <exclusiveGateway id="decided"/>
+    <sequenceFlow id="adopted" name="adopted" sourceRef="decided" targetRef="announce" pw:outcome="ok"/>
+    <sequenceFlow id="short" name="no majority" sourceRef="decided" targetRef="rejected" pw:outcome="expired"/>
+
+    <userTask id="announce" name="Announce">
+      <extensionElements>
+        <pw:actor source="starter"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="f3" sourceRef="announce" targetRef="end"/>
+
+    <endEvent id="end" name="Adopted"/>
+    <endEvent id="rejected" name="Not adopted"/>
+  </process>
+</definitions>

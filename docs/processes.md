@@ -241,8 +241,8 @@ require both submissions. Neither case is a vote.
 All extensions live in the `pw:` namespace inside `extensionElements`. These
 fragments show a panel voting on a proposal and a service publishing a document.
 The panel, tool and retry policy belong to this example. Several elements shown
-here are planned: `pw:close`, `pw:call`, `pw:retry` and `pw:onExhausted`.
-Deployment rejects them today.
+here are planned: `pw:call`, `pw:retry` and `pw:onExhausted`. Deployment rejects
+them today.
 
 ```xml
 <userTask id="review" name="Vote on proposal">
@@ -250,7 +250,7 @@ Deployment rejects them today.
     <pw:actor source="participant" ref="panel"/>
     <pw:quorum expr="majority"/>
     <pw:veto/>
-    <pw:close actor="group:Chairs"/>
+    <pw:close source="participant" ref="chairs"/>
     <pw:form>{"type": "object",
       "required": ["approved"],
       "properties": {"approved": {"type": "boolean"}}}</pw:form>
@@ -275,7 +275,8 @@ Deployment rejects them today.
 | `pw:completion`  | Ordinary user task | No, default `one`                 | `one`, `majority`, `all`, `count(n)` or `percent(p)`. See Completing work.                                                                                                                                                                        |
 | `pw:quorum`      | Voting task        | Yes                               | As for `pw:completion`.                                                                                                                                                                                                                           |
 | `pw:veto`        | Voting task        | No, default not allowed           | Any actor may block the step. See Paths by outcome.                                                                                                                                                                                               |
-| `pw:close`       | User task          | No                                | Planned. Actors who may close the round early.                                                                                                                                                                                                    |
+| `pw:note`        | Voting task        | No, default not allowed           | Any actor may abstain (ADR-0129).                                                                                                                                                                                                                 |
+| `pw:close`       | Voting task        | No                                | Who closes the vote: `source="starter"`, or `source="participant"` with `ref`. Without it, the vote closes by itself.                                                                                                                             |
 | `pw:proxy`       | User task          | No, default not allowed           | Whether an administrator (ADR-0083) may complete a task for its actors. The owner (ADR-0041) is planned. Planned option `ownerAsActor` (default `forbid`) controls whether the owner may also do so for their own task; administrators never may. |
 | `pw:advance`     | User task          | No, default `belowQuorum="false"` | Planned. Whether the process owner may close without quorum.                                                                                                                                                                                      |
 | `pw:escalation`  | Boundary timer     | No, repeatable                    | Planned. Strategy that fires when the timer does. See Escalation.                                                                                                                                                                                 |
@@ -365,7 +366,7 @@ Use `<pw:completion expr="one"/>` for ordinary work and `pw:quorum` instead for
 voting. A step declares one or the other, not both. Without either, one
 submission finishes the work. The engine applies the rule once, when the step
 opens. Ordinary work records `count` without asking the actor to choose. A
-voting step records `count` or, if allowed, `veto`.
+voting step records `count` or, if allowed, `note` or `veto`.
 
 | Expression   | Meaning                                                   |
 | ------------ | --------------------------------------------------------- |
@@ -388,14 +389,16 @@ voting step records `count` or, if allowed, `veto`.
 ## Voting steps
 
 Each actor named for a voting step (`pw:quorum`) casts one vote: `count` or,
-where `pw:veto` allows it, `veto`. The round closes as `ok` with the last count
-that the rule needs, and the step completes and auto-advances. Until then the
-round stays open. There is no deadline, manual close or escalation yet. Planned:
-a step that requires confirmation after quorum (ADR-0040).
+where `pw:note` or `pw:veto` allows it, `note` or `veto`. The round closes as
+`ok` with the last count that the rule needs, and the step completes and
+auto-advances. Until then the round stays open. There is no deadline or
+escalation yet.
 
-- Auto-advance: reaching quorum closes the round and cancels outstanding tasks.
-- Confirmation: reaching quorum is recorded, and outstanding actors may still
-  vote. The round closes by a named actor (`pw:close`) or by its deadline.
+- By default, reaching quorum closes the round and cancels outstanding tasks.
+  The round also closes when everyone has answered.
+- With `pw:close`, reaching quorum does not end the round, and outstanding
+  actors may still vote. It closes when a named person closes it (ADR-0129).
+  `GET /activations` lists the votes that wait for you.
 
 A voting round opens when the voting step activates. Each actor may cast at most
 one vote in that round.
@@ -403,17 +406,19 @@ one vote in that round.
 | Vote    | Effect                                                                                                                                                                              |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `count` | Counts toward quorum.                                                                                                                                                               |
-| `note`  | Planned. Recorded. No effect on quorum or outcome.                                                                                                                                  |
+| `note`  | An abstention, with an optional reason and no form values. No effect on quorum. Only where `pw:note` allows it.                                                                     |
 | `veto`  | A block, with a reason and no form values. Recorded at once, but the round does not end. When the round closes, any block makes the outcome `veto`. Only where `pw:veto` allows it. |
 
 - A submission carries the vote and any data the step asks for.
 - A second vote from the same actor in the same round is rejected.
 - Planned: a proxy vote (below) is an approval attributed to the actor, with the
   owner recorded as submitter.
-- Built: the round closes on quorum (auto-advance), or when everyone has
-  answered (`answered`). Planned: by manual close, at a deadline or by forced
-  advance. A block does not close the round. Closing emits `ActivationClosed`
-  with its reason and outcome. A round with any block closes as `veto`.
+- The close reason is `quorum`, `answered` or `manual_close`. Planned: a
+  deadline or a forced advance.
+- When the round closes, any block makes the outcome `veto`. Otherwise it is
+  `ok` with quorum, and `expired` without.
+- Closing emits `ActivationClosed` with its reason and outcome, and with the
+  person who closed it by hand.
 
 **Proxy votes (planned).** Allowed only where `pw:proxy` is set. Today an
 administrator can record a proxy submission where the step allows it (ADR-0083).
@@ -432,8 +437,9 @@ When a step can end only as `ok`, its outgoing flow needs no annotation.
 
 ### Paths by outcome (ADR-0127)
 
-A step with `pw:veto` can end as `ok` or `veto`. Put an exclusive gateway
-directly after it, with one flow for each outcome:
+A step with `pw:veto` can end as `veto`. A step with `pw:note` or `pw:close` can
+end as `expired`, if it gets too few approvals. Put an exclusive gateway
+directly after such a step, with a flow for `ok` and one for `veto`:
 
 ```xml
 <sequenceFlow id="f2" sourceRef="review" targetRef="reviewed"/>
@@ -442,30 +448,34 @@ directly after it, with one flow for each outcome:
 <sequenceFlow id="no" sourceRef="reviewed" targetRef="draft" pw:outcome="veto"/>
 ```
 
-- The flow for `veto` may lead to an earlier step, as here. The engine then
-  sends the run back (see Reverts). No other flow may lead back.
+- The flow for `veto` also takes a vote that falls short. To treat it
+  differently, add a flow with `pw:outcome="expired"`.
+- Either may lead to an earlier step, as here, or to the vote itself. The engine
+  then sends the run back (see Reverts). No other flow may lead back.
 - To bring paths together again, use an exclusive gateway without outcomes. A
   parallel gateway would wait for the path that the run did not take.
-- The actors of the step that a block leads to see who blocked, and why.
-- See `examples/proposal-review/` for a complete process.
+- The actors of the next step see who blocked or abstained, and why.
+- See `examples/proposal-review/` and `examples/committee-decision/` for
+  complete processes.
 
-Deploy errors: `invalid_veto` for `pw:veto` on a step without `pw:quorum`,
-`unrouted_outcome` for an outcome without exactly one flow, `invalid_outcome`
-for an outcome that the step before the gateway does not have, `invalid_return`
-for a way back to something other than a step that is always done before,
-`stuck_join` for a parallel gateway that could wait for ever, `repeated_step`
-for paths that run at the same time and meet without a parallel gateway, and
-`too_many_routes` for more than 64 ways through the process.
+Deploy errors: `invalid_veto`, `invalid_note` or `invalid_close` for these
+options on a step without `pw:quorum`, `invalid_close` also for an unknown
+person, `unrouted_outcome` for an outcome without exactly one flow,
+`invalid_outcome` for an outcome that the step before the gateway does not have,
+`invalid_return` for a way back to something other than a step that is always
+done before, `stuck_join` for a parallel gateway that could wait for ever,
+`repeated_step` for paths that run at the same time and meet without a parallel
+gateway, and `too_many_routes` for more than 64 ways through the process.
 
 Planned: only the owner can terminate a run unless the current step explicitly
 offers `terminate` to its actors. Planned: a step can offer `escalate` directly
 or trigger escalation on a timer (ADR-0029).
 
-| Task           | Outcomes                                                                                                                                 |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| User task      | `ok` (work complete), `veto` (blocked). Planned: `expired`, `forced` where allowed. Planned: also `terminate` or `escalate` if declared. |
-| Service task   | Planned: `ok`, `exhausted`                                                                                                               |
-| Boundary timer | Planned: `expired`                                                                                                                       |
+| Task           | Outcomes                                                                                                                                                     |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| User task      | `ok` (work complete), `veto` (blocked), `expired` (too few approvals). Planned: `forced` where allowed. Planned: also `terminate` or `escalate` if declared. |
+| Service task   | Planned: `ok`, `exhausted`                                                                                                                                   |
+| Boundary timer | Planned: `expired`                                                                                                                                           |
 
 Planned: gateways also route on CEL conditions.
 
@@ -883,34 +893,34 @@ written today: `RunStarted`, `StepActivated`, `TaskCreated`, `TaskSubmitted`,
 `ActivationClosed`, `StepCompleted`, `RunCancelled`, `RunArchived`, `RunRenamed`
 and `RunCompleted`. Rows marked Planned are not written yet.
 
-| Event                    | Recorded when                                                                                                                                                                                                      |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `DefinitionDeployed`     | A definition version is stored. It goes to the system log, not to a run.                                                                                                                                           |
-| `ProcessArchived`        | An administrator archives a process. It goes to the system log (ADR-0128).                                                                                                                                         |
-| `ProcessRestored`        | A deployment restores an archived process. It goes to the system log (ADR-0128).                                                                                                                                   |
-| `RunStarted`             | A run starts. Records the starter and the people picked in the start form (`named`, ADR-0110).                                                                                                                     |
-| `StepActivated`          | A step activates. Records its parent activation, the participant if the step has one, the actor set, the completion expression and result, and the due date if the step has one. Planned: the escalation schedule. |
-| `TaskCreated`            | A user task gets its id.                                                                                                                                                                                           |
-| `TaskSubmitted`          | An actor submits work (`count`). Records `submitted_by` and `source`. An administrator's proxy submission also records `on_behalf_of` and `reason`. A block (`veto`) records its `reason`. Planned: `note`.        |
-| `TaskReassigned`         | Planned. An administrator changes the actors on an open task. Records who changed it, the actors removed and added.                                                                                                |
-| `ActivationClosed`       | A user step closes. Records reason and outcome. Reasons: `completion`, `quorum`, `answered`. Outcomes: `ok`, `veto`. Planned: `manual_close`, `deadline` and `forced` reasons.                                     |
-| `StepCompleted`          | A step completes. Records the activation id, the output, and the activations it caused.                                                                                                                            |
-| `EscalationFired`        | Planned. A scheduled escalation runs.                                                                                                                                                                              |
-| `ServiceAttemptStarted`  | Planned. Before each call. Records the attempt number and idempotency key.                                                                                                                                         |
-| `ServiceAttempted`       | Planned. A service attempt ends, with outcome and error class.                                                                                                                                                     |
-| `ServiceCompleted`       | Planned. A service call succeeds.                                                                                                                                                                                  |
-| `UnknownOutcomeResolved` | Planned. A reconciliation task is answered: the result is supplied, or the call is confirmed failed (ADR-0042). Records the actor and the decision.                                                                |
-| `RetryScheduled`         | Planned. A retry is queued, with its time.                                                                                                                                                                         |
-| `RunParked`              | Planned. A run parks. Records the reason.                                                                                                                                                                          |
-| `RunResumed`             | Planned. A parked run resumes.                                                                                                                                                                                     |
-| `NotificationSent`       | Planned. A notification is delivered. Records channel and delivery id.                                                                                                                                             |
-| `NotificationFailed`     | Planned. A notification exhausts its retries.                                                                                                                                                                      |
-| `RunReverted`            | A run went back. Records the target, the steps set aside with it, the reason and whether the run was complete. If a blocked step caused it, names that step, and has no actor or reason.                           |
-| `RevertUndone`           | The latest revert was undone. Records its sequence number, the steps whose newer work was set aside, and the reason.                                                                                               |
-| `RunCancelled`           | An administrator cancels a running run. Records the reason and the administrator (ADR-0087).                                                                                                                       |
-| `RunArchived`            | An administrator archives a completed or cancelled run (ADR-0087).                                                                                                                                                 |
-| `RunRenamed`             | The starter gives the run a new name. Records the name (ADR-0102).                                                                                                                                                 |
-| `RunCompleted`           | Every path has reached an end event. Records those end events.                                                                                                                                                     |
+| Event                    | Recorded when                                                                                                                                                                                                              |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DefinitionDeployed`     | A definition version is stored. It goes to the system log, not to a run.                                                                                                                                                   |
+| `ProcessArchived`        | An administrator archives a process. It goes to the system log (ADR-0128).                                                                                                                                                 |
+| `ProcessRestored`        | A deployment restores an archived process. It goes to the system log (ADR-0128).                                                                                                                                           |
+| `RunStarted`             | A run starts. Records the starter and the people picked in the start form (`named`, ADR-0110).                                                                                                                             |
+| `StepActivated`          | A step activates. Records its parent activation, the participant if the step has one, the actor set, the completion expression and result, and the due date if the step has one. Planned: the escalation schedule.         |
+| `TaskCreated`            | A user task gets its id.                                                                                                                                                                                                   |
+| `TaskSubmitted`          | An actor submits work (`count`). Records `submitted_by` and `source`. An administrator's proxy submission also records `on_behalf_of` and `reason`. A block (`veto`) records its `reason`, and an abstention (`note`) may. |
+| `TaskReassigned`         | Planned. An administrator changes the actors on an open task. Records who changed it, the actors removed and added.                                                                                                        |
+| `ActivationClosed`       | A user step closes. Records reason and outcome. Reasons: `completion`, `quorum`, `answered`, `manual_close`. Outcomes: `ok`, `veto`, `expired`. Planned: `deadline` and `forced` reasons.                                  |
+| `StepCompleted`          | A step completes. Records the activation id, the output, and the activations it caused.                                                                                                                                    |
+| `EscalationFired`        | Planned. A scheduled escalation runs.                                                                                                                                                                                      |
+| `ServiceAttemptStarted`  | Planned. Before each call. Records the attempt number and idempotency key.                                                                                                                                                 |
+| `ServiceAttempted`       | Planned. A service attempt ends, with outcome and error class.                                                                                                                                                             |
+| `ServiceCompleted`       | Planned. A service call succeeds.                                                                                                                                                                                          |
+| `UnknownOutcomeResolved` | Planned. A reconciliation task is answered: the result is supplied, or the call is confirmed failed (ADR-0042). Records the actor and the decision.                                                                        |
+| `RetryScheduled`         | Planned. A retry is queued, with its time.                                                                                                                                                                                 |
+| `RunParked`              | Planned. A run parks. Records the reason.                                                                                                                                                                                  |
+| `RunResumed`             | Planned. A parked run resumes.                                                                                                                                                                                             |
+| `NotificationSent`       | Planned. A notification is delivered. Records channel and delivery id.                                                                                                                                                     |
+| `NotificationFailed`     | Planned. A notification exhausts its retries.                                                                                                                                                                              |
+| `RunReverted`            | A run went back. Records the target, the steps set aside with it, the reason and whether the run was complete. If a blocked step caused it, names that step, and has no actor or reason.                                   |
+| `RevertUndone`           | The latest revert was undone. Records its sequence number, the steps whose newer work was set aside, and the reason.                                                                                                       |
+| `RunCancelled`           | An administrator cancels a running run. Records the reason and the administrator (ADR-0087).                                                                                                                               |
+| `RunArchived`            | An administrator archives a completed or cancelled run (ADR-0087).                                                                                                                                                         |
+| `RunRenamed`             | The starter gives the run a new name. Records the name (ADR-0102).                                                                                                                                                         |
+| `RunCompleted`           | Every path has reached an end event. Records those end events.                                                                                                                                                             |
 
 Current state is a fold over the log. Projections such as `task`, and planned
 `run_state` may be materialised for queries. They are rebuildable and are never

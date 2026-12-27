@@ -21,7 +21,7 @@ from ..db.identity import (
     Source,
     User,
 )
-from ..db.runs import CommandReceipt, Task
+from ..db.runs import Activation, CommandReceipt, Run, Task, closes
 from .groups import effective_groups
 from .local import LocalLogin, Refusal
 from .sessions import end_open_sessions
@@ -268,6 +268,29 @@ def remove_local_membership(
     )
 
 
+def _closes_alone(db: Session, user_id: UUID) -> bool:
+    """Tell whether an open vote waits for this person and no other active one."""
+    votes = db.exec(
+        select(Activation.closers)
+        .join(Run, col(Run.id) == col(Activation.run_id))
+        .where(
+            closes(user_id),
+            Activation.status == "open",
+            col(Activation.reverted_seq).is_(None),
+            Run.status == "running",
+        )
+    ).all()
+    closers = {closer for vote in votes for closer in vote or ()} - {user_id}
+    active = set(
+        db.exec(
+            select(User.id).where(
+                col(User.id).in_(closers), col(User.is_active).is_(True)
+            )
+        )
+    )
+    return any(not active & set(vote or ()) for vote in votes)
+
+
 def deactivate_user(
     db: Session,
     actor_id: UUID,
@@ -281,8 +304,8 @@ def deactivate_user(
 
     Raises:
         PermissionError: The actor is not an administrator.
-        ValueError: The reason is blank, the account holds waiting tasks, or it
-            is the last active administrator with an enabled login method.
+        ValueError: The reason is blank, the account holds waiting tasks, nobody
+            else could close an open vote (ADR-0129), or it is the last active administrator with an enabled login method.
         LookupError: The account does not exist.
     """
     db.execute(text("LOCK TABLE group_membership IN SHARE ROW EXCLUSIVE MODE"))
@@ -299,6 +322,8 @@ def deactivate_user(
     ).first()
     if waiting is not None:
         raise ValueError("user_has_waiting_tasks")
+    if _closes_alone(db, user_id):
+        raise ValueError("user_closes_open_vote")
     remaining = (
         select(User.id)
         .join(GroupMembership, col(GroupMembership.user_id) == User.id)

@@ -62,6 +62,8 @@ _ATTRIBUTES = {
     _P + "startForm": set[str](),
     _P + "proxy": set[str](),
     _P + "veto": set[str](),
+    _P + "note": set[str](),
+    _P + "close": {"source", "ref"},
     _P + "input": {"step", "field"},
     _P + "deliverable": {"field", "recipient"},
     _P + "webhook": {"name", "events"},
@@ -245,6 +247,8 @@ def check_bundle(raw: bytes) -> Checklist:
                 "deliverable",
                 "proxy",
                 "veto",
+                "note",
+                "close",
             }
         )
         if (
@@ -294,6 +298,15 @@ def check_bundle(raw: bytes) -> Checklist:
                 and required(child.get("expr", ""), 1) is None
             ):
                 raise doc.error(f"unsupported_{name}", child)
+            if name == "close" and (
+                dict(child.attrib) != {"source": "starter"}
+                and (
+                    child.attrib.keys() != {"source", "ref"}
+                    or child.get("source") != "participant"
+                    or child.get("ref") not in participants
+                )
+            ):
+                raise doc.error("invalid_close", child)
             if name == "actor":
                 source = child.get("source")
                 if source == "field":

@@ -1,6 +1,6 @@
 # ADR-0071: Participants see who a run waits on
 
-- **Status:** Accepted. Amended by ADR-0123.
+- **Status:** Accepted. Amended by ADR-0123. Amended by ADR-0129.
 - **Specs:** `docs/api.md`, `docs/user-stories.md`
 - **Date:** 2026-12-19
 
@@ -35,6 +35,7 @@ the display names of the other actors on the run's open steps. Clients that read
 
 ## History
 
+- 2026-12-27: Amended by ADR-0129: whoever closes a vote sees how people voted.
 - 2026-12-25: Amended by ADR-0123. People who have finished a step are no longer
   hidden. This record had left them out without a reason.
 - 2026-12-19: Accepted.

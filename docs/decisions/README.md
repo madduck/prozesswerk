@@ -147,3 +147,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0126](0126-form-defaults.md)                                   | Defaults and fixed values in forms                | Accepted                                                                      |
 | [0127](0127-outcomes-choose-the-path.md)                        | How a step ends chooses the path                  | Accepted                                                                      |
 | [0128](0128-archived-processes.md)                              | Archiving processes                               | Accepted                                                                      |
+| [0129](0129-abstaining-and-closing-by-hand.md)                  | Abstaining, and closing a vote by hand            | Accepted                                                                      |

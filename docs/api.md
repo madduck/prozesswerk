@@ -323,11 +323,13 @@ values cannot be read.
 
 ## Tasks and submissions (`processes`)
 
-| Method and path                | Purpose                                                                                                                                                                   | Who            | CLI            |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | -------------- |
-| `GET /tasks?run=`              | Lists waiting tasks by deadline, soonest first, optionally in one run. Takes `limit` and `cursor`, an opaque string from the previous `next_cursor` (ADR-0097, ADR-0098). | Assigned actor | `tasks list`   |
-| `GET /tasks/{id}`              | Returns the assignment, form, labels, run revision and `candidates`: the active members of each pool that a people field draws from (ADR-0092).                           | Assigned actor | `tasks show`   |
-| `POST /tasks/{id}/submissions` | Takes `head_seq` and optional `data`. To block the step, takes `"choice": "veto"` and a `reason` instead of `data` (ADR-0127). Returns the updated run.                   | Assigned actor | `tasks submit` |
+| Method and path                | Purpose                                                                                                                                                                   | Who                        | CLI                 |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | ------------------- |
+| `GET /tasks?run=`              | Lists waiting tasks by deadline, soonest first, optionally in one run. Takes `limit` and `cursor`, an opaque string from the previous `next_cursor` (ADR-0097, ADR-0098). | Assigned actor             | `tasks list`        |
+| `GET /tasks/{id}`              | Returns the assignment, form, labels, run revision and `candidates`: the active members of each pool that a people field draws from (ADR-0092).                           | Assigned actor             | `tasks show`        |
+| `POST /tasks/{id}/submissions` | Takes `head_seq` and optional `data`. To block the step, takes `"choice": "veto"` and a `reason` instead of `data` (ADR-0127). Returns the updated run.                   | Assigned actor             | `tasks submit`      |
+| `GET /activations`             | Lists the open votes that you may close, oldest first, each with a `tally` (ADR-0129). Takes `limit` and `cursor`.                                                        | People named by `pw:close` | `activations list`  |
+| `POST /activations/{id}/close` | Closes a vote with the answers it has. Takes `head_seq`. Returns the updated run.                                                                                         | People named by `pw:close` | `activations close` |
 
 For example, use
 `pwk tasks submit TASK_ID --head-seq 3 --data '{"summary":"Draft ready"}'`. Use
@@ -335,27 +337,28 @@ the revision from `tasks show`. Omit `--data` for a task without a form.
 
 If a task has `can_block`, its actor can block the step with
 `pwk tasks submit TASK_ID --head-seq 3 --choice veto --reason "No total"`. A
-step without `pw:veto` answers `403`. `blocks` on a task lists who blocked the
-step that led to it, and why.
+step without `pw:veto` answers `403`. In the same way, `can_abstain` allows
+`--choice note`, with an optional reason. `unapproved` on a task names an
+earlier step that was not approved and led to this one, with its outcome and who
+blocked or abstained.
 
 ### Task extensions (planned)
 
 The planned API extends the same routes. Use `tasks submit` for both ordinary
 work and votes. For ordinary work the client can omit `choice`. The engine
-records `count` for the submission. A voting step also takes `veto` where
-`pw:veto` allows it.
+records `count` for the submission. A voting step also takes `veto` and `note`
+where it allows them.
 
 | Method and path                                                    | Purpose                                                                                                 | Who                                                                                                                | CLI                    |
 | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------- |
 | `GET /tasks?run=&definition=&step=&status=&due_before=&due_after=` | My tasks (US-DIS-04). Defaults to `status=waiting`, sorted by deadline.                                 | The caller                                                                                                         | `tasks list`           |
 | `GET /tasks/{id}`                                                  | The task: form schema, prefill, deadline, the run `head_seq`.                                           | The actor, or the process owner where proxy is allowed                                                             | `tasks show`           |
 | `POST /tasks/{id}/submissions`                                     | Submits work or casts a vote, with data if asked. With `reason`, records a proxy submission (ADR-0083). | The actor; the process owner for a proxy vote where allowed; an administrator for a proxy submission where allowed | `tasks submit`         |
-| `POST /activations/{id}/close`                                     | Closes a round: `{ "mode": "manual" }` or `{ "mode": "forced" }`.                                       | `pw:close` actors, or the owner for forced (ADR-0040, ADR-0041)                                                    | `activations close`    |
+| `POST /activations/{id}/close`                                     | Planned: closes a vote below quorum as approved, `{ "mode": "forced" }`.                                | The owner (ADR-0041)                                                                                               | `activations close`    |
 | `POST /activations/{id}/reassignments`                             | Adds and removes actors on an open activation (ADR-0043).                                               | `Administrators`                                                                                                   | `activations reassign` |
 
-For example, a vote adds `{ "choice": "note", "reason": "Needs revision" }` to
-the submission. `reason` is required for a proxy vote. The response is the task
-row, with `status` and the activation's `count_total`.
+`reason` is required for a proxy vote. The response is the task row, with
+`status` and the activation's `count_total`.
 
 A proxy submission (ADR-0083, `tasks submit --reason` in the CLI) is refused
 with `403` when the caller is not an active administrator, or when the step does
@@ -627,6 +630,7 @@ has the type `https://prozesswerk.example/problems/<name>`. Other errors use
 | `group_taken`                | 409    | A group with this name exists.                                                                                |
 | `last_active_administrator`  | 409    | The change would leave no administrator who can log in.                                                       |
 | `user_has_waiting_tasks`     | 409    | Reassign the account’s waiting tasks, then deactivate it again.                                               |
+| `user_closes_open_vote`      | 409    | An open vote waits for this person alone (ADR-0129). Have it closed, then deactivate the account.             |
 | `current_password_incorrect` | 403    | The current password is wrong. Repeated failures are limited.                                                 |
 | `preferences_limit`          | 422    | The settings would exceed 16 KiB, or the person has settings for 10 interfaces already (ADR-0119).            |
 | `invalid_request`            | 422    | `fields` maps each invalid field to an error code.                                                            |

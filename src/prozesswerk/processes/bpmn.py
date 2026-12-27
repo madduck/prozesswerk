@@ -201,10 +201,20 @@ def required(expr: str, actors: int) -> int | None:
     return (actors * number + 99) // 100 if number <= 100 else None
 
 
-def can_block(document: Document, step: str) -> bool:
-    """Tell whether an actor may block a step, which `pw:veto` allows (ADR-0040)."""
+def allows(document: Document, step: str, option: str) -> bool:
+    """Tell whether a step declares `pw:veto`, `pw:note` or `pw:close` (ADR-0040)."""
     return any(
         node.get("id") == step
-        and node.find(f"{{{BPMN}}}extensionElements/{{{PW}}}veto") is not None
+        and node.find(f"{{{BPMN}}}extensionElements/{{{PW}}}{option}") is not None
         for node in document.process.findall(f"{{{BPMN}}}userTask")
     )
+
+
+def outcomes(document: Document, step: str) -> list[str]:
+    """Return every way a step can end (ADR-0129).
+
+    A vote falls short, `expired`, if someone abstains or closes it too early.
+    """
+    short = allows(document, step, "note") or allows(document, step, "close")
+    blocked = allows(document, step, "veto")
+    return ["ok"] + ["veto"] * blocked + ["expired"] * short

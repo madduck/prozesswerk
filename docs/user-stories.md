@@ -281,6 +281,14 @@ or ends.
   always done before.
 - A process that could get stuck or do a step twice is refused (ADR-0127).
 
+**US-DES-15. Shaping a vote.** As a designer, I decide whether people may
+abstain, who closes the vote, and where the run goes if there are too few
+approvals.
+
+- Each option is off unless I choose it, and needs a voting step.
+- A vote that falls short takes the path for a block unless I draw another.
+- That path may lead to the vote itself, which then starts again (ADR-0129).
+
 ## Running processes
 
 **US-DES-13. Setting and fixing values.** As a designer, I give a field a
@@ -343,14 +351,13 @@ each actor’s input separately, so downstream steps can see who said what.
 - In collate mode, the step output is a map keyed by actor id, sorted by id.
 - Each submission is a separate event. The actors need not approve anything.
 
-**US-RUN-06. Blocking and disagreeing.** As an actor, I can record that I
-disagree without stopping the step, or block it when the step allows blocking,
-so that a concern is recorded or stops the step as the designer intended.
+**US-RUN-06. Abstaining.** As an actor, I abstain from a vote, so that my doubts
+are recorded without blocking the step.
 
-- `note` is recorded with my reason. It does not change quorum or the outcome.
-- `veto` is available only where the step allows it. It does not end the round.
-  When the round closes, any block makes the outcome `veto`, even if quorum was
-  reached (ADR-0040).
+- I can abstain (`note`) where the step allows it. A reason is optional.
+- An abstention does not change how many approvals are needed. If everyone has
+  answered and there are too few, the vote falls short.
+- Blocking is described in US-RUN-29.
 
 **US-RUN-29. Blocking a step.** As an actor, I block a step with a reason, so
 the run takes the path for that instead of going on.
@@ -378,10 +385,12 @@ depending on submitted data.
 to confirm a decision after quorum, and I want the other actors to keep their
 chance to vote until then.
 
-- Reaching quorum is recorded, and outstanding actors may still vote.
-- The named actor closes the round with `pw:close`. The round then ends as `ok`.
-- If the deadline passes first, the round closes: `ok` if quorum was reached,
-  otherwise `expired`.
+- Outstanding actors may still vote after quorum is reached.
+- The vote ends only when a person named by `pw:close` closes it. They see how
+  it stands and how people voted.
+- If they close it early, it falls short, unless someone blocked it.
+- If someone has voted since they looked, they are told to look again.
+- Planned: if a deadline passes first, the vote closes by itself.
 
 **US-RUN-11. Proxy votes.** As the process owner, I record a vote on behalf of
 an actor who is unavailable, with a reason, so the process can continue.

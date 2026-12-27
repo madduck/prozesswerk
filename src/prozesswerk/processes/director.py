@@ -9,7 +9,7 @@ from SpiffWorkflow.bpmn.workflow import BpmnWorkflow  # type: ignore[import-unty
 from SpiffWorkflow.task import Task, TaskState  # type: ignore[import-untyped]
 
 from .bpmn import BPMN, OUTCOME, parse_bpmn
-from .graph import return_flows, validate_graph
+from .graph import path_for, return_flows, validate_graph
 
 _PREFIX = f"{{{BPMN}}}"
 
@@ -85,7 +85,7 @@ def replay(xml: bytes, completed: Sequence[tuple[str, str]]) -> Progress:
     workflow = BpmnWorkflow(parser.get_spec("checklist"), script_engine=outcomes)
     workflow.do_engine_steps()
     for step, outcome in completed:
-        outcomes.known[step] = outcome
+        outcomes.known[step] = path_for(doc, step, outcome)
         ready = workflow.get_tasks(state=TaskState.READY)
         matches = [task for task in ready if task.task_spec.bpmn_id == step]
         if len(matches) != 1:

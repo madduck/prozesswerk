@@ -49,6 +49,7 @@ from ..api.problems import BASE, Problem
 from ..schemas import (
     ArchiveProcess,
     CancelRun,
+    CloseVote,
     CurrentUser,
     DefinitionPage,
     DefinitionProblem,
@@ -60,6 +61,7 @@ from ..schemas import (
     EventPage,
     LocalCredentials,
     LocaleChange,
+    OpenVotePage,
     Pending,
     Preferences,
     RefreshRequest,
@@ -201,6 +203,7 @@ class Get:
         | TaskView
         | ReplayReport
         | RunTaskList
+        | OpenVotePage
         | RunProgress
         | Deliverables
         | Directory
@@ -219,7 +222,16 @@ class RunChange:
     """Start a run or submit work with a retry key."""
 
     endpoint: str
-    body: StartRun | Submission | CancelRun | RenameRun | RevertRun | UndoRevert | None
+    body: (
+        StartRun
+        | Submission
+        | CancelRun
+        | RenameRun
+        | RevertRun
+        | UndoRevert
+        | CloseVote
+        | None
+    )
     key: UUID
 
 

@@ -54,7 +54,8 @@ TASK = {
     "candidates": {},
     "deadline_at": None,
     "can_block": False,
-    "blocks": [],
+    "can_abstain": False,
+    "unapproved": None,
 }
 
 
@@ -207,6 +208,18 @@ def test_start_rejects_malformed_kickoff(data: str) -> None:
             + ["--choice", "veto", "--reason", "Wrong"],
             f"tasks/{ID}/submissions",
             {"head_seq": 3, "choice": "veto", "data": {}, "reason": "Wrong"},
+            RUN,
+        ),
+        (
+            ["activations", "list"],
+            "activations?limit=50",
+            None,
+            {"items": [], "next_cursor": None},
+        ),
+        (
+            ["activations", "close", ID, "--head-seq", "3"],
+            f"activations/{ID}/close",
+            {"head_seq": 3},
             RUN,
         ),
         (["runs", "show", ID], f"runs/{ID}", None, None),

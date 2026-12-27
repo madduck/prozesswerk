@@ -34,8 +34,10 @@ from ..processes.deliverables import (
 )
 from ..schemas import (
     CancelRun,
+    CloseVote,
     Deliverables,
     EventPage,
+    OpenVotePage,
     RenameRun,
     ReplayReport,
     RevertRun,
@@ -271,7 +273,7 @@ def register_work(
         db: Session,
         access: Access,
         run_id: UUID,
-        body: RevertRun | UndoRevert,
+        body: RevertRun | UndoRevert | CloseVote,
         key: UUID,
         operation: str,
         act: Callable[[datetime], Run],
@@ -374,6 +376,32 @@ def register_work(
         limit: Limit = 50,
     ) -> EventPage:
         return queries.events(db, access.user_id, id, after_seq, limit)
+
+    @app.get("/api/v1/activations", responses=problems(401, 422))
+    def open_votes(
+        access: Principal, db: Database, limit: Limit = 50, cursor: str | None = None
+    ) -> OpenVotePage:
+        try:
+            return queries.open_votes(db, access.user_id, limit, cursor)
+        except ValueError:
+            raise HTTPException(422) from None
+
+    @app.post(
+        "/api/v1/activations/{id}/close",
+        responses=problems(401, 403, 404, 409, 422),
+    )
+    def close_vote(
+        id: UUID, body: CloseVote, key: Key, access: Principal, db: Database
+    ) -> RunView:
+        return visible_command(
+            db,
+            access,
+            queries.run_of_vote(db, access.user_id, id),
+            body,
+            key,
+            f"close:{id}",
+            lambda at: execution.close(db, id, access, body.head_seq, at),
+        )
 
     @app.get("/api/v1/tasks", responses=problems(401, 422))
     def tasks(
