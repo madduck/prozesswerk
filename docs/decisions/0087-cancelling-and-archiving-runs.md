@@ -12,10 +12,10 @@ one that was started by mistake or superseded by a new version. Its waiting
 people still see their tasks, and nothing records why the work stopped. Revert
 (ADR-0038) moves a run back but does not stop it.
 
-Archiving is the second step. A cancelled run is finished and rarely needed, but
-it should leave the default list. The user asked for archived runs to be
-deleted. The event log is append-only (ADR-0013), so this decision keeps the
-events and does not delete runs.
+Archiving is the second step. A run that has ended is rarely needed, and it
+should leave the default list. The user asked for archived runs to be deleted.
+The event log is append-only (ADR-0013), so this decision keeps the events and
+does not delete runs.
 
 ## Decision
 
@@ -38,16 +38,21 @@ events and does not delete runs.
 - **Archive.** `POST /api/v1/runs/{id}/archive` takes the same headers and key,
   and no body. Only administrators may call it. It returns the run, with status
   `archived`, and records `RunArchived` with the administrator.
-- Archiving needs a cancelled run. Other states return 409 `run_not_cancelled`.
-  An archived run returns 409 `run_already_archived`.
+- Archiving needs a run that has ended: completed or cancelled. A running run
+  returns 409 `run_not_cancelled`, because it must be cancelled first. An
+  archived run returns 409 `run_already_archived`.
+- An archived completed run keeps `completed_at`, its results and its
+  deliverables. Migration `0045` lets an archived run have a completion time. It
+  cannot go back to an earlier step (ADR-0124).
 - `GET /api/v1/runs` leaves out archived runs. `?archived=true` lists only
   archived runs, and the usual visibility rules still apply.
 - `GET /api/v1/runs?status=` keeps only runs that are `running`, `completed` or
   `cancelled`, and can be repeated. Filtering in the client leaves short or
   empty pages. `archived` stays a separate switch, so `status=archived`
   returns 422.
-- **No delete.** Archived runs keep their events. Deleting them conflicts with
-  ADR-0013 and is an open question in `docs/notes-to-future-self.md`.
+- **No delete.** Archiving is the end state. Archived runs keep their events and
+  form values. Deleting them conflicts with ADR-0013. Erasing personal data is a
+  separate question, deferred by ADR-0024.
 - Both commands use command receipts, as checklist starts and submissions do. A
   retry with the same key returns the first response for the same request, and
   the administrator check runs first, so a retry cannot bypass it.
@@ -71,5 +76,7 @@ Keep the administrator group small. An administrator can now stop any run.
 
 ## History
 
+- 2026-12-27: Completed runs can be archived too. Archiving is the end state, so
+  the question of deleting runs is closed.
 - 2026-12-25: `status` filter on the run list.
 - 2026-12-21: Accepted.

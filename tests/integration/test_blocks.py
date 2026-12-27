@@ -149,6 +149,33 @@ def test_a_block_takes_its_own_path(api: _Api) -> None:  # noqa: F811
     assert run.state() == {"draft": "done", "vote": "done", "fix": "done"}
 
 
+@pytest.mark.story("US-RUN-18")
+def test_an_archived_completed_run_keeps_its_result(api: _Api) -> None:  # noqa: F811
+    """Archiving hides a completed run and changes nothing else about it."""
+    run = _started(api, _FIX)
+    run.answer("joe", _BLOCK)
+    path = f"runs/{run.id}/archive"
+    refused = run.client("alice", "POST", path, 409)
+    assert refused["type"] == problem_type("run_not_cancelled")
+    run.answer("emily", _COUNT)
+    run.do("ben", "fix")
+    before = run.client("jane", "GET", f"runs/{run.id}")
+    progress = run.state()
+
+    archived = run.client("alice", "POST", path)
+    assert archived == before | {
+        "status": "archived",
+        "head_seq": before["head_seq"] + 1,
+    }
+    # `state` also checks the run against its events.
+    assert run.state() == progress
+    assert run.client("jane", "GET", "runs")["items"] == []
+    assert run.client("jane", "GET", "runs?archived=true")["items"] == [archived]
+    # It cannot go back any more.
+    refused = run.back("jane", "draft", 409)
+    assert refused["type"] == problem_type("run_not_running")
+
+
 @pytest.mark.story("US-RUN-28")
 def test_an_approved_vote_takes_the_other_path(api: _Api) -> None:  # noqa: F811
     run = _started(api, _FIX)

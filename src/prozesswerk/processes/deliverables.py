@@ -107,7 +107,7 @@ def deliverables(
         if step in waiting:
             for source in node.findall(extensions + "input"):
                 grants[source.attrib["step"]].add(source.attrib["field"])
-        if run.status == "completed":
+        if run.completed_at is not None:
             for output in node.findall(extensions + "deliverable"):
                 recipient = output.attrib["recipient"]
                 allowed = (

@@ -275,7 +275,12 @@ def _step_filter(session: Session) -> None:
     session.flush()
 
 
-def _run(session: Session, status: str = "running", name: str | None = None) -> Run:
+def _run(
+    session: Session,
+    status: str = "running",
+    name: str | None = None,
+    completed_at: datetime | None = None,
+) -> Run:
     definition = _definition(session)
     row = Run(
         definition_id=definition.id,
@@ -284,6 +289,7 @@ def _run(session: Session, status: str = "running", name: str | None = None) -> 
         status=status,
         head_seq=1,
         started_at=NOW,
+        completed_at=completed_at,
     )
     session.add(row)
     session.flush()
@@ -717,6 +723,12 @@ _CONSTRAINTS = [
         id="0036-step-filters",
     ),
     pytest.param(
+        "0044",
+        partial(_run, status="archived", completed_at=NOW),
+        "run_completion",
+        id="0045-archived-completed-runs",
+    ),
+    pytest.param(
         "0036",
         partial(_audit_event, event_type="WebhookCreated"),
         "system_event_type",
@@ -743,7 +755,7 @@ def test_downgrade_refuses_stored_data(
     with pytest.raises(DBAPIError, match=message), session.begin_nested():
         _downgrade(session, target)
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0044"
+    assert _revision(session.connection()) == "0045"
 
 
 _CHECKED_TABLE = re.compile(r'FROM\s+"?(\w+)"?')
@@ -807,7 +819,7 @@ def test_downgrade_refuses_rows_breaking_constraint(
         _downgrade(session, target)
     assert error.value.orig.diag.constraint_name == constraint
     assert _schema(session.connection()) == before
-    assert _revision(session.connection()) == "0044"
+    assert _revision(session.connection()) == "0045"
 
 
 @pytest.mark.parametrize("target", _TARGETS)

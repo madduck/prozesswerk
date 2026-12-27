@@ -40,7 +40,9 @@ class Run(SQLModel, table=True):
             name="run_status",
         ),
         sa.CheckConstraint(
-            "(status = 'completed') = (completed_at IS NOT NULL)", name="run_completion"
+            "status = 'archived' OR "
+            "(status = 'completed') = (completed_at IS NOT NULL)",
+            name="run_completion",
         ),
         sa.CheckConstraint("head_seq >= 0", name="run_head"),
         sa.CheckConstraint(

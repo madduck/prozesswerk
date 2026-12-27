@@ -256,7 +256,7 @@ neither repairs rows nor reads submitted values.
 | `GET /runs`                   | Lists runs by latest activity, newest first. `?team=` keeps runs with an open step bound to that group (US-DIS-06). Archived runs are left out, unless `?archived=true` lists only them (ADR-0087). `?status=` keeps runs that are `running`, `completed` or `cancelled`. Repeat it for several (ADR-0087). Takes `limit` and `cursor`, an opaque string from the previous `next_cursor` (ADR-0100). | Starter, past or present actors, and people declared for a step still ahead (ADR-0106); auditors and administrators see all | `runs list --team`, `runs list --status` |
 | `/updates` (WebSocket)        | Change notices for runs you take part in (ADR-0072), or for every run if you are an auditor or administrator (ADR-0091).                                                                                                                                                                                                                                                                             | Starter, past or present actors, and people declared for a step still ahead (ADR-0106); auditors and administrators see all | `runs watch`                             |
 | `GET /runs/{id}`              | One run, with its projections.                                                                                                                                                                                                                                                                                                                                                                       | As above                                                                                                                    | `runs show`                              |
-| `POST /runs/{id}/archive`     | Archives a cancelled run, hiding it from the default list (ADR-0087).                                                                                                                                                                                                                                                                                                                                | `Administrators`                                                                                                            | `runs archive`                           |
+| `POST /runs/{id}/archive`     | Archives a completed or cancelled run, hiding it from the default list (ADR-0087).                                                                                                                                                                                                                                                                                                                   | `Administrators`                                                                                                            | `runs archive`                           |
 | `POST /runs/{id}/name`        | Renames a run, for its starter only (ADR-0102).                                                                                                                                                                                                                                                                                                                                                      |
 | `POST /runs/{id}/cancel`      | Stops a running run with a reason and records who did it (ADR-0087).                                                                                                                                                                                                                                                                                                                                 | `Administrators`                                                                                                            | `runs cancel`                            |
 | `GET /runs/{id}/events`       | Events in sequence order strictly after `after_seq` (default 0).                                                                                                                                                                                                                                                                                                                                     | Auditors, starter, administrators                                                                                           | `runs events`                            |
@@ -281,12 +281,13 @@ with status `cancelled`. A cancelled run accepts no submissions, and its waiting
 tasks are no longer listed. A run that is not running returns 409
 `run_not_running` (ADR-0087).
 
-An administrator archives a cancelled run with `POST /runs/{id}/archive`, using
-the same headers and key and no body. The response is the run, with status
-`archived`. Only a cancelled run can be archived: other states return 409
+An administrator archives a completed or cancelled run with
+`POST /runs/{id}/archive`, using the same headers and key and no body. The
+response is the run, with status `archived`. A running run returns 409
 `run_not_cancelled`, and an archived run returns 409 `run_already_archived`.
 `GET /runs` leaves out archived runs, and `?archived=true` lists only them.
-Archiving never deletes events (ADR-0087).
+Archiving deletes nothing, and a completed run keeps its results and
+deliverables. It cannot go back to an earlier step any more (ADR-0087).
 
 A run or task you cannot see returns `404`, the same as one that does not exist
 (ADR-0074). Failing the start rule still returns `403`, because the definition
@@ -593,37 +594,37 @@ Errors are RFC 9457 problem details (ADR-0073). An error with its own meaning
 has the type `https://prozesswerk.example/problems/<name>`. Other errors use
 `about:blank` and mean only their HTTP status.
 
-| Name                         | Status | Meaning and what to do                                                                                            |
-| ---------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------- |
-| `idempotency_conflict`       | 409    | The `Idempotency-Key` was used for a different request. Do not resubmit.                                          |
-| `stale_revision`             | 409    | `head_seq` is outdated. Read the task again and let the person review it.                                         |
-| `run_not_running`            | 409    | The run is cancelled or completed, so nothing more can be submitted or cancelled. A cancelled run cannot go back. |
-| `step_not_done`              | 409    | The run can go back only to a finished step. Read the progress again.                                             |
-| `step_has_no_actor`          | 409    | Nobody who could do the step again has an active account.                                                         |
-| `too_few_actors`             | 409    | The next step needs more people than are active. Add members, then try again.                                     |
-| `no_revert`                  | 409    | There is no revert left to undo.                                                                                  |
-| `work_since_revert`          | 409    | Someone has worked on a reopened step. An administrator can still undo the revert.                                |
-| `actor_inactive`             | 409    | A task would return to someone whose account is not active.                                                       |
-| `run_not_cancelled`          | 409    | Only a cancelled run can be archived. Cancel the run first.                                                       |
-| `run_already_archived`       | 409    | The run is archived already. Nothing more to do.                                                                  |
-| `use_own_submission`         | 409    | A proxy submission named your own task. Submit it without a reason (ADR-0083).                                    |
-| `already_submitted`          | 409    | You already submitted this task.                                                                                  |
-| `activation_closed`          | 409    | The step closed before your submission, for example another member signed off.                                    |
-| `superseded_definition`      | 409    | A newer version of the definition exists. Start the latest one.                                                   |
-| `base_superseded`            | 409    | Someone deployed a newer version than the one you edited. Compare your changes with it (ADR-0108).                |
-| `process_exists`             | 409    | A process with this name exists, and `base=none` asked for a new one (ADR-0108).                                  |
-| `username_taken`             | 409    | An account with this username exists.                                                                             |
-| `group_taken`                | 409    | A group with this name exists.                                                                                    |
-| `last_active_administrator`  | 409    | The change would leave no administrator who can log in.                                                           |
-| `user_has_waiting_tasks`     | 409    | Reassign the account’s waiting tasks, then deactivate it again.                                                   |
-| `current_password_incorrect` | 403    | The current password is wrong. Repeated failures are limited.                                                     |
-| `preferences_limit`          | 422    | The settings would exceed 16 KiB, or the person has settings for 10 interfaces already (ADR-0119).                |
-| `invalid_request`            | 422    | `fields` maps each invalid field to an error code.                                                                |
-| `webhook_exists`             | 409    | A webhook with this name exists. Change it, or choose another name.                                               |
-| `webhook_process_unknown`    | 422    | The webhook is restricted to a definition that was never deployed.                                                |
-| `webhook_secret_required`    | 422    | `field` names a secret that cannot be kept. Set it again or leave it out (ADR-0112).                              |
-| `webhook_target_refused`     | 422    | The host of the webhook URL does not resolve only to public addresses (ADR-0093).                                 |
-| Definition errors            | 422    | For example `invalid_archive`. See [Definitions](#definitions-processes).                                         |
+| Name                         | Status | Meaning and what to do                                                                                        |
+| ---------------------------- | ------ | ------------------------------------------------------------------------------------------------------------- |
+| `idempotency_conflict`       | 409    | The `Idempotency-Key` was used for a different request. Do not resubmit.                                      |
+| `stale_revision`             | 409    | `head_seq` is outdated. Read the task again and let the person review it.                                     |
+| `run_not_running`            | 409    | The run has ended, so nothing more can be submitted or cancelled. A cancelled or archived run cannot go back. |
+| `step_not_done`              | 409    | The run can go back only to a finished step. Read the progress again.                                         |
+| `step_has_no_actor`          | 409    | Nobody who could do the step again has an active account.                                                     |
+| `too_few_actors`             | 409    | The next step needs more people than are active. Add members, then try again.                                 |
+| `no_revert`                  | 409    | There is no revert left to undo.                                                                              |
+| `work_since_revert`          | 409    | Someone has worked on a reopened step. An administrator can still undo the revert.                            |
+| `actor_inactive`             | 409    | A task would return to someone whose account is not active.                                                   |
+| `run_not_cancelled`          | 409    | A running run cannot be archived. Cancel the run first.                                                       |
+| `run_already_archived`       | 409    | The run is archived already. Nothing more to do.                                                              |
+| `use_own_submission`         | 409    | A proxy submission named your own task. Submit it without a reason (ADR-0083).                                |
+| `already_submitted`          | 409    | You already submitted this task.                                                                              |
+| `activation_closed`          | 409    | The step closed before your submission, for example another member signed off.                                |
+| `superseded_definition`      | 409    | A newer version of the definition exists. Start the latest one.                                               |
+| `base_superseded`            | 409    | Someone deployed a newer version than the one you edited. Compare your changes with it (ADR-0108).            |
+| `process_exists`             | 409    | A process with this name exists, and `base=none` asked for a new one (ADR-0108).                              |
+| `username_taken`             | 409    | An account with this username exists.                                                                         |
+| `group_taken`                | 409    | A group with this name exists.                                                                                |
+| `last_active_administrator`  | 409    | The change would leave no administrator who can log in.                                                       |
+| `user_has_waiting_tasks`     | 409    | Reassign the account’s waiting tasks, then deactivate it again.                                               |
+| `current_password_incorrect` | 403    | The current password is wrong. Repeated failures are limited.                                                 |
+| `preferences_limit`          | 422    | The settings would exceed 16 KiB, or the person has settings for 10 interfaces already (ADR-0119).            |
+| `invalid_request`            | 422    | `fields` maps each invalid field to an error code.                                                            |
+| `webhook_exists`             | 409    | A webhook with this name exists. Change it, or choose another name.                                           |
+| `webhook_process_unknown`    | 422    | The webhook is restricted to a definition that was never deployed.                                            |
+| `webhook_secret_required`    | 422    | `field` names a secret that cannot be kept. Set it again or leave it out (ADR-0112).                          |
+| `webhook_target_refused`     | 422    | The host of the webhook URL does not resolve only to public addresses (ADR-0093).                             |
+| Definition errors            | 422    | For example `invalid_archive`. See [Definitions](#definitions-processes).                                     |
 
 ```json
 {

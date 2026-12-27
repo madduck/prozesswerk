@@ -197,15 +197,17 @@ def compare(
             if progress.finished and events[seq].type not in (
                 "RunReverted",
                 "RevertUndone",
+                "RunArchived",
             ):
                 raise ValueError
-            if events[seq].type == "RunCancelled":
-                take("RunCancelled")
-                rebuilt.status = "cancelled"
-                for task in assigned.values():
-                    if task.status == "waiting":
-                        task.status = "cancelled"
-                        task.closed_seq = seq
+            if events[seq].type in ("RunCancelled", "RunArchived"):
+                if not progress.finished:
+                    take("RunCancelled")
+                    rebuilt.status = "cancelled"
+                    for task in assigned.values():
+                        if task.status == "waiting":
+                            task.status = "cancelled"
+                            task.closed_seq = seq
                 if not at_end():
                     take("RunArchived")
                     rebuilt.status = "archived"

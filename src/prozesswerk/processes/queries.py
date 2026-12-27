@@ -163,7 +163,8 @@ def _run_views(db: Session, rows: Sequence[Run]) -> list[schemas.RunView]:
             step.waiting_on.append(
                 schemas.Person(id=user.id, display_name=user.display_name)
             )
-    completed = {row.id for row in rows if row.status == "completed"}
+    # An archived run keeps its completion time.
+    completed = {row.id for row in rows if row.completed_at is not None}
     ends: dict[UUID, list[str]] = {}
     for event in db.exec(
         select(Event)

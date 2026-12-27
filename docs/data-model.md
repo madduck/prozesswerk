@@ -176,8 +176,8 @@ The version returned for a deployment key.
   purpose. An event can be read on its own without joining to the run.
 - **Cancellation closes waiting tasks, not activations (ADR-0087).** Tasks
   become `cancelled` with the settling rule, and the activations stay open. A
-  cancelled run has no `completed_at`. Archiving changes only the status, and
-  keeps every event.
+  cancelled run has no `completed_at`. Archiving changes only the status. It
+  keeps every event, and the `completed_at` of a completed run.
 
 ## Open questions for this section
 

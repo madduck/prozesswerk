@@ -69,6 +69,7 @@ command runs again.
 | 0034                              | Permission for versions to share a bundle hash | Constraint refuses while two versions share one |
 | 0037                              | Webhooks and their secrets                     | Refuses while any webhook exists                |
 | 0036                              | Webhook step filters                           | Constraint refuses while a declaration has one  |
+| 0045                              | Completion times of archived runs              | Constraint refuses while such a run exists      |
 | 0013, 0015–0018, 0027, 0028, 0037 | Event and activation rule narrowing            | Constraint refuses while such rows exist        |
 
 Migrations 0023 and 0024 keep only the constraint check. Their tests pin the
@@ -127,6 +128,7 @@ downgrade needs a guard and a test in the same change.
 
 ## History
 
+- 2026-12-27: Migration 0045 listed. Restoring its constraint is the guard.
 - 2026-12-25: Migration 0035 listed. It only renames.
 - 2026-12-24: Migration 0034 listed. Restoring its constraint is the guard.
 - 2026-12-22: Accepted. Guards added to migrations 0002, 0003, 0004, 0007, 0012,

@@ -462,13 +462,15 @@ def undo_revert(
     )
 
 
-@runs.command("archive", help=_("Archive a cancelled run, hiding it from the list."))
+@runs.command(
+    "archive", help=_("Archive a run that has ended, hiding it from the list.")
+)
 def archive_run(
     run_id: UUID,
     idempotency_key: UUID | None = None,
     server: Server = None,
 ) -> None:
-    """Archive a cancelled run and show it (administrators only)."""
+    """Archive a completed or cancelled run and show it (administrators only)."""
     client.run(
         client.RunChange(f"runs/{run_id}/archive", None, idempotency_key or uuid4()),
         server,

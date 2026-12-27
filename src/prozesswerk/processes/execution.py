@@ -658,12 +658,12 @@ def undo_revert(
 
 
 def archive(db: Session, run_id: UUID, access: Access, at: datetime) -> Run:
-    """Hide a cancelled run from the default list, keeping its events (ADR-0087).
+    """Hide a run that has ended from the default list, keeping its events (ADR-0087).
 
     Raises:
         PermissionError: The caller is not an administrator.
         LookupError: The run does not exist.
-        RequestConflict: The run is archived already, or it is not cancelled.
+        RequestConflict: The run is archived already, or it is still running.
     """
     require_admin(db, access.user_id)
     run = db.get(Run, run_id, with_for_update=True, populate_existing=True)
@@ -671,7 +671,7 @@ def archive(db: Session, run_id: UUID, access: Access, at: datetime) -> Run:
         raise LookupError
     if run.status == "archived":
         raise RequestConflict("run_already_archived")
-    if run.status != "cancelled":
+    if run.status == "running":
         raise RequestConflict("run_not_cancelled")
     run.status = "archived"
     _event(db, run, at, "RunArchived", access)

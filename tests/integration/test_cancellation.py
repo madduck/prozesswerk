@@ -194,7 +194,7 @@ def test_administrator_archives_a_cancelled_run(app_database: Engine) -> None:
         )
         archive = f"runs/{cancelled['id']}/archive"
 
-        # Only administrators archive, and only a cancelled run.
+        # Only administrators archive, and only a run that has ended.
         await request("jane", "post", archive, 403)
         await request("ops", "post", f"runs/{uuid4()}/archive", 404)
         refused = await request("ops", "post", f"runs/{running['id']}/archive", 409)

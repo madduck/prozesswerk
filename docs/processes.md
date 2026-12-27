@@ -862,11 +862,12 @@ An administrator can stop a running run (ADR-0087). The reason is required, and
   active.
 - Nobody is notified of a cancellation yet.
 
-An administrator can then archive a cancelled run with
+An administrator can archive a completed or cancelled run with
 `POST /runs/{id}/archive`. `RunArchived` records the archiving, and the run
 status becomes `archived`. Archived runs leave the default run list and show
-only with the `archived` filter. Archiving keeps every event. Only a cancelled
-run can be archived (ADR-0087).
+only with the `archived` filter. Archiving keeps every event, and the results
+and deliverables of a completed run. An archived run cannot go back to an
+earlier step (ADR-0087).
 
 ## Events and state
 
@@ -902,7 +903,7 @@ and `RunCompleted`. Rows marked Planned are not written yet.
 | `RunReverted`            | A run went back. Records the target, the steps set aside with it, the reason and whether the run was complete. If a blocked step caused it, names that step, and has no actor or reason.                           |
 | `RevertUndone`           | The latest revert was undone. Records its sequence number, the steps whose newer work was set aside, and the reason.                                                                                               |
 | `RunCancelled`           | An administrator cancels a running run. Records the reason and the administrator (ADR-0087).                                                                                                                       |
-| `RunArchived`            | An administrator archives a cancelled run (ADR-0087).                                                                                                                                                              |
+| `RunArchived`            | An administrator archives a completed or cancelled run (ADR-0087).                                                                                                                                                 |
 | `RunRenamed`             | The starter gives the run a new name. Records the name (ADR-0102).                                                                                                                                                 |
 | `RunCompleted`           | Every path has reached an end event. Records those end events.                                                                                                                                                     |
 

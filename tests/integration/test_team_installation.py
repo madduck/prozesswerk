@@ -137,11 +137,24 @@ def test_team_installation(app_database: Engine) -> None:
                 "deliverable": "Confidential report"
             }
 
+            await login("admin")
+            archived = await http.post(
+                run + "/archive", headers={"Idempotency-Key": str(uuid4())}
+            )
+            assert archived.raise_for_status().json()["status"] == "archived"
+            await login("jane")
+            assert (await get(values))["steps"]["finalise"] == {
+                "deliverable": "Confidential report"
+            }
+
             await login("auditor")
             history = await get(run + "/events")
-            assert history["items"][-1]["type"] == "RunCompleted"
+            assert [event["type"] for event in history["items"][-2:]] == [
+                "RunCompleted",
+                "RunArchived",
+            ]
             replay = await get(run + "/replay")
-            assert replay["head_seq"] == finished["head_seq"]
+            assert replay["head_seq"] == finished["head_seq"] + 1
             assert replay["mismatches"] == []
             assert "Confidential" not in str((history, replay))
             # The auditor sees the run with no grant: no records, not 404.

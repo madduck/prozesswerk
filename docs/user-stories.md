@@ -461,20 +461,20 @@ should not continue, giving a reason, so nobody keeps working on it.
 - A run that is not running cannot be cancelled: 409 `run_not_running`.
 - A retry with the same `Idempotency-Key` returns the first response.
 
-**US-RUN-18. Archiving a cancelled run.** As an administrator, I archive a
+**US-RUN-18. Archiving a run.** As an administrator, I archive a completed or
 cancelled run, so it leaves the default list while its history stays.
 
 - Only administrators may archive. Anyone else gets 403, and an unknown run gets
   404 (ADR-0087).
-- Only a cancelled run can be archived. Any other state is refused with 409
-  `run_not_cancelled`. An archived run is refused with 409
-  `run_already_archived`.
+- A running run is refused with 409 `run_not_cancelled`. An archived run is
+  refused with 409 `run_already_archived`.
+- An archived completed run keeps its results and deliverables, and cannot go
+  back to an earlier step.
 - `RunArchived` records me as the actor. The run status becomes `archived`, and
   every event stays.
 - The default run list leaves out archived runs. `?archived=true` lists only
   them, and the usual visibility rules still apply.
-- Archived runs are not deleted. Events are append-only (ADR-0013). The question
-  of deleting them is open in `docs/notes-to-future-self.md`.
+- Archived runs are not deleted. Events are append-only (ADR-0013).
 
 **US-RUN-19. Naming people for a run.** As a starter, I name people from a
 declared pool in a form, so the run has the people I chose.
