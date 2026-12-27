@@ -94,23 +94,6 @@ Each key is 32 random bytes, encoded in base64. Create one with
 the secrets ring is not set, the server logs `Webhooks are off` at startup and
 does not serve the webhook routes.
 
-#### Upgrading from webhook bindings
-
-Migration `0037` replaces webhook bindings with shared webhooks (ADR-0112). It
-deletes the bindings, because their secrets cannot be moved. It does not copy
-their URLs, so write them down first:
-
-1. Before the upgrade, run `pwk webhook-bindings list` and keep the output.
-2. Upgrade the engine and the database.
-3. Create each webhook with `pwk webhooks create NAME --url URL`. If two
-   processes used the same name for different URLs, give one of them a new name
-   and deploy its definition again.
-4. Give each receiver the new secret, which `create` prints once.
-5. Run `pwk webhooks declared`. Make sure that no name is `unbound`.
-
-Until a webhook exists, its events are recorded as `unbound`. They are not sent
-later.
-
 #### Rotating the secrets ring
 
 Rotation adds a key. It does not yet re-encrypt existing secrets.
