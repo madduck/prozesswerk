@@ -254,10 +254,16 @@ class ActivationView(BaseModel):
     step_name: str | None
     # ``stopped``: the run was cancelled while the step was open. ``reverted``: a
     # revert or its undoing set this opening aside, so it no longer counts.
-    status: Literal["open", "done", "stopped", "reverted"]
+    # ``handed_over``: other people got the step when its due date passed.
+    status: Literal["open", "done", "stopped", "reverted", "handed_over"]
     activated_at: AwareDatetime
     closed_at: AwareDatetime | None
     deadline_at: AwareDatetime | None
+    # What happens when the due date passes: other people get the step, or it ends.
+    # Null if nothing does (ADR-0131).
+    next_escalation: Literal["assign", "end"] | None
+    # The step ended because its time ran out.
+    out_of_time: bool
     waiting_on: list[Person]
     done_by: list[Contributor]
     # Set for a vote, if the reader may know how people voted (ADR-0129).
@@ -292,7 +298,8 @@ class Unapproved(BaseModel):
     step_id: str
     step_name: str | None
     # ``veto``: someone blocked it. ``expired``: it got too few approvals.
-    outcome: Literal["veto", "expired"]
+    # ``deadline``: its time ran out.
+    outcome: Literal["veto", "expired", "deadline"]
     answers: list[Answer]
 
 
@@ -316,7 +323,7 @@ class RevertView(BaseModel):
     reason: str | None
     blocked_step_id: str | None
     blocked_step_name: str | None
-    blocked_outcome: Literal["veto", "expired"] | None
+    blocked_outcome: Literal["veto", "expired", "deadline"] | None
     step_id: str
     step_name: str | None
     undone_by: Person | None
@@ -366,8 +373,12 @@ class TaskView(BaseModel):
     action_label: str | None
     done_label: str | None
     status: str
-    # When it is due, or null. Nothing happens by itself then (ADR-0125).
     deadline_at: AwareDatetime | None
+    # What happens when the due date passes: other people get the step, or it ends.
+    # The task takes no answers from then on. Null if nothing happens (ADR-0131).
+    next_escalation: Literal["assign", "end"] | None
+    # The actor got the step because others did not finish it in time.
+    handed_over: bool
     head_seq: int
     form: dict[str, object] | None
     # The IANA zone of every time in the form, or null (ADR-0130).

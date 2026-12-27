@@ -347,7 +347,13 @@ If a task has `can_block`, its actor can block the step with
 step without `pw:veto` answers `403`. In the same way, `can_abstain` allows
 `--choice note`, with an optional reason. `unapproved` on a task names an
 earlier step that was not approved and led to this one, with its outcome and who
-blocked or abstained.
+blocked or abstained. The outcome `deadline` means that its time ran out.
+
+`next_escalation` on a task and on an open step says what happens at
+`deadline_at`: `assign` gives the step to other people, `end` ends it, and null
+means nothing. `handed_over` tells the actor that others did not finish the step
+in time (ADR-0131). In `GET /runs/{id}/activations`, the opening that they lost
+has the status `handed_over`, and a step that ended by itself has `out_of_time`.
 
 ### Task extensions (planned)
 
@@ -628,6 +634,7 @@ has the type `https://prozesswerk.example/problems/<name>`. Other errors use
 | `run_already_archived`       | 409    | The run is archived already. Nothing more to do.                                                              |
 | `use_own_submission`         | 409    | A proxy submission named your own task. Submit it without a reason (ADR-0083).                                |
 | `already_submitted`          | 409    | You already submitted this task.                                                                              |
+| `deadline_passed`            | 409    | The due date has passed, and the step is about to go to other people or to end (ADR-0131).                    |
 | `activation_closed`          | 409    | The step closed before your submission, for example another member signed off.                                |
 | `superseded_definition`      | 409    | A newer version of the definition exists. Start the latest one.                                               |
 | `process_archived`           | 409    | The process is archived. Deploy it again to restore it (ADR-0128).                                            |

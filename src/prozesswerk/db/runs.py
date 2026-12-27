@@ -20,6 +20,7 @@ RUN_EVENT_TYPES = (
     "RunRenamed",
     "RunReverted",
     "RevertUndone",
+    "EscalationFired",
 )
 # The run events whose payload names a `step`.
 STEP_EVENT_TYPES = (
@@ -28,6 +29,7 @@ STEP_EVENT_TYPES = (
     "TaskSubmitted",
     "ActivationClosed",
     "StepCompleted",
+    "EscalationFired",
 )
 
 
@@ -151,7 +153,8 @@ class Activation(SQLModel, table=True):
             "(status = 'open' AND closed_at IS NULL AND close_reason IS NULL AND outcome IS NULL) "
             "OR (status = 'closed' AND closed_at IS NOT NULL "
             "AND close_reason IS NOT NULL "
-            "AND close_reason IN ('completion', 'quorum', 'answered', 'manual_close') "
+            "AND close_reason IN ('completion', 'quorum', 'answered', 'manual_close', "
+            "'deadline') "
             "AND outcome IS NOT NULL AND outcome IN ('ok', 'veto', 'expired'))",
             name="activation_closure",
         ),
@@ -164,6 +167,17 @@ class Activation(SQLModel, table=True):
             "step_id",
             unique=True,
             postgresql_where=sa.text("status = 'open' AND reverted_seq IS NULL"),
+        ),
+        sa.CheckConstraint(
+            "escalation IS NULL OR (escalation >= 0 AND deadline_at IS NOT NULL)",
+            name="activation_escalation",
+        ),
+        sa.Index(
+            "activation_escalations",
+            "deadline_at",
+            postgresql_where=sa.text(
+                "status = 'open' AND reverted_seq IS NULL AND escalation IS NOT NULL"
+            ),
         ),
         sa.Index(
             "activation_closers",
@@ -198,6 +212,9 @@ class Activation(SQLModel, table=True):
     deadline_at: datetime | None = Field(
         default=None, sa_type=sa.DateTime(timezone=True)
     )
+    # The position of the strategy that applies at the due date. Null if the date
+    # only informs, or nothing is left to do (ADR-0131).
+    escalation: int | None = None
 
 
 class Task(SQLModel, table=True):

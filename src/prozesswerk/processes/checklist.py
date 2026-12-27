@@ -31,7 +31,11 @@ _ICON = re.compile(r"[a-z][a-z0-9-]{0,62}")
 _P = f"{{{PW}}}"
 _EXT = _B + "extensionElements"
 # The only child element each Power element may have; others have none.
-_CHILD = {_P + "participants": _P + "participant", _P + "participant": _P + "member"}
+_CHILD = {
+    _P + "participants": _P + "participant",
+    _P + "participant": _P + "member",
+    _P + "escalation": _P + "assign",
+}
 _NODE = {"id", "name"}
 _XSI_TYPE = "{http://www.w3.org/2001/XMLSchema-instance}type"
 _TEXT = {_P + "form", _P + "startForm", _B + "timeDate", _B + "timeDuration"}
@@ -64,6 +68,8 @@ _ATTRIBUTES = {
     _P + "veto": set[str](),
     _P + "note": set[str](),
     _P + "close": {"source", "ref"},
+    _P + "escalation": set[str](),
+    _P + "assign": {"source", "ref", "within"},
     _P + "input": {"step", "field"},
     _P + "deliverable": {"field", "recipient"},
     _P + "webhook": {"name", "events"},
@@ -197,7 +203,7 @@ def check_bundle(raw: bytes) -> Checklist:
     sources = forms | ({start.attrib["id"]: kickoff[1]} if kickoff else {})
 
     check_dates(doc, sources)
-    check_deadlines(doc)
+    check_deadlines(doc, participants)
     check_links(doc, sources)
     check_defaults(doc, sources)
     for node in doc.lines:
@@ -230,6 +236,7 @@ def check_bundle(raw: bytes) -> Checklist:
             _B + "process",
             _B + "startEvent",
             _B + "userTask",
+            _B + "boundaryEvent",
         ):
             raise doc.error("unsupported_extensions", node)
         allowed = (
@@ -237,6 +244,8 @@ def check_bundle(raw: bytes) -> Checklist:
             if node is process
             else {"startForm"}
             if node.tag == _B + "startEvent"
+            else {"escalation"}
+            if node.tag == _B + "boundaryEvent"
             else {
                 "actor",
                 "label",

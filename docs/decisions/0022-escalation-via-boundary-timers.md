@@ -1,6 +1,6 @@
 # ADR-0022: Escalation via boundary timer events
 
-- **Status:** Accepted, strategy catalogue pending
+- **Status:** Accepted. The strategies are in ADR-0131.
 - **Specs:** `docs/processes.md`
 - **Date:** 2026-12-13
 
@@ -37,3 +37,5 @@ per timer, requires a History line here.
   reached gives `ok`, otherwise `expired`. Reassigning uses the rules of
   ADR-0043. An escalation always fires its webhook if one is configured for that
   event. Nothing else about webhooks changes. Not built.
+- 2026-12-27: ADR-0131 builds handing over and ending the step. A timer may have
+  several strategies, which apply one after another.

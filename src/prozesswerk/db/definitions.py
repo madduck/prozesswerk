@@ -57,6 +57,10 @@ class DefinitionParticipant(SQLModel, table=True):
         )
     )
     ref: UUID | None = None
+    # Its people get a step only if it is handed to them (ADR-0131).
+    on_escalation: bool = Field(
+        default=False, sa_column_kwargs={"server_default": sa.false()}
+    )
 
 
 class DefinitionMember(SQLModel, table=True):

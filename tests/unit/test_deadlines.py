@@ -8,7 +8,7 @@ import pytest
 
 from prozesswerk.processes.bpmn import DefinitionError
 from prozesswerk.processes.checklist import check_bundle
-from prozesswerk.processes.deadlines import due_at
+from prozesswerk.processes.deadlines import Handover, due_at, handed_to, strategies
 from prozesswerk.processes.forms import date_defaults
 
 from .test_checklist import _archive
@@ -106,13 +106,13 @@ def test_the_type_that_a_modeler_writes_is_accepted() -> None:
             + _timer("<timeDuration>P2D</timeDuration>").replace("due_", "too_"),
             "duplicate_deadline",
         ),
-        # A timer that ends its step is not built yet.
-        (_timer("<timeDuration>P1D</timeDuration>", event=""), "unsupported_expiry"),
+        # A timer that ends its step needs a path, and any other must not have one.
+        (_timer("<timeDuration>P1D</timeDuration>", event=""), "invalid_escalation"),
         (
             _timer("<timeDuration>P1D</timeDuration>")
             + '<endEvent id="late"/>'
             + '<sequenceFlow id="fl" sourceRef="due_draft" targetRef="late"/>',
-            "unsupported_expiry",
+            "invalid_escalation",
         ),
     ],
 )
@@ -164,3 +164,95 @@ def test_an_unknown_zone_is_refused() -> None:
         check_bundle(
             _bundle(_timer("<timeDuration>PT1H</timeDuration>"), zone="Mars/Base")
         )
+
+
+_CLOCK = '<sequenceFlow id="fl" sourceRef="due_draft" targetRef="late"/>'
+_LATE = '<endEvent id="late"/>' + _CLOCK
+
+
+def _escalating(
+    *assigns: str, step: str = "draft", event: str = 'cancelActivity="true"'
+) -> str:
+    strategies = "".join(f"<pw:assign {assign}/>" for assign in assigns)
+    return _timer("<timeDuration>PT4H</timeDuration>", step, event).replace(
+        "<timerEvent",
+        f"<extensionElements><pw:escalation>{strategies}</pw:escalation>"
+        "</extensionElements><timerEvent",
+        1,
+    )
+
+
+@pytest.mark.story("US-DES-04")
+def test_strategies() -> None:
+    joe = 'source="participant" ref="joe" within="P2D"'
+    starter = 'source="starter" within="PT3H"'
+    checked = check_bundle(_bundle(_escalating(joe, starter) + _LATE))
+    assert strategies(checked.document, "draft") == [
+        Handover("participant", "joe", "P2D"),
+        Handover("starter", None, "PT3H"),
+        None,
+    ]
+    assert strategies(checked.document, "signoff") == []
+    # Joe has a step of his own, so he is not only asked when others are late.
+    assert handed_to(checked.document) == set()
+    informing = _escalating(starter, event='cancelActivity="false"')
+    checked = check_bundle(_bundle(informing, zone=""))
+    assert strategies(checked.document, "draft") == [Handover("starter", None, "PT3H")]
+
+
+@pytest.mark.story("US-DES-04")
+@pytest.mark.parametrize(
+    ("extra", "code"),
+    [
+        *[
+            (_escalating(assign) + _LATE, "invalid_escalation")
+            for assign in (
+                'source="participant" ref="stranger" within="P2D"',
+                'source="participant" within="P2D"',
+                'source="starter" ref="joe" within="P2D"',
+                'source="field" within="P2D"',
+                'source="starter"',
+                'within="P2D"',
+            )
+        ],
+        (_escalating('source="starter" within="P0D"') + _LATE, "invalid_deadline"),
+        (_escalating('source="starter" within="soon"') + _LATE, "invalid_deadline"),
+        # The path from the clock must not name an outcome.
+        (
+            _escalating()
+            + '<endEvent id="late"/>'
+            + _CLOCK.replace("/>", ' pw:outcome="ok"/>'),
+            "invalid_escalation",
+        ),
+    ],
+)
+def test_refused_strategies(extra: str, code: str) -> None:
+    with pytest.raises(DefinitionError, match=code):
+        check_bundle(_bundle(extra))
+
+
+@pytest.mark.story("US-DES-04")
+def test_a_handover_by_days_needs_a_zone() -> None:
+    with pytest.raises(DefinitionError, match="invalid_time_zone"):
+        check_bundle(
+            _bundle(_escalating('source="starter" within="P1D"') + _LATE, zone="")
+        )
+
+
+@pytest.mark.story("US-DES-04")
+def test_a_second_clock_is_refused() -> None:
+    second = _escalating().replace('id="due_draft"', 'id="too"')
+    path = '<sequenceFlow id="fm" sourceRef="too" targetRef="late"/>'
+    with pytest.raises(DefinitionError, match="duplicate_deadline"):
+        check_bundle(_bundle(_escalating() + _LATE + second + path))
+
+
+@pytest.mark.story("US-DES-04")
+def test_a_vote_does_not_escalate() -> None:
+    vote = _XML.replace(
+        '<pw:actor source="participant" ref="finance"/>',
+        '<pw:actor source="participant" ref="finance"/><pw:quorum expr="one"/>',
+    ).replace('<pw:completion expr="one"/>', "")
+    clock = _escalating(step="signoff") + _LATE.replace("due_draft", "due_signoff")
+    with pytest.raises(DefinitionError, match="unsupported_expiry"):
+        check_bundle(_bundle(clock, xml=vote))

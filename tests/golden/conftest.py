@@ -17,7 +17,7 @@ from sqlmodel import Session, col, select
 from prozesswerk.auth.tokens import Access
 from prozesswerk.db.identity import Group, GroupMembership, Identity, Source, User
 from prozesswerk.db.runs import Activation, DataRecord, Event, Run, Task
-from prozesswerk.processes import deployment, execution
+from prozesswerk.processes import deployment, escalation, execution
 
 _DAY = datetime(2026, 1, 1, tzinfo=UTC)
 _USERS = {
@@ -32,7 +32,10 @@ def _access(by: str) -> Access:
 
 
 def _at(value: str) -> datetime:
-    return datetime.combine(_DAY, time.fromisoformat(value), UTC)
+    """Read a time on the first day, or some days later, such as `+5 09:00`."""
+    days, _, clock = value.rpartition(" ")
+    day = _DAY + timedelta(days=int(days or 0))
+    return datetime.combine(day, time.fromisoformat(clock), UTC)
 
 
 @contextmanager
@@ -121,6 +124,12 @@ class _Run:
                 )
             ).one()
             execution.close(db, vote, _access(by), head, _at(at))
+
+    def wait(self, *, at: str) -> int:
+        """Let time pass, and return how many steps escalated."""
+        with _session(self.connection) as db:
+            due = escalation.overdue(db, _at(at))
+            return sum(execution.escalate(db, step, _at(at)) for step in due)
 
     def undo(self, *, by: str, at: str, reason: str | None = None) -> None:
         """Undo the latest time the run was sent back."""
@@ -229,8 +238,10 @@ class _Task:
 
 def _event(event: Event) -> dict[str, object]:
     payload = event.payload
+    at = event.recorded_at.astimezone(UTC)
+    days = (at - _DAY).days
     item: dict[str, object] = {
-        "at": event.recorded_at.astimezone(UTC).strftime("%H:%M"),
+        "at": (f"+{days} " if days else "") + at.strftime("%H:%M"),
         "type": event.type,
     }
     if event.type not in {
@@ -263,6 +274,8 @@ def _event(event: Event) -> dict[str, object]:
                 item["ends"] = payload["ends"]
         case "RevertUndone":
             item["discarded"] = payload["discarded"]
+        case "EscalationFired":
+            item["action"] = payload["action"]
         case "ActivationClosed":
             item["reason"] = payload["reason"]
             item["outcome"] = payload["outcome"]

@@ -50,3 +50,5 @@ that prompted this decision, because the team's step is not open yet.
 ## History
 
 - 2026-12-24: Accepted. Amends ADR-0072 (notices) and ADR-0075 (team queue).
+- 2026-12-27: Amended by ADR-0131. Whoever gets a step only by a handover sees
+  the run from then on.

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:pw="https://prozesswerk.example/ns"
+             id="expense-claim" targetNamespace="https://prozesswerk.example/examples">
+  <process id="expense_claim" name="Expense claim" isExecutable="true" pw:timeZone="Europe/Berlin">
+    <extensionElements>
+      <pw:participants>
+        <pw:participant name="staff" group="Staff"/>
+        <pw:participant name="finance" group="Finance"/>
+        <pw:participant name="management" group="Management"/>
+      </pw:participants>
+      <pw:startRule kind="group" ref="staff"/>
+    </extensionElements>
+
+    <startEvent id="start"/>
+    <sequenceFlow id="f0" sourceRef="start" targetRef="claim"/>
+
+    <userTask id="claim" name="Claim">
+      <extensionElements>
+        <pw:actor source="starter"/>
+        <pw:form>{"type": "object", "required": ["expense"],
+          "properties": {"expense": {"type": "string", "maxLength": 2000}}}</pw:form>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="f1" sourceRef="claim" targetRef="pay"/>
+
+    <userTask id="pay" name="Pay">
+      <extensionElements>
+        <pw:actor source="participant" ref="finance"/>
+        <pw:label action="Paid" done="Payment recorded"/>
+        <pw:input step="claim" field="expense"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="f2" sourceRef="pay" targetRef="paid"/>
+    <endEvent id="paid" name="Paid"/>
+
+    <boundaryEvent id="pay_due" attachedToRef="pay" cancelActivity="true">
+      <extensionElements>
+        <pw:escalation>
+          <pw:assign source="participant" ref="management" within="P2D"/>
+        </pw:escalation>
+      </extensionElements>
+      <timerEventDefinition><timeDuration>P5D</timeDuration></timerEventDefinition>
+    </boundaryEvent>
+    <sequenceFlow id="late" sourceRef="pay_due" targetRef="remind"/>
+
+    <userTask id="remind" name="Ask again">
+      <extensionElements>
+        <pw:actor source="starter"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="f3" sourceRef="remind" targetRef="unpaid"/>
+    <endEvent id="unpaid" name="Not paid in time"/>
+  </process>
+</definitions>

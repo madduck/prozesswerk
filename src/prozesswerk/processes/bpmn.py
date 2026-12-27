@@ -2,7 +2,7 @@
 
 import re
 from dataclasses import dataclass
-from xml.etree.ElementTree import Element, TreeBuilder
+from xml.etree.ElementTree import Element, SubElement, TreeBuilder
 from xml.parsers import expat
 
 BPMN = "http://www.omg.org/spec/BPMN/20100524/MODEL"
@@ -161,7 +161,53 @@ def parse_bpmn(data: bytes) -> Document:
     root = builder.close()
     if len(root) != 1:
         raise DefinitionError("process_count", "definitions", lines[root], 1)
-    return Document(root[0], lines, columns, ids)
+    document = Document(root[0], lines, columns, ids)
+    for event in root[0].findall(f"{{{BPMN}}}boundaryEvent"):
+        _route_clock(document, event)
+    return document
+
+
+def clock_gateway(step: str) -> str:
+    """Return the ID of the choice that the clock of a step adds after it."""
+    return f"{step}.clock"
+
+
+def _route_clock(document: Document, event: Element) -> None:
+    """Turn the path from a timer that ends its step into a path by outcome.
+
+    The path from the clock becomes the one for `expired` and the path from the step
+    the one for `ok`, behind an exclusive gateway that is not in the file. Everything
+    that follows paths then needs to know only outcomes (ADR-0131).
+    """
+    step, clock = event.get("attachedToRef"), event.get("id")
+    if not step or not clock or event.get("cancelActivity", "true") == "false":
+        return
+    gateway = clock_gateway(step)
+    process = document.process
+    flows = process.findall(f"{{{BPMN}}}sequenceFlow")
+    late = [flow for flow in flows if flow.get("sourceRef") == clock]
+    done = [flow for flow in flows if flow.get("sourceRef") == step]
+    if (
+        not late
+        or any(OUTCOME in flow.attrib for flow in late + done)
+        or any(node.get("id") == gateway for node in process)
+    ):
+        return  # Deployment refuses these.
+    for outcome, paths in (("ok", done), ("expired", late)):
+        for flow in paths:
+            flow.set("sourceRef", gateway)
+            flow.set(OUTCOME, outcome)
+    for tag, attributes in (
+        ("exclusiveGateway", {"id": gateway}),
+        (
+            "sequenceFlow",
+            {"id": f"{gateway}.flow", "sourceRef": step, "targetRef": gateway},
+        ),
+    ):
+        node = SubElement(process, f"{{{BPMN}}}{tag}", attributes)
+        document.lines[node] = document.lines[event]
+        document.columns[node] = document.columns[event]
+        document.ids[node] = document.ids[event]
 
 
 def completion_rule(document: Document, step: str) -> tuple[str, str]:
@@ -213,8 +259,13 @@ def allows(document: Document, step: str, option: str) -> bool:
 def outcomes(document: Document, step: str) -> list[str]:
     """Return every way a step can end (ADR-0129).
 
-    A vote falls short, `expired`, if someone abstains or closes it too early.
+    A vote falls short, `expired`, if someone abstains or closes it too early. Work
+    ends like that if its time runs out (ADR-0131).
     """
-    short = allows(document, step, "note") or allows(document, step, "close")
+    short = (
+        allows(document, step, "note")
+        or allows(document, step, "close")
+        or any(node.get("id") == clock_gateway(step) for node in document.process)
+    )
     blocked = allows(document, step, "veto")
     return ["ok"] + ["veto"] * blocked + ["expired"] * short

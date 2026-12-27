@@ -27,6 +27,7 @@ from ..schemas import DefinitionPage, DefinitionView
 from .bpmn import BPMN, PW, parse_bpmn
 from .bundle import add_files
 from .checklist import Checklist, check_bundle
+from .deadlines import handed_to
 from .execution import startable
 from .forms import date_defaults, start_form, time_zone, with_defaults
 from .participants import bind_participants
@@ -155,12 +156,16 @@ def deploy(
                 definition_id=row.id, kind=rule.attrib["kind"], ref=rule.attrib["ref"]
             )
         )
+        later = handed_to(checked.document)
         for participant, target in bindings.items():
             kind = checked.participants[participant].kind
             if isinstance(target, tuple):
                 db.add(
                     DefinitionParticipant(
-                        definition_id=row.id, name=participant, kind=kind
+                        definition_id=row.id,
+                        name=participant,
+                        kind=kind,
+                        on_escalation=participant in later,
                     )
                 )
                 db.flush()
@@ -177,6 +182,7 @@ def deploy(
                         name=participant,
                         kind=kind,
                         ref=target,
+                        on_escalation=participant in later,
                     )
                 )
         for webhook, events in checked.webhooks.items():

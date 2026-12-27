@@ -56,6 +56,8 @@ TASK = {
     "deadline_at": None,
     "can_block": False,
     "can_abstain": False,
+    "next_escalation": None,
+    "handed_over": False,
     "unapproved": None,
 }
 

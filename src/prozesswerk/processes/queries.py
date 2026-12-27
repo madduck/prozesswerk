@@ -22,6 +22,7 @@ from ..db.identity import Group, GroupMembership, User
 from ..db.runs import Activation, Event, Run, RunAppointee, Task, closes
 from . import cursors, reverts
 from .bpmn import BPMN, PW, Document, allows, completion_rule, parse_bpmn
+from .deadlines import Handover, strategies
 from .execution import active_members
 from .forms import PERSON, POOL, task_forms, time_zone, with_defaults
 from .graph import steps_in_order
@@ -104,6 +105,8 @@ def _declared_ahead(user_id: UUID) -> SelectOfScalar[UUID]:
         .where(
             col(Run.status) == "running",
             active,
+            # Whoever only gets a step if it is handed to them sees the run then.
+            col(DefinitionParticipant.on_escalation).is_(False),
             or_(
                 (col(DefinitionParticipant.kind) == "person")
                 & (col(DefinitionParticipant.ref) == user_id),
@@ -275,13 +278,46 @@ def run_detail(db: Session, user_id: UUID, run_id: UUID) -> schemas.RunView:
 
 
 def _status(
-    run: Run, opened: Activation
-) -> Literal["open", "done", "stopped", "reverted"]:
+    run: Run, opened: Activation, handovers: Collection[int]
+) -> Literal["open", "done", "stopped", "reverted", "handed_over"]:
+    if opened.reverted_seq in handovers:
+        return "handed_over"
     if opened.reverted_seq is not None:
         return "reverted"
     if opened.status == "closed":
         return "done"
     return "open" if run.status == "running" else "stopped"
+
+
+def _handovers(
+    db: Session, causes: Collection[tuple[UUID, int | None]]
+) -> set[tuple[UUID, int]]:
+    """Return which of these events gave a step to other people."""
+    return {
+        (event.run_id, event.seq)
+        for event in db.exec(
+            select(Event).where(
+                tuple_(col(Event.run_id), col(Event.seq)).in_(causes),
+                Event.type == "EscalationFired",
+            )
+        )
+    }
+
+
+def _next_escalation(
+    activation: Activation, plan: Sequence[Handover | None]
+) -> Literal["assign", "end"] | None:
+    """Return what happens to an open step when its due date passes."""
+    if activation.status != "open" or activation.escalation is None:
+        return None
+    return "end" if plan[activation.escalation] is None else "assign"
+
+
+def _shortfall(activation: Activation) -> Literal["veto", "expired", "deadline"]:
+    """Return why a step was not approved, or not finished."""
+    if activation.close_reason == "deadline":
+        return "deadline"
+    return "veto" if activation.outcome == "veto" else "expired"
 
 
 def _people(db: Session, ids: set[UUID]) -> dict[UUID, schemas.Person]:
@@ -320,6 +356,7 @@ def _revert_views(
     people = _people(db, {event.actor_id for event in events if event.actor_id})
     undone = {e.payload["reverted_seq"]: e for e in events if e.type == "RevertUndone"}
     last = reverts.latest(events)
+    ended = {str(a.id): _shortfall(a) for a in activations}
     admin = "Administrators" in effective_groups(db, user_id)
     reads_all = user_id == run.starter_id or _oversight(db, user_id)
     reopened = {
@@ -352,8 +389,7 @@ def _revert_views(
                 step_name=names[step],
                 blocked_step_id=blocked_step,
                 blocked_step_name=names[blocked_step] if blocked_step else None,
-                # Older events name no outcome. It was always a block.
-                blocked_outcome=cause.get("outcome", "veto") if cause else None,
+                blocked_outcome=ended[cause["activation_id"]] if cause else None,
                 undone_by=people[undoing]
                 if (entry := undone.get(event.seq)) and (undoing := entry.actor_id)
                 else None,
@@ -401,16 +437,28 @@ def progress(db: Session, user_id: UUID, run_id: UUID) -> schemas.RunProgress:
         if way.back is None
     ]
     concerned = _concerned(db, run, activations, tasks, user_id, document)
+    handovers = {
+        seq
+        for _, seq in _handovers(
+            db, {(run.id, a.reverted_seq) for a in activations if a.reverted_seq}
+        )
+    }
     return schemas.RunProgress(
         items=[
             schemas.ActivationView(
                 id=opened.id,
                 step_id=opened.step_id,
                 step_name=names[opened.step_id],
-                status=_status(run, opened),
+                status=_status(run, opened, handovers),
                 activated_at=opened.activated_at,
                 closed_at=opened.closed_at,
                 deadline_at=opened.deadline_at,
+                next_escalation=_next_escalation(
+                    opened, strategies(document, opened.step_id)
+                )
+                if opened.reverted_seq is None and run.status == "running"
+                else None,
+                out_of_time=opened.close_reason == "deadline",
                 waiting_on=sorted(
                     (
                         people[task.actor_id]
@@ -594,7 +642,7 @@ def _unapproved(
         opened: schemas.Unapproved(
             step_id=before[source].step_id,
             step_name=labels[definitions[opened], before[source].step_id].name,
-            outcome="veto" if before[source].outcome == "veto" else "expired",
+            outcome=_shortfall(before[source]),
             # The same people vote again, and do not see how the others voted.
             answers=[] if steps[opened] == before[source].step_id else answers[source],
         )
@@ -708,6 +756,7 @@ class _Label(NamedTuple):
     # The steps directly after it, for each outcome without approval.
     led_to: Mapping[str, Collection[str]] = {}
     time_zone: str | None = None
+    strategies: Sequence[Handover | None] = ()
 
 
 def _definitions(
@@ -747,6 +796,7 @@ def _definitions(
                 allows(doc, step.attrib["id"], "note"),
                 led.get(step.attrib["id"], {}),
                 time_zone(doc),
+                strategies(doc, step.attrib["id"]),
             )
     return forms, labels
 
@@ -757,6 +807,7 @@ def _task_views(
     forms, labels = _definitions(db, {run.definition_id for _, _, run in rows})
     returns = _returns(db, rows)
     unapproved = _unapproved(db, rows, labels)
+    handovers = _handovers(db, {(run.id, a.caused_by_seq) for _, a, run in rows})
     views = []
     for task, activation, run in rows:
         label = labels[run.definition_id, activation.step_id]
@@ -771,6 +822,8 @@ def _task_views(
                 step_id=activation.step_id,
                 status=task.status,
                 deadline_at=activation.deadline_at,
+                next_escalation=_next_escalation(activation, label.strategies),
+                handed_over=(run.id, activation.caused_by_seq) in handovers,
                 head_seq=run.head_seq,
                 form=with_defaults(
                     forms[run.definition_id].get(activation.step_id),

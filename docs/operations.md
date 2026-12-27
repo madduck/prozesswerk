@@ -5,15 +5,15 @@ watched. Decisions are listed at the end.
 
 ## Components
 
-| Component         | Role                                                                                                                                                                              | Count                     |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| API process       | Serves `/api/v1`, authentication and the device flow. Stateless.                                                                                                                  | One, for now              |
-| Worker process    | Delivers webhooks inside the server process, while the secrets ring is configured (ADR-0093, ADR-0096). Planned: service steps, timers, escalations, email, key rotation, expiry. | One per server (ADR-0025) |
-| PostgreSQL        | Everything durable: definitions, runs, events, queue tables, system log.                                                                                                          | One primary               |
-| Reverse proxy     | TLS, request size limits, HSTS.                                                                                                                                                   | One                       |
-| Secret store      | Holds the encryption key and the signing secrets.                                                                                                                                 | External                  |
-| SMTP relay        | Sends email.                                                                                                                                                                      | External                  |
-| Identity provider | Authentik (ADR-0001, ADR-0011).                                                                                                                                                   | External                  |
+| Component         | Role                                                                                                                                                         | Count                     |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- |
+| API process       | Serves `/api/v1`, authentication and the device flow. Stateless.                                                                                             | One, for now              |
+| Worker process    | Delivers webhooks inside the server process, while the secrets ring is configured (ADR-0093, ADR-0096). Planned: service steps, email, key rotation, expiry. | One per server (ADR-0025) |
+| PostgreSQL        | Everything durable: definitions, runs, events, queue tables, system log.                                                                                     | One primary               |
+| Reverse proxy     | TLS, request size limits, HSTS.                                                                                                                              | One                       |
+| Secret store      | Holds the encryption key and the signing secrets.                                                                                                            | External                  |
+| SMTP relay        | Sends email.                                                                                                                                                 | External                  |
+| Identity provider | Authentik (ADR-0001, ADR-0011).                                                                                                                              | External                  |
 
 The API runs as a Uvicorn factory, `prozesswerk.api.server:create_server`. While
 the secrets ring is configured, the server process also runs the webhook
@@ -24,6 +24,13 @@ database. Each server process runs its own consumer.
 Webhook retries run in that consumer too. A crashed API process therefore stops
 retries until it restarts. The retries wait in the queue, so none is lost, but
 none is sent until a server process runs the consumer again (ADR-0094).
+
+Every server process also looks every five seconds for steps whose due date has
+passed (ADR-0131). This needs no settings. While no server runs, nothing
+escalates. It then happens at the next start. If a step cannot escalate, for
+example because the next step has nobody with an active account, the server logs
+`Cannot escalate activation` with its ID and tries again. Add someone who can do
+the next step, or cancel the run.
 
 ## Availability
 

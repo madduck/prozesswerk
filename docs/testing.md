@@ -127,8 +127,7 @@ Golden runs to write first, from the specs:
 12. **Unknown outcome:** a crash between start and outcome; the run parks with
     `OutcomeUnknown`; reconciliation supplies the result.
 13. **Routing with no route:** the run parks with `NoRouteAvailable`.
-14. **Escalation:** a boundary timer fires and reassigns within declared
-    participants.
+14. **Escalation** (US-DES-04): written in `tests/golden/test_expense_claim.py`.
 15. **Reassignment:** an actor outside the declared set is refused.
 16. **Late joiner:** a person added to a group after a step opened is not added
     to that step.

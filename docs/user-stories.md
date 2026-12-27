@@ -188,15 +188,21 @@ without affecting runs already running.
 - New runs use the latest version.
 - Migration of runs already in progress is out of scope for now (ADR-0014).
 
-**US-DES-04. Designing escalation.** As a designer, I say what happens if a user
-task stays open too long: a reminder, a reassignment, or a route to another
-step.
+**US-DES-04. Designing escalation.** As a designer, I say what happens if work
+stays open too long: other people take over, and in the end the run goes on
+without it.
 
 - A deadline is a calendar time in a named time zone. An unknown zone is a
   deploy error.
-- Each escalation strategy fires once, when its timer does, and records
-  `EscalationFired`.
+- I list strategies. Each applies once in a run, one after another, and records
+  `EscalationFired`. So a run cannot go round for ever.
+- Other people get the step with a due date of their own. They can be people
+  whom no other step names, and they see the run from then on.
+- If the step ends, the run follows the path that I draw from the clock.
+- A step never ends before someone had time for it, for example after a revert.
+- Once the time has passed, answers are refused until the strategy has applied.
 - A task with no escalation stays open and is not treated as a failure.
+- Planned: a reminder, and a due date that closes a vote (ADR-0131).
 
 **US-DES-05. Designing retries.** As a designer, I choose a named retry policy
 for a service task, so a flaky external system does not stop the process.
@@ -270,7 +276,7 @@ people know when it should be done.
 - The due date is a time after the step opens, or a fixed date and time.
 - A malformed time, an unknown zone or a calendar time without a zone is a
   deploy error.
-- Nothing happens by itself when the time passes (ADR-0125).
+- Nothing happens by itself when the time passes, unless I say so (US-DES-04).
 - A form can suggest a date some days before the step is due.
 - A step that is reopened stays due when it was first due.
 
@@ -899,5 +905,4 @@ so I can check what runs.
 
 ## Open items
 
-- Escalation strategy catalogue: the strategies, their parameters, and whether a
-  timer may carry several. Pending (ADR-0022).
+- What a due date does to a vote. Pending (ADR-0131).

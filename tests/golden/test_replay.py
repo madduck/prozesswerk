@@ -122,6 +122,46 @@ def test_replay_checks_who_closed_a_vote(process: Any) -> None:
     assert _mismatches(scenario, {opened: other}) == ["events"]
 
 
+def test_replay_checks_each_escalation(process: Any) -> None:
+    """A strategy applies when its time has come, in order, as the process says."""
+    groups = {"Staff": ["mary"], "Finance": ["ben"], "Management": ["alice"]}
+    scenario = process.deploy("expense-claim", groups=groups)
+    scenario.start(by="mary", at="09:00")
+    scenario.task("claim").act(by="mary", at="09:10", choice="count", expense="A")
+    scenario.wait(at="+5 09:10")
+    scenario.wait(at="+7 09:10")
+    assert _mismatches(scenario) == []
+    kinds = [event["type"] for event in scenario.trace()]
+    first = kinds.index("EscalationFired")
+    second = kinds.index("EscalationFired", first + 1)
+    changes: list[tuple[int, dict[str, object]]] = [
+        (first, {"step": "claim"}),
+        (first, {"action": "end"}),
+        (first, {"position": None}),
+        (second, {"position": 0}),
+        (second, {"action": "none"}),
+        # The first opening, and the one for the managers.
+        (first - 2, {"escalation": 5}),
+        (first - 2, {"deadline_at": "2026-02-01T00:00:00+00:00"}),
+        (first + 1, {"participant": "finance"}),
+        (first + 1, {"escalation": None}),
+    ]
+    for index, change in changes:
+        assert _mismatches(scenario, {index: change}) == ["events"], (index, change)
+
+
+def test_replay_refuses_answers_after_the_due_date(process: Any) -> None:
+    groups = {"Staff": ["mary"], "Finance": ["ben"], "Management": ["alice"]}
+    scenario = process.deploy("expense-claim", groups=groups)
+    scenario.start(by="mary", at="09:00")
+    scenario.task("claim").act(by="mary", at="09:10", choice="count", expense="A")
+    opened = len(scenario.trace()) - 2
+    scenario.task("pay").act(by="ben", at="+1 09:00", choice="count")
+    assert _mismatches(scenario) == []
+    earlier = {"deadline_at": "2026-01-01T10:00:00+00:00"}
+    assert _mismatches(scenario, {opened: earlier}) == ["events"]
+
+
 def _mismatches(
     scenario: Any, changes: Mapping[int, Mapping[str, object]] | None = None
 ) -> list[str]:

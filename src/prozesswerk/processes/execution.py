@@ -1,7 +1,10 @@
 """Transactional execution of deployed, participant-assigned checklists."""
 
+from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID, uuid4
+from xml.etree.ElementTree import Element
 
 from sqlalchemy import ColumnElement, and_, exists, func, insert, or_
 from sqlmodel import Session, col, select
@@ -23,7 +26,14 @@ from ..db.runs import Activation, DataRecord, Event, Run, RunAppointee, Task
 from ..schemas import RunNotice
 from . import notices, reverts
 from .bpmn import BPMN, PW, Document, allows, completion_rule, parse_bpmn, required
-from .deadlines import due_at
+from .deadlines import (
+    due_at,
+    handed_over_at,
+    keep_open,
+    next_strategy,
+    past_due,
+    strategies,
+)
 from .director import replay
 from .forms import (
     chosen_people,
@@ -245,6 +255,13 @@ def _active_starter(db: Session, run: Run) -> list[UUID]:
     return list(db.exec(active))
 
 
+def _people(db: Session, run: Run, participant: str | None) -> list[UUID]:
+    """Return the active people of a participant, or the starter if there is none."""
+    if participant is None:
+        return _active_starter(db, run)
+    return active_members(db, run.definition_id, participant)
+
+
 def _closers(db: Session, run: Run, document: Document, step: str) -> list[UUID] | None:
     """Return who may close this vote, or None if it closes by itself (ADR-0129).
 
@@ -257,14 +274,51 @@ def _closers(db: Session, run: Run, document: Document, step: str) -> list[UUID]
         f"{{{BPMN}}}userTask[@id='{step}']/{{{BPMN}}}extensionElements/{{{PW}}}close"
     )
     assert close is not None
-    people = (
-        _active_starter(db, run)
-        if close.attrib["source"] == "starter"
-        else active_members(db, run.definition_id, close.attrib["ref"])
-    )
+    people = _people(db, run, close.get("ref"))
     if not people:
         raise ValueError("actor_resolution_failed")
     return people
+
+
+@dataclass(frozen=True)
+class _Opening:
+    """Who gets a step that opens, when it is due, and what happens then."""
+
+    source: str
+    participant: str | None
+    deadline: datetime | None
+    escalation: int | None
+
+
+def _opening(
+    document: Document,
+    node: Element,
+    earlier: Iterable[Activation],
+    at: datetime,
+    participant: str | None,
+) -> _Opening:
+    """Return how a step opens: anew, or as it stood when it was set aside.
+
+    A step that opens again keeps its people and its due date. A strategy that has
+    applied does not apply again (ADR-0125, ADR-0131).
+    """
+    step = node.attrib["id"]
+    before = [a for a in earlier if a.step_id == step]
+    if before:
+        last = max(before, key=lambda a: a.reverted_seq or 0)
+        source, chosen = last.actor_source, last.participant
+        deadline = last.deadline_at
+        position = None if last.close_reason == "deadline" else last.escalation
+    else:
+        actor = node.find(f"{{{BPMN}}}extensionElements/{{{PW}}}actor")
+        assert actor is not None
+        source = actor.attrib["source"]
+        chosen = participant or actor.get("ref") if source == "participant" else None
+        deadline = due_at(document, step, at)
+        position = 0 if strategies(document, step) else None
+    return _Opening(
+        source, chosen, deadline, next_strategy(document, step, position, deadline, at)
+    )
 
 
 def _advance(
@@ -275,10 +329,12 @@ def _advance(
     finished: Activation | None = None,
     output: UUID | None = None,
     participant: str | None = None,
+    handover: _Opening | None = None,
 ) -> None:
     """Open the steps that became ready, overriding their participant if `participant` is set.
 
     Only `start` sets `participant`, for the single step its start event leads to.
+    Only `escalate` sets `handover`, for the single step that it set aside.
     """
     completed = db.exec(
         select(Event)
@@ -291,10 +347,6 @@ def _advance(
         .order_by(col(Activation.activated_at), col(Activation.caused_by_seq))
     ).all()
     aside = {str(a.id) for a in earlier if a.reverted_seq is not None}
-    # A step that opens again keeps the participant that the start chose for it.
-    bound = {a.step_id: a.participant for a in earlier}
-    # It also stays due when it was first due (ADR-0125).
-    due = {a.step_id: a.deadline_at for a in earlier}
     outcomes = {str(a.id): str(a.outcome) for a in earlier}
     history = [
         (str(event.payload["step"]), outcomes[str(event.payload["activation_id"])])
@@ -327,24 +379,20 @@ def _advance(
         step = node.attrib["id"]
         if step not in pending:
             continue
-        actor = node.find(f"{{{BPMN}}}extensionElements/{{{PW}}}actor")
-        assert actor is not None
-        source = actor.attrib["source"]
+        opening = handover or _opening(document, node, earlier, at, participant)
         origin: dict[str, object] = {}
-        if source == "starter":
-            step_participant = None
-            members = _active_starter(db, run)
-        elif source == "field":
-            step_participant = None
+        if opening.source == "field":
+            actor = node.find(f"{{{BPMN}}}extensionElements/{{{PW}}}actor")
+            assert actor is not None
             origin = {
                 "source": {"step": actor.attrib["step"], "field": actor.attrib["field"]}
             }
             members = _chosen(db, run, actor.attrib["step"], actor.attrib["field"])
         else:
-            step_participant = participant or bound.get(step) or actor.attrib["ref"]
-            # The start form can choose it, and replay cannot read form values.
-            origin = {"participant": step_participant}
-            members = active_members(db, run.definition_id, step_participant)
+            if opening.participant is not None:
+                # The start form can choose it, and replay cannot read form values.
+                origin = {"participant": opening.participant}
+            members = _people(db, run, opening.participant)
         if not members:
             raise ValueError("actor_resolution_failed")
         _, expr = completion_rule(document, step)
@@ -355,21 +403,24 @@ def _advance(
         closers = _closers(db, run, document, step)
         if closers is not None:
             origin["closers"] = list(map(str, closers))
-        deadline = due.get(step) or due_at(document, step, at)
+        deadline = opening.deadline
         if deadline is not None:
             origin["deadline_at"] = deadline.isoformat()
+        if opening.escalation is not None:
+            origin["escalation"] = opening.escalation
         activation = Activation(
             id=pending[step],
             run_id=run.id,
             step_id=step,
             status="open",
-            actor_source=source,
-            participant=step_participant,
+            actor_source=opening.source,
+            participant=opening.participant,
             completion_expr=expr,
             completion_result=result,
             activated_at=at,
             date_defaults=date_defaults(document, forms.get(step), at, deadline),
             deadline_at=deadline,
+            escalation=opening.escalation,
             closers=closers,
             caused_by_seq=cause,
             parent_activation_id=parent,
@@ -386,7 +437,7 @@ def _advance(
             completion_expr=expr,
             completion_result=result,
             parent_activation_id=str(parent) if parent else None,
-            actor_source=source,
+            actor_source=opening.source,
             schema_version=2,
             **origin,
         )
@@ -691,6 +742,7 @@ def undo_revert(
     # At most one open activation counts per step, so make room before restoring.
     db.flush()
     reverts.restore(activations, tasks, last.seq)
+    keep_open(document, activations, at)
     _resume(db, run, at, xml)
     return run
 
@@ -791,6 +843,8 @@ def submit(
     if run.head_seq != head_seq:
         raise RequestConflict("stale_revision")
     activation = db.get_one(Activation, task.activation_id, populate_existing=True)
+    if past_due(activation, at):
+        raise RequestConflict("deadline_passed")
     xml = db.get_one(DefinitionAsset, (run.definition_id, "process.bpmn")).content
     document = parse_bpmn(xml)
     if proxy and activation.step_id not in proxy_steps(document):
@@ -902,6 +956,18 @@ def _close(
         _send_back(db, run, at, xml, activation, target)
 
 
+def _locked(db: Session, activation_id: UUID) -> tuple[Run, Activation]:
+    """Lock the run of an activation, and read both as they are now."""
+    run = db.exec(
+        select(Run)
+        .join(Activation)
+        .where(Activation.id == activation_id)
+        .with_for_update(of=Run)
+        .execution_options(populate_existing=True)
+    ).one()
+    return run, db.get_one(Activation, activation_id, populate_existing=True)
+
+
 def close(
     db: Session, activation_id: UUID, access: Access, head_seq: int, at: datetime
 ) -> Run:
@@ -914,14 +980,7 @@ def close(
         RequestConflict: The vote or its run has ended, or changed since the caller
             read it.
     """
-    run = db.exec(
-        select(Run)
-        .join(Activation)
-        .where(Activation.id == activation_id)
-        .with_for_update(of=Run)
-        .execution_options(populate_existing=True)
-    ).one()
-    activation = db.get_one(Activation, activation_id, populate_existing=True)
+    run, activation = _locked(db, activation_id)
     if access.user_id not in (activation.closers or ()):
         raise PermissionError("close_not_allowed")
     if run.status != "running":
@@ -937,3 +996,55 @@ def close(
     assert result is not None
     _close(db, run, at, xml, activation, tasks, result, access=access)
     return run
+
+
+def escalate(db: Session, activation_id: UUID, at: datetime) -> bool:
+    """Apply the next strategy to a step whose due date has passed (ADR-0131).
+
+    A strategy that hands the step to nobody, or to fewer people than it needs, is
+    skipped. If none is left, the step stays open. Return False if there is nothing
+    to do, because the step ended or changed in the meantime.
+    """
+    run, activation = _locked(db, activation_id)
+    if (
+        run.status != "running"
+        or activation.status != "open"
+        or activation.reverted_seq is not None
+        or not past_due(activation, at)
+    ):
+        return False
+    assert activation.escalation is not None  # Otherwise it only informs.
+    xml = db.get_one(DefinitionAsset, (run.definition_id, "process.bpmn")).content
+    document = parse_bpmn(xml)
+    tasks = list(db.exec(select(Task).where(Task.activation_id == activation.id)))
+    plan = strategies(document, activation.step_id)
+    about = {"step": activation.step_id, "activation_id": str(activation.id)}
+    for position in range(activation.escalation, len(plan)):
+        strategy = plan[position]
+        if strategy is None:
+            _event(
+                db, run, at, "EscalationFired", **about, action="end", position=position
+            )
+            _close(db, run, at, xml, activation, tasks, ("deadline", "expired"))
+            return True
+        people = _people(db, run, strategy.participant)
+        needed = required(activation.completion_expr, len(people))
+        if not people or needed is None or needed > len(people):
+            continue
+        _event(
+            db, run, at, "EscalationFired", **about, action="assign", position=position
+        )
+        reverts.set_aside([activation], tasks, {activation.step_id}, run.head_seq)
+        # At most one open activation counts per step, so make room for the next.
+        db.flush()
+        handover = _Opening(
+            strategy.source,
+            strategy.participant,
+            handed_over_at(document, strategy, at),
+            position + 1 if position + 1 < len(plan) else None,
+        )
+        _advance(db, run, at, xml, handover=handover)
+        return True
+    _event(db, run, at, "EscalationFired", **about, action="none", position=None)
+    activation.escalation = None
+    return True

@@ -36,8 +36,9 @@ as "Sign off" or "Raise a concern". Each choice has an engine behaviour:
 
 **Closing.** Ending an activation. On a voting step, this ends the voting phase.
 A round closes by quorum (for auto-advancing steps) when everyone has answered,
-or when a named person closes it (`pw:close`). Planned: by its deadline, or by a
-forced override. A veto does not close a round. Recorded as `ActivationClosed`.
+or when a named person closes it (`pw:close`). Work also closes when its time
+runs out. Planned: by the deadline of a vote, or by a forced override. A veto
+does not close a round. Recorded as `ActivationClosed`.
 
 **Completion rule.** How much work the step requires: one person, anyone in a
 group, everyone or a specified number of people. Separate parallel steps have
@@ -64,15 +65,17 @@ run pins the definition it started with (ADR-0014).
 outcomes, event type names, state values. Language-neutral in meaning, English
 in spelling, and never shown to people as text (ADR-0051).
 
-**Escalation strategy (planned).** An action that fires once when a boundary
-timer does. Strategies so far: assign a person, assign a group, notify, route.
-The catalogue is pending (ADR-0022).
+**Escalation strategy.** What happens when a due date passes: other people get
+the step, or it ends. A step can have several, one after another (ADR-0131).
+
+**Handover.** An escalation that gives a step to other people, with a new due
+date.
 
 **Event.** An immutable record of something that happened. Each run has an
 ordered log of events, and the log is the source of truth (ADR-0013).
 
-**Expired.** The outcome of a vote that ends with too few approvals and no veto.
-Planned: also when a user step reaches its deadline that way. Code `expired`.
+**Expired.** The outcome of a vote that ends with too few approvals and no veto,
+and of work whose time ran out. Code `expired`.
 
 **Forced (planned).** The owner advances a step below its threshold, where the
 definition allows it. Outcome `forced` (ADR-0041).
@@ -96,9 +99,9 @@ specs.
 which can include the first actor (ADR-0036).
 
 **Outcome.** How a user task or service step settled, for routing. Written
-today: `ok`, `veto` and `expired`. Planned: `forced` for user tasks, `exhausted`
-for services, and `expired` for boundary timers. Routing uses outcomes, never
-the close reason (ADR-0029).
+today: `ok`, `veto` and `expired`. Planned: `forced` for user tasks and
+`exhausted` for services. Routing uses outcomes, never the close reason
+(ADR-0029).
 
 **Owner.** The starter of a run. The owner may act as process owner: proxy
 votes, forced closes and reverts of the immediately preceding step (ADR-0038,

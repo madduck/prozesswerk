@@ -19,9 +19,6 @@ the outcome in the relevant ADR or spec.
   amount. The engine cannot read stored values (ADR-0024). One way is to
   evaluate each condition when the form is submitted, and to record only the
   result. Trigger: after voting is built (ADR-0127).
-- **Due dates without consequences (ADR-0125).** Trigger: expiry (ADR-0103) is
-  built. Then decide whether a due date that only informs is still wanted, and
-  whether a reopened step may expire at once because its time has passed.
 - **Early visibility per step (ADR-0106).** The declared participant of a step
   is stored per participant, not per step. A participant reused by a later step
   stops making the run visible once its first step opens. Trigger: a process
@@ -83,16 +80,11 @@ the outcome in the relevant ADR or spec.
 
 ## Open: escalation and webhooks
 
-- **Boundary timers for escalation.** Not built. Timers only set due dates
-  (ADR-0125). They are the only trigger for deadlines and escalations
-  (ADR-0022). Trigger: the first process that needs a deadline or an escalation.
-  The first strategies are closing the round and reassigning (ADR-0022,
-  ADR-0043).
-- **A worker that fires timers.** Not built. Trigger: expiry or escalation is
-  built.
-- **Webhook escalation.** Escalation is not built, so no escalation event can
-  fire a webhook yet. An escalation must fire its webhook when one is configured
-  (ADR-0022). Trigger: escalation is built.
+- **Due dates of votes (ADR-0131).** A due date on a vote only informs. Trigger:
+  the next change to due dates. Settle first whether people who did not vote
+  count against an approval.
+- **More strategies (ADR-0131).** Reminders, adding people, and escalating by
+  hand are not built. Trigger: a process that needs one.
 
 ## Deferred from the webhook slice (ADR-0093)
 

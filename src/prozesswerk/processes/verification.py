@@ -6,6 +6,13 @@ from uuid import UUID
 
 from ..db.runs import Activation, Event, Run, RunAppointee, Task
 from .bpmn import BPMN, PW, allows, completion_rule, parse_bpmn, required
+from .deadlines import (
+    handed_over_at,
+    keep_open,
+    next_strategy,
+    past_due,
+    strategies,
+)
 from .director import replay
 from .forms import date_defaults, task_forms
 from .reverts import current, latest, restore, set_aside, undoes, undone_with
@@ -100,6 +107,8 @@ def compare(
         cause = first
         parent = None
         fresh = False
+        # What a step that was just handed over must look like.
+        handed: dict[str, object] | None = None
         while True:
             skip_renames()
             counts = [opened[done] for done in completed]
@@ -165,12 +174,28 @@ def compare(
                         document, forms.get(step), event.recorded_at, deadline
                     ),
                     deadline_at=deadline,
+                    escalation=None
+                    if (e := p.get("escalation")) is None
+                    else int(str(e)),
                     closers=[UUID(c) for c in closers]
                     if isinstance(closers, list)
                     else None,
                     caused_by_seq=cause.seq,
                     parent_activation_id=parent,
                 )
+                waits_for = opened[aid].escalation
+                if waits_for is not None and (
+                    waits_for not in range(len(strategies(document, step)))
+                    or next_strategy(
+                        document, step, waits_for, deadline, event.recorded_at
+                    )
+                    is None
+                ):
+                    raise ValueError
+                if handed is not None:
+                    if handed != opened[aid].model_dump(include=set(handed)):
+                        raise ValueError
+                    handed = None
             if fresh:
                 if cause.payload["successors"] != [str(new[s]) for s in sorted(new)]:
                     raise ValueError
@@ -250,11 +275,57 @@ def compare(
                 )
                 if last is not cause:
                     restore(opened.values(), assigned.values(), last.seq)
+                    keep_open(document, opened.values(), cause.recorded_at)
                 rebuilt.status = "running"
                 rebuilt.completed_at = None
                 continue
-            by_hand = events[seq].type == "ActivationClosed"
-            if by_hand:
+            late = None
+            if events[seq].type == "EscalationFired":
+                late = take("EscalationFired")
+                p = late.payload
+                activation = opened[UUID(str(p["activation_id"]))]
+                position = p["position"]
+                if (
+                    not past_due(activation, late.recorded_at)
+                    or activation.step_id != p["step"]
+                    or activation.status != "open"
+                    or activation.reverted_seq is not None
+                ):
+                    raise ValueError
+                if p["action"] == "none":
+                    activation.escalation = None
+                    continue
+                plan = strategies(document, activation.step_id)
+                if not isinstance(position, int) or position < (
+                    activation.escalation or 0
+                ):
+                    raise ValueError
+                strategy = plan[position]
+                if (strategy is None) != (p["action"] == "end"):
+                    raise ValueError
+                if strategy is not None:
+                    set_aside(
+                        [activation], assigned.values(), {activation.step_id}, seq
+                    )
+                    handed = {
+                        "step_id": activation.step_id,
+                        "actor_source": strategy.source,
+                        "participant": strategy.participant,
+                        "deadline_at": handed_over_at(
+                            document, strategy, late.recorded_at
+                        ),
+                        "escalation": position + 1
+                        if position + 1 < len(plan)
+                        else None,
+                    }
+                    cause, parent = late, None
+                    continue
+                parent = activation.id
+                data_ref = None
+            by_hand = late is None and events[seq].type == "ActivationClosed"
+            if late is not None:
+                pass
+            elif by_hand:
                 # Someone closes a vote without a submission of their own.
                 parent = UUID(str(events[seq].payload["activation_id"]))
                 activation = opened[parent]
@@ -278,6 +349,7 @@ def compare(
                 )
                 if (
                     task.status != "waiting"
+                    or past_due(activation, event.recorded_at)
                     or str(task.actor_id) != str(assignee)
                     or p["submitted_by"] != str(event.actor_id)
                 ):
@@ -296,11 +368,15 @@ def compare(
                 data_ref = p["data_ref"]
             round_tasks = [o for o in assigned.values() if o.activation_id == parent]
             rule, expr = completion_rule(document, activation.step_id)
-            result = settle(
-                rule,
-                required(expr, len(round_tasks)) or 1,
-                round_tasks,
-                closing=None if activation.closers is None else by_hand,
+            result = (
+                ("deadline", "expired")
+                if late is not None
+                else settle(
+                    rule,
+                    required(expr, len(round_tasks)) or 1,
+                    round_tasks,
+                    closing=None if activation.closers is None else by_hand,
+                )
             )
             if result is None:
                 continue

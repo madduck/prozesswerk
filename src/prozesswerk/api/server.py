@@ -19,6 +19,7 @@ from ..config.session import SessionConfig
 from ..db.engine import database_engine
 from ..notifications.delivery import deliver
 from ..notifications.targets import system_resolver
+from ..processes.escalation import watch
 from ..queue.worker import serve
 from . import create_app
 
@@ -73,8 +74,9 @@ def create_server() -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        # Deliveries open sealed secrets, so they need the secrets ring.
         stop = asyncio.Event()
+        watcher = asyncio.create_task(watch(engine, _clock, stop))
+        # Deliveries open sealed secrets, so they need the secrets ring.
         consumer = None
         if settings.secrets is not None:
             url = engine.url.set(drivername="postgresql").render_as_string(
@@ -93,6 +95,7 @@ def create_server() -> FastAPI:
             yield
         finally:
             stop.set()
+            await watcher
             if consumer is not None:
                 await consumer
             engine.dispose()

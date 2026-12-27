@@ -1,6 +1,6 @@
 # ADR-0125: Due dates that only inform
 
-- **Status:** Accepted. Amends ADR-0103. Review once expiry is built.
+- **Status:** Accepted. Amends ADR-0103. Amended by ADR-0131.
 - **Specs:** `docs/processes.md`, `docs/data-model.md`, `docs/api.md`
 - **Date:** 2026-12-25
 
@@ -28,18 +28,15 @@ when a step is due and what is overdue.
 - A step that a revert reopens keeps the instant of its first activation in the
   run. It may be overdue at once. The date suggestions of its form keep counting
   back from that instant.
-- A timer that ends its step, or has an outgoing flow, is refused with
-  `unsupported_expiry` until expiry is built.
+- A timer may also have consequences (ADR-0131).
 
 ## Consequences
 
-The engine needs no job and no clock for due dates. Interfaces decide how to
-show what is overdue.
-
-When expiry is built, review whether a due date without consequences is still
-wanted, and whether a reopened step may expire at once because its time has
-already passed.
+The engine needs no job and no clock for due dates that only inform. Interfaces
+decide how to show what is overdue.
 
 ## History
 
 - 2026-12-25: Accepted.
+- 2026-12-27: Reviewed with ADR-0131. Due dates without consequences stay, and a
+  reopened step keeps its due date.
