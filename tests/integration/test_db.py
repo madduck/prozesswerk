@@ -110,6 +110,34 @@ def test_server_env_survives_a_shell_round_trip(
     ]
 
 
+def test_compose_prefers_podman_and_falls_back_to_docker(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Use `podman compose` when it works, otherwise `docker compose`."""
+    monkeypatch.setattr(db.shutil, "which", lambda name: f"/usr/bin/{name}")
+    probes: list[list[str]] = []
+
+    def run(argv: list[str], **_: object) -> Mock:
+        probes.append(argv)
+        return Mock(returncode=1 if argv[0] == "podman" else 0)
+
+    monkeypatch.setattr(db.subprocess, "run", run)
+    assert db._compose_command() == ["docker", "compose"]
+    assert probes == [
+        ["podman", "compose", "version"],
+        ["docker", "compose", "version"],
+    ]
+
+    probes.clear()
+    monkeypatch.setattr(
+        db.subprocess,
+        "run",
+        lambda argv, **_: probes.append(argv) or Mock(returncode=0),
+    )
+    assert db._compose_command() == ["podman", "compose"]
+    assert probes == [["podman", "compose", "version"]]
+
+
 def test_server_env_holds_no_secret_values(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

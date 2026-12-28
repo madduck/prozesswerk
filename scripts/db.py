@@ -19,7 +19,8 @@ Actions:
 - reset: delete the database and its data after you type `reset`.
 
 The database runs from `deploy/compose.dev.yaml`. Any Compose v2 engine works.
-Set `DOCKER_HOST` if the default socket is not yours.
+Podman Compose is used if it works, otherwise Docker Compose. Set `DOCKER_HOST`
+if Docker's default socket is not yours.
 
 This script never starts the API server. Write the server settings with
 `init` or `start`, then in another shell run:
@@ -33,6 +34,7 @@ The server settings include the session signing key. Keep `.dev/` private.
 import argparse
 import asyncio
 import os
+import shutil
 import subprocess
 import sys
 from datetime import UTC, datetime
@@ -54,14 +56,7 @@ from scripts.scenarios import populate
 STATE = Path(".dev")
 DB_NAME = "prozesswerk_dev"
 PROJECT = "prozesswerk-dev"
-COMPOSE = [
-    "docker",
-    "compose",
-    "--project-name",
-    PROJECT,
-    "--file",
-    "deploy/compose.dev.yaml",
-]
+COMPOSE_FILE = "deploy/compose.dev.yaml"
 
 
 async def seed(password: str) -> None:
@@ -132,6 +127,20 @@ async def seed(password: str) -> None:
         ).raise_for_status()
 
 
+def _compose_command() -> list[str]:
+    """Return `podman compose` if it works here, otherwise `docker compose`."""
+    for engine in ("podman", "docker"):
+        if (
+            shutil.which(engine)
+            and subprocess.run(
+                [engine, "compose", "version"], check=False, capture_output=True
+            ).returncode
+            == 0
+        ):
+            return [engine, "compose"]
+    return ["docker", "compose"]
+
+
 def _compose(*args: str, sql: str | None = None) -> str:
     """Run a Compose command for the development database and return its output."""
     environment = {
@@ -140,7 +149,7 @@ def _compose(*args: str, sql: str | None = None) -> str:
         "PWK_DB_PASSWORD": (STATE / "postgres").read_text().strip(),
     }
     return subprocess.run(
-        [*COMPOSE, *args],
+        [*_compose_command(), "--project-name", PROJECT, "--file", COMPOSE_FILE, *args],
         input=sql,
         text=True,
         stdout=subprocess.PIPE,
