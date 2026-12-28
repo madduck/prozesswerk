@@ -1,6 +1,33 @@
-# Development only: publish PostgreSQL on the loopback interface, port 15433.
-# Run from deploy/ with compose.yaml: docker compose -f compose.yaml -f compose.dev.yaml up
+# Development only: PostgreSQL alone, on the loopback interface, port 15433.
+# scripts/db.py runs this file and sets its variables. Keep the image version the
+# same as in compose.yaml.
+name: prozesswerk-dev
+
 services:
   postgres:
+    image: docker.io/library/postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${PWK_DB_NAME:?set PWK_DB_NAME}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      # First start runs a temporary server on the Unix socket only. Asking over
+      # TCP waits for the real one.
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U postgres -d "$$POSTGRES_DB"']
+      interval: 2s
+      timeout: 3s
+      retries: 30
     ports:
       - "127.0.0.1:15433:5432"
+
+secrets:
+  postgres_password:
+    # Compose mounts the value as a file in the container. It is read from .env.
+    environment: PWK_DB_PASSWORD
+
+volumes:
+  data:

@@ -133,10 +133,9 @@ credentials or fragment.
 
 ## PostgreSQL roles
 
-A reference service, `deploy/compose.yaml`, runs PostgreSQL 17 with Docker
-Compose. Set `PWK_DB_NAME` and `PWK_DB_PASSWORD`. It publishes no port. To run
-the engine with it, see [Run in containers](#run-in-containers). The development
-override is `deploy/compose.dev.yaml` (ADR-0105).
+The Compose file creates these roles in its own PostgreSQL container (see
+[Run in containers](#run-in-containers)). On any other server, create them by
+hand.
 
 Use a dedicated database and two separate login accounts. In the example,
 `migrator` and `runtime` are existing login accounts. Neither account needs
@@ -177,19 +176,19 @@ pass the URL as a command argument or put it in `alembic.ini`.
 
 ## Run in containers
 
-`deploy/compose.yaml` and `deploy/compose.engine.yaml` run PostgreSQL, the
-roles, the migrations and the API (ADR-0120). The API is `api:8000` on the
-Compose network. It publishes no port. A deployment adds a reverse proxy. For a
-complete stack with Werkbank, see `docs/deployment.md` in the Werkbank
-repository.
+`deploy/compose.yaml` runs PostgreSQL, the roles, the migrations and the API
+(ADR-0120). It builds only the engine image and pulls the PostgreSQL image. The
+API is `api:8000` on the Compose network. It publishes no port. A deployment
+adds a reverse proxy. For a complete stack with Werkbank, see
+`docs/deployment.md` in the Werkbank repository.
 
-Put every setting in a file named `deploy/.env`, beside the Compose files.
+Put every setting in a file named `deploy/.env`, beside the Compose file.
 Compose reads it from there, so no paths are needed. Keep it private (mode
 0600), because it holds passwords and keys. Git ignores it. Run `docker compose`
 commands from `deploy/`.
 
-The image gets its version from git, and the build context has no `.git`.
-Export `SETUPTOOLS_SCM_PRETEND_VERSION` with the version that
+The image gets its version from git, and the build context has no `.git`. Export
+`SETUPTOOLS_SCM_PRETEND_VERSION` with the version that
 `uvx --with hatch-vcs --from hatch hatch version` prints in the checkout, before
 you build. The Docker workflow does the same (ADR-0135).
 
@@ -253,11 +252,10 @@ in `.env` together.
 To create the first administrator, run `pwk admin bootstrap NAME` in the `api`
 container. The migration runs before the new API starts.
 
-Every push and pull request runs the tests in the Check workflow. When a push
-to `main` passes, the Docker workflow publishes its image as
-`madduck/prozesswerk` on Docker Hub (ADR-0133). Other branches, pull requests
-and git tags publish no image. Each image has the tags `sha-SHORTSHA` for its
-commit and `latest`.
+Every push and pull request runs the tests in the Check workflow. When a push to
+`main` passes, the Docker workflow publishes its image as `madduck/prozesswerk`
+on Docker Hub (ADR-0133). Other branches, pull requests and git tags publish no
+image. Each image has the tags `sha-SHORTSHA` for its commit and `latest`.
 
 ## Publish to PyPI
 
@@ -267,10 +265,10 @@ beside the Docker workflow and does not wait for it. The tag must be `v`
 followed by the version that git derives (ADR-0135), or the job refuses to
 publish. Pushes to branches and pull requests publish nothing.
 
-The upload uses PyPI trusted publishing, so no token is stored. Before the
-first tag, configure a trusted publisher on PyPI for owner `madduck`,
-repository `prozesswerk`, workflow `pypi.yml` and environment `pypi`. Then
-restrict the `pypi` environment in the repository settings to tags.
+The upload uses PyPI trusted publishing, so no token is stored. Before the first
+tag, configure a trusted publisher on PyPI for owner `madduck`, repository
+`prozesswerk`, workflow `pypi.yml` and environment `pypi`. Then restrict the
+`pypi` environment in the repository settings to tags.
 
 ## Migrations
 

@@ -6,20 +6,20 @@
 
 ## Context
 
-`deploy/compose.yaml` runs PostgreSQL only (ADR-0105). A deployment still had to create
-the roles, migrate and start the API by hand. We also want one stack that serves
-an interface and the engine on one port, but the engine knows no interface
-(ADR-0047).
+The Compose file ran PostgreSQL only (ADR-0105). A deployment still had to
+create the roles, migrate and start the API by hand. We also want one stack that
+serves an interface and the engine on one port, but the engine knows no
+interface (ADR-0047).
 
 ## Decision
 
-This repository owns a `deploy/Containerfile` for the engine and
-`deploy/compose.engine.yaml`, which adds the roles, a one-shot migration and the
-API to `deploy/compose.yaml`. It
+This repository owns a `deploy/Containerfile` for the engine and one Compose
+file, `deploy/compose.yaml`. It runs PostgreSQL, the roles, a one-shot migration
+and the API. It builds only the engine image and pulls the PostgreSQL image. It
 publishes no port and names no interface. The interface's repository includes
-both files and adds the reverse proxy. Images are built from the checkouts.
+the file and adds the reverse proxy. Images are built from the checkouts.
 
-All settings come from a `.env` file beside the Compose files. Compose reads it
+All settings come from a `.env` file beside the Compose file. Compose reads it
 from there, so no file path is set anywhere. The engine's Compose file passes
 each setting it supports to the API by name, and leaves out those not set. A
 shell variable with the same name overrides `.env`, so the operator unsets those
@@ -35,7 +35,7 @@ network can reach it. The proxy must replace the header with one address.
 ## Consequences
 
 One command starts a complete installation, and a second interface can reuse the
-engine's files, and an operator has one file to protect. Role passwords go into
+engine's file, and an operator has one file to protect. Role passwords go into
 URLs and SQL, so they must be letters and digits. The shell can override `.env`,
 which a separate settings file avoided. PostgreSQL creates the roles only on an
 empty volume. An existing database needs them created by hand.
@@ -50,5 +50,7 @@ avoid the login limit for each address.
 - 2026-12-25: The image uses Python 3.14, the version that development uses.
 - 2026-12-25: Settings move from a separate environment file into `.env` beside
   the Compose files. The superuser password becomes `PWK_DB_PASSWORD`.
-- 2026-12-28: The Compose files and `Containerfile` moved to `deploy/`. The build
-  context stays the repository root, so `.dockerignore` stays there too.
+- 2026-12-28: The Compose files and `Containerfile` moved to `deploy/`. The
+  build context stays the repository root, so `.dockerignore` stays there too.
+- 2026-12-28: `compose.engine.yaml` is merged into `compose.yaml`, so one file
+  runs the engine and its database.
