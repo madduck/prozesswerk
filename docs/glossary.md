@@ -36,9 +36,9 @@ as "Sign off" or "Raise a concern". Each choice has an engine behaviour:
 
 **Closing.** Ending an activation. On a voting step, this ends the voting phase.
 A round closes by quorum (for auto-advancing steps) when everyone has answered,
-or when a named person closes it (`pw:close`). Work also closes when its time
-runs out. Planned: by the deadline of a vote, or by a forced override. A veto
-does not close a round. Recorded as `ActivationClosed`.
+or when a named person closes it (`pw:close`). A due date can close work and
+votes too. Planned: by a forced override. A veto does not close a round.
+Recorded as `ActivationClosed`.
 
 **Completion rule.** How much work the step requires: one person, anyone in a
 group, everyone or a specified number of people. Separate parallel steps have

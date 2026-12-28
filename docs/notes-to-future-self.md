@@ -80,9 +80,6 @@ the outcome in the relevant ADR or spec.
 
 ## Open: escalation and webhooks
 
-- **Due dates of votes (ADR-0131).** A due date on a vote only informs. Trigger:
-  the next change to due dates. Settle first whether people who did not vote
-  count against an approval.
 - **More strategies (ADR-0131).** Reminders, adding people, and escalating by
   hand are not built. Trigger: a process that needs one.
 

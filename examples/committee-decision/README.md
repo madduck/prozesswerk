@@ -9,7 +9,9 @@ chair closes (ADR-0129).
    motion needs more than half of all members. An abstention does not lower that
    number.
 3. **Closing.** The vote stays open until someone in the group `Chairs` closes
-   it, even if there is a majority already. The chairs see how it stands.
+   it, even if there is a majority already. The chairs see how it stands. After
+   seven days it closes by itself (ADR-0132). Whoever has not voted by then
+   counts as having abstained.
 4. **Adopted.** With a majority, the starter announces the decision. The run
    ends as `Adopted`.
 5. **Not adopted.** Without a majority, the run ends as `Not adopted`.

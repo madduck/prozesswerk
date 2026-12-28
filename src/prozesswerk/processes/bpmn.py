@@ -189,6 +189,7 @@ def _route_clock(document: Document, event: Element) -> None:
     done = [flow for flow in flows if flow.get("sourceRef") == step]
     if (
         not late
+        or allows(document, step, "quorum")
         or any(OUTCOME in flow.attrib for flow in late + done)
         or any(node.get("id") == gateway for node in process)
     ):
@@ -259,8 +260,8 @@ def allows(document: Document, step: str, option: str) -> bool:
 def outcomes(document: Document, step: str) -> list[str]:
     """Return every way a step can end (ADR-0129).
 
-    A vote falls short, `expired`, if someone abstains or closes it too early. Work
-    ends like that if its time runs out (ADR-0131).
+    A vote falls short, `expired`, if someone abstains or closes it too early. Any
+    step ends like that if its time runs out (ADR-0131, ADR-0132).
     """
     short = (
         allows(document, step, "note")

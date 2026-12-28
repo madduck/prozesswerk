@@ -1,6 +1,7 @@
 # ADR-0131: Escalation when a due date passes
 
 - **Status:** Accepted. Amends ADR-0022, ADR-0103, ADR-0106 and ADR-0125.
+  Amended by ADR-0132.
 - **Specs:** `docs/processes.md`, `docs/data-model.md`, `docs/api.md`,
   `docs/operations.md`
 - **Date:** 2026-12-27
@@ -25,8 +26,8 @@ are and whether a timer may have several.
   leads from the timer. The outcome is `expired`, with the reason `deadline`.
 - A participant may be there only for a handover. Its people do not see the run
   before they get the step.
-- Votes do not escalate. Not voting is an answer too, so nothing waits for it.
-  What a due date does to a vote is a decision of its own.
+- Nobody takes over a vote. Not voting is an answer too, so nothing waits for
+  it. ADR-0132 says what a due date does to a vote.
 
 ### Each strategy applies once
 
@@ -77,3 +78,4 @@ hand.
 ## History
 
 - 2026-12-27: Accepted.
+- 2026-12-28: Amended by ADR-0132, which lets a due date close a vote.

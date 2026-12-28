@@ -1,6 +1,7 @@
 # ADR-0129: Abstaining, and closing a vote by hand
 
-- **Status:** Accepted. Amends ADR-0040, ADR-0071 and ADR-0127.
+- **Status:** Accepted. Amends ADR-0040, ADR-0071 and ADR-0127. Amended by
+  ADR-0132.
 - **Specs:** `docs/processes.md`, `docs/data-model.md`, `docs/api.md`
 - **Date:** 2026-12-27
 
@@ -63,3 +64,4 @@ fell short.
 ## History
 
 - 2026-12-27: Accepted.
+- 2026-12-28: Amended by ADR-0132: a due date can also close a vote.

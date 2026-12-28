@@ -1037,7 +1037,9 @@ def escalate(db: Session, activation_id: UUID, at: datetime) -> bool:
             _event(
                 db, run, at, "EscalationFired", **about, action="end", position=position
             )
-            _close(db, run, at, xml, activation, tasks, ("deadline", "expired"))
+            result = settle("", activation.completion_result, tasks, late=True)
+            assert result is not None
+            _close(db, run, at, xml, activation, tasks, result)
             return True
         people = _people(db, run, strategy.participant)
         needed = required(activation.completion_expr, len(people))

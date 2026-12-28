@@ -1,5 +1,6 @@
 """Abstain from a vote, and close it by hand (ADR-0040, ADR-0129)."""
 
+from datetime import timedelta
 from io import BytesIO
 from typing import Any
 from uuid import uuid4
@@ -12,7 +13,9 @@ from prozesswerk.api.problems import problem_type
 from prozesswerk.db.identity import User
 from prozesswerk.db.runs import Event
 from prozesswerk.notifications.delivery import envelope
+from prozesswerk.processes import escalation
 
+from . import test_kickoff as kickoff
 from .test_blocks import _BLOCK, _COUNT, _FIX, _started, _Votes
 from .test_kickoff import _Api, api  # noqa: F401
 
@@ -286,3 +289,86 @@ def test_the_only_closer_keeps_the_account(api: _Api) -> None:  # noqa: F811
     # The vote is over, but the next step waits for Ben.
     refused = api("alice", "POST", path, 409, body={"reason": "Left"})
     assert refused["type"] == problem_type("user_has_waiting_tasks")
+
+
+_DUE = (
+    '<boundaryEvent id="vote_due" attachedToRef="vote"><timerEventDefinition>'
+    "<timeDuration>PT4H</timeDuration></timerEventDefinition></boundaryEvent>"
+)
+
+
+def _timed(xml: str) -> str:
+    return xml.replace("  </process>", _DUE + "</process>")
+
+
+def _late(run: _Votes, monkeypatch: pytest.MonkeyPatch, **by: float) -> None:
+    """Let time pass, and let the engine look."""
+    monkeypatch.setattr(kickoff, "NOW", kickoff.NOW + timedelta(**by))
+    escalation.sweep(run.client.engine, kickoff.NOW)
+
+
+@pytest.mark.story("US-RUN-10")
+def test_silence_at_the_due_date_is_no_approval(
+    api: _Api,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = _started(api, _timed(_FIX))
+    (task,) = run.client("joe", "GET", "tasks")["items"]
+    assert task["next_escalation"] == "end"
+    run.answer("joe", _COUNT)
+    _late(run, monkeypatch, hours=4)
+    assert run.state() == {"draft": "done", "vote": "done", "fix": "open"}
+    (task,) = run.client("ben", "GET", "tasks")["items"]
+    assert (task["unapproved"]["outcome"], task["unapproved"]["answers"]) == (
+        "deadline",
+        [],
+    )
+    (vote,) = [i for i in run.seen()["items"] if i["step_id"] == "vote"]
+    assert vote["out_of_time"] is True
+
+
+@pytest.mark.story("US-RUN-10")
+def test_a_block_stays_a_block_at_the_due_date(
+    api: _Api,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = _started(api, _timed(_FIX))
+    run.answer("joe", _BLOCK)
+    _late(run, monkeypatch, hours=4)
+    (task,) = run.client("ben", "GET", "tasks")["items"]
+    assert task["unapproved"]["outcome"] == "veto"
+    assert [a["reason"] for a in task["unapproved"]["answers"]] == ["No total"]
+
+
+@pytest.mark.story("US-RUN-10")
+def test_the_due_date_closes_an_approved_vote_for_its_closer(
+    api: _Api,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = _started(api, _timed(_CLOSED))
+    run.answer("joe", _COUNT)
+    run.answer("emily", _COUNT)
+    _late(run, monkeypatch, hours=3)
+    assert len(_open(run.client, "ben")) == 1
+    _late(run, monkeypatch, hours=1)
+    assert _open(run.client, "ben") == []
+    assert run.state() == {"draft": "done", "vote": "done", "publish": "open"}
+    (vote,) = [i for i in run.seen()["items"] if i["step_id"] == "vote"]
+    assert vote["out_of_time"] is False
+
+
+@pytest.mark.story("US-RUN-10")
+def test_a_vote_that_starts_again_late_waits_for_people(
+    api: _Api,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The path leads back to the vote, and it does not go round for ever."""
+    fix = _FIX[_FIX.index('    <userTask id="fix"') : _FIX.index("  </process>")]
+    again = _FIX.replace(fix, "").replace('targetRef="fix"', 'targetRef="vote"')
+    run = _started(api, _timed(again))
+    _late(run, monkeypatch, hours=4)
+    assert run.state() == {"draft": "done", "vote": "open", "publish": "-"}
+    _late(run, monkeypatch, days=9)
+    run.answer("joe", _COUNT)
+    run.answer("emily", _COUNT)
+    assert run.state()["publish"] == "open"

@@ -248,14 +248,22 @@ def test_a_second_clock_is_refused() -> None:
 
 
 @pytest.mark.story("US-DES-04")
-def test_a_vote_does_not_escalate() -> None:
+def test_a_vote_can_only_close() -> None:
+    """It has paths of its own, and nobody else takes it over."""
     vote = _XML.replace(
         '<pw:actor source="participant" ref="finance"/>',
         '<pw:actor source="participant" ref="finance"/><pw:quorum expr="one"/>',
     ).replace('<pw:completion expr="one"/>', "")
-    clock = _escalating(step="signoff") + _LATE.replace("due_draft", "due_signoff")
-    with pytest.raises(DefinitionError, match="unsupported_expiry"):
-        check_bundle(_bundle(clock, xml=vote))
+    path = _LATE.replace("due_draft", "due_signoff")
+    for clock in (
+        _escalating(step="signoff") + path,
+        _escalating('source="starter" within="PT1H"', step="signoff"),
+    ):
+        with pytest.raises(DefinitionError, match="invalid_escalation"):
+            check_bundle(_bundle(clock, xml=vote))
+    # Its result needs a path for each outcome.
+    with pytest.raises(DefinitionError, match="unrouted_outcome"):
+        check_bundle(_bundle(_escalating(step="signoff"), xml=vote))
 
 
 @pytest.mark.story("US-DES-04")

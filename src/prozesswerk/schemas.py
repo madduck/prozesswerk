@@ -262,7 +262,7 @@ class ActivationView(BaseModel):
     # What happens when the due date passes: other people get the step, or it ends.
     # Null if nothing does (ADR-0131).
     next_escalation: Literal["assign", "end"] | None
-    # The step ended because its time ran out.
+    # The step ended without approval or unfinished, because its time ran out.
     out_of_time: bool
     waiting_on: list[Person]
     done_by: list[Contributor]

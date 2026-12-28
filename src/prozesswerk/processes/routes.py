@@ -29,18 +29,26 @@ class Route:
 
 
 def settle(
-    rule: str, needed: int, tasks: Iterable[Task], *, closing: bool | None = None
+    rule: str,
+    needed: int,
+    tasks: Iterable[Task],
+    *,
+    closing: bool | None = None,
+    late: bool = False,
 ) -> tuple[str, str] | None:
     """Return why and how a step ends after these submissions, or None if it goes on.
 
     It ends when enough actors count, or when nobody is left to answer (ADR-0040).
     `closing` is set for a vote that a named person closes, and true once they do
-    (ADR-0129).
+    (ADR-0129). `late` ends any step with the answers there are, because its time is
+    over (ADR-0131, ADR-0132).
     """
     tasks = list(tasks)
     votes = Counter(task.choice for task in tasks if task.status == "submitted")
     reached = votes["count"] >= needed
     outcome = "veto" if votes["veto"] else "ok" if reached else "expired"
+    if late:
+        return "deadline", outcome
     if closing is not None:
         return ("manual_close", outcome) if closing else None
     if not reached and any(task.status == "waiting" for task in tasks):

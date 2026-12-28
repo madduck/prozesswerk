@@ -391,8 +391,8 @@ voting step records `count` or, if allowed, `note` or `veto`.
 Each actor named for a voting step (`pw:quorum`) casts one vote: `count` or,
 where `pw:note` or `pw:veto` allows it, `note` or `veto`. The round closes as
 `ok` with the last count that the rule needs, and the step completes and
-auto-advances. Until then the round stays open. There is no deadline or
-escalation yet.
+auto-advances. Until then the round stays open, unless a due date closes it (see
+Escalation).
 
 - By default, reaching quorum closes the round and cancels outstanding tasks.
   The round also closes when everyone has answered.
@@ -437,9 +437,10 @@ When a step can end only as `ok`, its outgoing flow needs no annotation.
 
 ### Paths by outcome (ADR-0127)
 
-A step with `pw:veto` can end as `veto`. A step with `pw:note` or `pw:close` can
-end as `expired`, if it gets too few approvals. Put an exclusive gateway
-directly after such a step, with a flow for `ok` and one for `veto`:
+A step with `pw:veto` can end as `veto`. A step with `pw:note`, `pw:close` or a
+due date that closes it can end as `expired`, if it gets too few approvals. Put
+an exclusive gateway directly after such a step, with a flow for `ok` and one
+for `veto`:
 
 ```xml
 <sequenceFlow id="f2" sourceRef="review" targetRef="reviewed"/>
@@ -542,14 +543,16 @@ run continues on the path from the timer:
 - Between the due date and the strategy, answers are refused with
   `deadline_passed`.
 - People who are declared only for a handover do not see the run before it.
-- Votes do not escalate yet. A timer with a strategy on a voting step is
-  refused.
+- On a voting step, the timer can only close the vote (ADR-0132). Use
+  `cancelActivity="true"` without `pw:assign` and without an outgoing flow. The
+  vote ends with the answers there are, on its path for that outcome. Whoever
+  has not voted counts as having abstained. It needs a path for `veto` or
+  `expired`.
 - See `examples/expense-claim/` for a complete process.
 
 Deploy errors: `invalid_escalation` for an unclear strategy, for a timer that
-ends its step without a flow, or that does not end it and has one,
-`invalid_deadline` for a malformed `within`, and `unsupported_expiry` on a
-voting step.
+ends work without a flow, or that does not end it and has one, for a flow or a
+handover on a voting step, and `invalid_deadline` for a malformed `within`.
 
 Planned: reminders, and people who join instead of taking over. Business-hours
 calendars are not supported.

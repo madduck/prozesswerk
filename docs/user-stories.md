@@ -202,7 +202,7 @@ without it.
 - A step never ends before someone had time for it, for example after a revert.
 - Once the time has passed, answers are refused until the strategy has applied.
 - A task with no escalation stays open and is not treated as a failure.
-- Planned: a reminder, and a due date that closes a vote (ADR-0131).
+- Planned: a reminder (ADR-0131).
 
 **US-DES-05. Designing retries.** As a designer, I choose a named retry policy
 for a service task, so a flaky external system does not stop the process.
@@ -297,6 +297,8 @@ approvals.
 - Each option is off unless I choose it, and needs a voting step.
 - A vote that falls short takes the path for a block unless I draw another.
 - That path may lead to the vote itself, which then starts again (ADR-0129).
+- I choose whether the due date closes the vote. Whoever has not voted by then
+  counts as having abstained (ADR-0132).
 
 ## Running processes
 
@@ -399,7 +401,7 @@ chance to vote until then.
   it stands and how people voted.
 - If they close it early, it falls short, unless someone blocked it.
 - If someone has voted since they looked, they are told to look again.
-- Planned: if a deadline passes first, the vote closes by itself.
+- If its due date passes first, the vote can close by itself (US-DES-15).
 
 **US-RUN-11. Proxy votes.** As the process owner, I record a vote on behalf of
 an actor who is unavailable, with a reason, so the process can continue.
@@ -902,7 +904,3 @@ so I can check what runs.
 - The bundle is a ZIP of every stored file, including templates and assets.
 - Other people do not get these files. They see the definition list and summary
   only.
-
-## Open items
-
-- What a due date does to a vote. Pending (ADR-0131).

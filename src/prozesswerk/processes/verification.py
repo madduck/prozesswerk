@@ -379,15 +379,12 @@ def compare(
                 data_ref = p["data_ref"]
             round_tasks = [o for o in assigned.values() if o.activation_id == parent]
             rule, expr = completion_rule(document, activation.step_id)
-            result = (
-                ("deadline", "expired")
-                if late is not None
-                else settle(
-                    rule,
-                    required(expr, len(round_tasks)) or 1,
-                    round_tasks,
-                    closing=None if activation.closers is None else by_hand,
-                )
+            result = settle(
+                rule,
+                required(expr, len(round_tasks)) or 1,
+                round_tasks,
+                closing=None if activation.closers is None else by_hand,
+                late=late is not None,
             )
             if result is None:
                 continue

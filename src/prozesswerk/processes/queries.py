@@ -350,9 +350,9 @@ def _next_escalation(
 
 def _shortfall(activation: Activation) -> Literal["veto", "expired", "deadline"]:
     """Return why a step was not approved, or not finished."""
-    if activation.close_reason == "deadline":
-        return "deadline"
-    return "veto" if activation.outcome == "veto" else "expired"
+    if activation.outcome == "veto":
+        return "veto"
+    return "deadline" if activation.close_reason == "deadline" else "expired"
 
 
 def _people(db: Session, ids: set[UUID]) -> dict[UUID, schemas.Person]:
@@ -495,7 +495,8 @@ def progress(db: Session, user_id: UUID, run_id: UUID) -> schemas.RunProgress:
                 )
                 if opened.reverted_seq is None and run.status == "running"
                 else None,
-                out_of_time=opened.close_reason == "deadline",
+                out_of_time=opened.close_reason == "deadline"
+                and opened.outcome == "expired",
                 waiting_on=sorted(
                     (
                         people[task.actor_id]

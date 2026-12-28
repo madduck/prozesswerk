@@ -109,8 +109,8 @@ notifications and service retries are planned.
 
 Work that nobody does in time can go to other people, or end so that the run
 continues on another path (ADR-0131). The
-[expense claim example](examples/expense-claim/) shows it. A due date does not
-close a vote yet, and there are no reminders.
+[expense claim example](examples/expense-claim/) shows it. A due date can also
+close a vote (ADR-0132). There are no reminders.
 
 ## Getting started
 

@@ -179,8 +179,9 @@ def _check_strategies(
     """Check what happens when the time of one timer has passed.
 
     Raises:
-        DefinitionError: The step is a vote, a strategy is unclear, or the path from
-            the clock does not match whether the timer ends its step.
+        DefinitionError: A strategy is unclear, or the path from the clock does not
+            match whether the timer ends its step. A vote has its own paths, so its
+            timer has none, and nobody else can take it over (ADR-0132).
     """
     step = event.attrib["attachedToRef"]
     if event.get("cancelActivity", "true") not in ("true", "false"):
@@ -191,9 +192,9 @@ def _check_strategies(
         flow.get("sourceRef") for flow in document.process.findall(_B + "sequenceFlow")
     ]
     leads_on = event.attrib["id"] in sources
-    if (ends or nodes or leads_on) and allows(document, step, "quorum"):
-        raise document.error("unsupported_expiry", event)
-    if leads_on or ends != (clock_gateway(step) in sources):
+    vote = allows(document, step, "quorum")
+    routed = clock_gateway(step) in sources
+    if leads_on or (bool(nodes) if vote else ends != routed):
         raise document.error("invalid_escalation", event)
     for node in nodes:
         source, ref = node.get("source"), node.get("ref")

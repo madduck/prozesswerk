@@ -2,7 +2,7 @@
 <definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
              xmlns:pw="https://prozesswerk.example/ns"
              id="committee-decision" targetNamespace="https://prozesswerk.example/examples">
-  <process id="committee_decision" name="Committee decision" isExecutable="true">
+  <process id="committee_decision" name="Committee decision" isExecutable="true" pw:timeZone="Europe/Berlin">
     <extensionElements>
       <pw:participants>
         <pw:participant name="committee" group="Committee"/>
@@ -33,6 +33,9 @@
         <pw:input step="propose" field="motion"/>
       </extensionElements>
     </userTask>
+    <boundaryEvent id="decide_due" attachedToRef="decide" cancelActivity="true">
+      <timerEventDefinition><timeDuration>P7D</timeDuration></timerEventDefinition>
+    </boundaryEvent>
     <sequenceFlow id="f2" sourceRef="decide" targetRef="decided"/>
 
     <exclusiveGateway id="decided"/>

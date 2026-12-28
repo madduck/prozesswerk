@@ -1,6 +1,6 @@
 # ADR-0103: Deadlines on user tasks
 
-- **Status:** Accepted. Amended by ADR-0125 and ADR-0131.
+- **Status:** Accepted. Amended by ADR-0125, ADR-0131 and ADR-0132.
 - **Specs:** `docs/processes.md`, `docs/data-model.md`, `docs/api.md`, once
   accepted
 - **Date:** 2026-12-23
@@ -20,8 +20,8 @@ depend on anyone closing the round by hand.
 
 ## Decision
 
-ADR-0131 builds this for work, with a regular look at the due dates instead of a
-job for each step. Votes are not built.
+ADR-0131 builds this for work, and ADR-0132 for votes. Both use a regular look
+at the due dates instead of a job for each step.
 
 1. A boundary timer on a user task sets the deadline. Its duration is ISO 8601,
    measured from the activation. A duration of one day or more needs a zone,
@@ -73,3 +73,4 @@ job for each step. Votes are not built.
 - 2026-12-23: Accepted, with the first version limited to the `expired` flow.
 - 2026-12-27: Amended by ADR-0131: other people can get the step first, and
   there is no job for each step.
+- 2026-12-28: ADR-0132 builds it for votes.
