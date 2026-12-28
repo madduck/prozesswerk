@@ -1,0 +1,51 @@
+# Publishes the package to PyPI when "Check" passes for a version tag such as
+# v0.2.0. It runs beside the Docker workflow and does not wait for it. The job
+# uses PyPI trusted publishing, so the repository stores no token. Docs:
+# docs/operations.md, "Publish to PyPI".
+name: PyPI
+
+on:
+  workflow_run:
+    workflows: [Check]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pypi-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      startsWith(github.event.workflow_run.head_branch, 'v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: pypi
+      url: https://pypi.org/project/prozesswerk/
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ github.event.workflow_run.head_branch }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      # Build the commit that Check tested.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      # Refuse to publish a tag whose version differs from pyproject.toml.
+      - name: Check the tag matches the version
+        run: test "v$(uv version --short)" = "$TAG"
+
+      - run: uv build
+
+      - run: uv publish --trusted-publishing always

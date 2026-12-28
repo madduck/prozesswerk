@@ -152,3 +152,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0131](0131-escalation-strategies.md)                           | Escalation when a due date passes                 | Accepted                                                                      |
 | [0132](0132-due-dates-of-votes.md)                              | A due date can close a vote                       | Accepted                                                                      |
 | [0133](0133-docker-hub-images-from-ci.md)                       | Publish engine images to Docker Hub from CI       | Accepted                                                                      |
+| [0134](0134-pypi-from-version-tags.md)                          | Publish the package to PyPI from version tags     | Accepted                                                                      |

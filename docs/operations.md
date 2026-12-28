@@ -254,6 +254,19 @@ to `main` passes, the Docker workflow publishes its image as
 and git tags publish no image. Each image has the tags `sha-SHORTSHA` for its
 commit and `latest`.
 
+## Publish to PyPI
+
+When the Check workflow passes for a git tag whose name starts with `v`, the
+PyPI workflow builds the package and uploads it to PyPI (ADR-0134). It runs
+beside the Docker workflow and does not wait for it. The tag must be `v`
+followed by the version in `pyproject.toml`, or the job refuses to publish.
+Pushes to branches and pull requests publish nothing.
+
+The upload uses PyPI trusted publishing, so no token is stored. Before the
+first tag, configure a trusted publisher on PyPI for owner `madduck`,
+repository `prozesswerk`, workflow `pypi.yml` and environment `pypi`. Then
+restrict the `pypi` environment in the repository settings to tags.
+
 ## Migrations
 
 - Alembic. Downgrades exist for development and tests. Production is
