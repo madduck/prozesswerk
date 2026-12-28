@@ -14,10 +14,10 @@ file, and no published port.
 
 ## Decision
 
-`compose.yaml` defines the PostgreSQL 17 service. Its parameters come from the
-`.env` beside the file: `PWK_DB_NAME` names the database, and `PWK_DB_PASSWORD`
+`deploy/compose.yaml` defines the PostgreSQL 17 service. Its parameters come from
+the `.env` beside the file: `PWK_DB_NAME` names the database, and `PWK_DB_PASSWORD`
 holds the superuser password. Compose passes the password to the container as a
-file. The service publishes no port. `compose.dev.yaml` publishes port 15433 on
+file. The service publishes no port. `deploy/compose.dev.yaml` publishes port 15433 on
 the loopback interface for development. `scripts.db` runs `docker compose` with
 both files and the project name `prozesswerk-dev`. Any Compose v2 engine works,
 selected by `DOCKER_HOST`.
@@ -34,6 +34,7 @@ the operator removes it with the engine before `init`.
 
 ## History
 
+- 2026-12-28: The Compose files moved to `deploy/`, beside `Containerfile`.
 - 2026-12-25: `PWK_DB_PASSWORD_FILE` is replaced by `PWK_DB_PASSWORD` in `.env`,
   because a file path in a shared Compose file breaks when the file is included
   from another directory (ADR-0120).

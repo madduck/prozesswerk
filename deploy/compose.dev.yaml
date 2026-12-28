@@ -1,5 +1,5 @@
 # Development only: publish PostgreSQL on the loopback interface, port 15433.
-# Use with compose.yaml: docker compose -f compose.yaml -f compose.dev.yaml up
+# Run from deploy/ with compose.yaml: docker compose -f compose.yaml -f compose.dev.yaml up
 services:
   postgres:
     ports:

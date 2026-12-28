@@ -2,7 +2,7 @@
 
 Install `uv`. The engine supports Python 3.11 or later. Development uses the
 version in `.python-version`, which `uv` picks up, because branch coverage
-differs between Python versions. Keep `Containerfile` on the same version, so
+differs between Python versions. Keep `deploy/Containerfile` on the same version, so
 that the tests run on what is deployed. After that file changes, run the first
 command again and restart a running API. From the repository root, run:
 
@@ -22,8 +22,8 @@ uv run --locked python -m scripts.db init
 uv run --locked python -m scripts.db seed
 ```
 
-`init` starts PostgreSQL 17 with Compose, using `compose.yaml` and
-`compose.dev.yaml`, on `127.0.0.1:15433`. It creates the
+`init` starts PostgreSQL 17 with Compose, using `deploy/compose.yaml` and
+`deploy/compose.dev.yaml`, on `127.0.0.1:15433`. It creates the
 [`prozesswerk_dev` database](decisions/0069-local-development-database.md) with
 separate migration, runtime and data reader accounts. It runs the migrations and
 writes `.dev/server.env`, the settings the API needs. `seed` bootstraps `admin`,

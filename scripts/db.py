@@ -18,7 +18,7 @@ Actions:
 - stop: stop the database. Data is kept.
 - reset: delete the database and its data after you type `reset`.
 
-The database runs from `compose.yaml` and `compose.dev.yaml`. Any Compose v2
+The database runs from `deploy/compose.yaml` and `deploy/compose.dev.yaml`. Any Compose v2
 engine works. Set `DOCKER_HOST` if the default socket is not yours.
 
 This script never starts the API server. Write the server settings with
@@ -60,9 +60,9 @@ COMPOSE = [
     "--project-name",
     PROJECT,
     "--file",
-    "compose.yaml",
+    "deploy/compose.yaml",
     "--file",
-    "compose.dev.yaml",
+    "deploy/compose.dev.yaml",
 ]
 
 

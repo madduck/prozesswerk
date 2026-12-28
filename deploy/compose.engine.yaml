@@ -1,5 +1,5 @@
 # The engine in containers: roles, migrations and the API. Use with compose.yaml.
-# Settings come from .env beside the Compose file. A key that is not set there
+# Settings come from .env beside the Compose files. A key that is not set there
 # is left out, so an optional setting is on only when you set it. A shell
 # variable with the same name overrides .env, so unset those first.
 # It publishes no port. Put a reverse proxy on the same network, in front of
@@ -14,8 +14,8 @@ services:
 
   migrate:
     build: &build
-      context: .
-      dockerfile: Containerfile
+      context: ..
+      dockerfile: deploy/Containerfile
     image: &image prozesswerk
     command: ["alembic", "upgrade", "head"]
     environment:

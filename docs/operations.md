@@ -133,10 +133,10 @@ credentials or fragment.
 
 ## PostgreSQL roles
 
-A reference service, `compose.yaml`, runs PostgreSQL 17 with Docker Compose. Set
+A reference service, `deploy/compose.yaml`, runs PostgreSQL 17 with Docker Compose. Set
 `PWK_DB_NAME` and `PWK_DB_PASSWORD`. It publishes no port. To run the engine
 with it, see [Run in containers](#run-in-containers). The development override
-is `compose.dev.yaml` (ADR-0105).
+is `deploy/compose.dev.yaml` (ADR-0105).
 
 Use a dedicated database and two separate login accounts. In the example,
 `migrator` and `runtime` are existing login accounts. Neither account needs
@@ -177,14 +177,15 @@ pass the URL as a command argument or put it in `alembic.ini`.
 
 ## Run in containers
 
-`compose.yaml` and `compose.engine.yaml` run PostgreSQL, the roles, the
+`deploy/compose.yaml` and `deploy/compose.engine.yaml` run PostgreSQL, the roles, the
 migrations and the API (ADR-0120). The API is `api:8000` on the Compose network.
 It publishes no port. A deployment adds a reverse proxy. For a complete stack
 with Werkbank, see `docs/deployment.md` in the Werkbank repository.
 
-Put every setting in a file named `.env` beside the Compose files. Compose reads
-it from there, so no paths are needed. Keep it private (mode 0600), because it
-holds passwords and keys.
+Put every setting in a file named `deploy/.env`, beside the Compose files.
+Compose reads it from there, so no paths are needed. Keep it private (mode
+0600), because it holds passwords and keys. Git ignores it. Run `docker compose`
+commands from `deploy/`.
 
 Set these:
 
