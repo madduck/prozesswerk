@@ -166,6 +166,30 @@ def test_replay_refuses_answers_after_the_due_date(process: Any) -> None:
     assert _mismatches(scenario, {opened: earlier}) == ["events"]
 
 
+def test_replay_checks_how_a_due_date_closes_a_vote(process: Any) -> None:
+    groups = {"Committee": ["mary", "ben"], "Chairs": ["alice"]}
+    scenario = process.deploy("committee-decision", groups=groups)
+    scenario.start(by="mary", at="09:00")
+    scenario.task("propose").act(by="mary", at="09:10", choice="count", motion="A")
+    scenario.task("decide").act(by="ben", at="10:00", choice="count")
+    scenario.wait(at="+7 09:10")
+    assert _mismatches(scenario) == []
+    closed = [e["type"] for e in scenario.trace()].index("EscalationFired") + 1
+    assert _mismatches(scenario, {closed: {"outcome": "ok"}}) == ["events"]
+
+
+def test_replay_refuses_a_vote_closed_by_hand_after_its_due_date(process: Any) -> None:
+    groups = {"Committee": ["mary", "ben"], "Chairs": ["alice"]}
+    scenario = process.deploy("committee-decision", groups=groups)
+    scenario.start(by="mary", at="09:00")
+    scenario.task("propose").act(by="mary", at="09:10", choice="count", motion="A")
+    opened = len(scenario.trace()) - 3
+    scenario.close("decide", by="alice", at="11:00")
+    assert _mismatches(scenario) == []
+    earlier = {"deadline_at": "2026-01-01T10:00:00+00:00"}
+    assert _mismatches(scenario, {opened: earlier}) == ["events"]
+
+
 def _mismatches(
     scenario: Any, changes: Mapping[int, Mapping[str, object]] | None = None
 ) -> list[str]:

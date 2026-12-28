@@ -349,8 +349,12 @@ def test_the_due_date_closes_an_approved_vote_for_its_closer(
     run.answer("joe", _COUNT)
     run.answer("emily", _COUNT)
     _late(run, monkeypatch, hours=3)
-    assert len(_open(run.client, "ben")) == 1
-    _late(run, monkeypatch, hours=1)
+    (waiting,) = _open(run.client, "ben")
+    assert waiting["next_escalation"] == "end"
+    # When the time has come, the vote is no longer his to close.
+    monkeypatch.setattr(kickoff, "NOW", kickoff.NOW + timedelta(hours=1))
+    assert _close(run, "ben", 409)["type"] == problem_type("deadline_passed")
+    _late(run, monkeypatch)
     assert _open(run.client, "ben") == []
     assert run.state() == {"draft": "done", "vote": "done", "publish": "open"}
     (vote,) = [i for i in run.seen()["items"] if i["step_id"] == "vote"]

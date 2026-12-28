@@ -56,7 +56,7 @@ def replay(xml: bytes, completed: Sequence[tuple[str, str]]) -> Progress:
     for node in doc.process:
         if node in back:  # The engine sends the run back itself.
             continue
-        # A timer that only informs does not route. Deployment refuses any other.
+        # Reading the file turned a path from a timer into one by outcome (ADR-0131).
         if node.tag in (_PREFIX + "extensionElements", _PREFIX + "boundaryEvent"):
             continue
         keys: tuple[str, ...]

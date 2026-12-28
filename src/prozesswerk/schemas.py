@@ -421,6 +421,8 @@ class OpenVote(BaseModel):
     step_name: str | None
     activated_at: AwareDatetime
     deadline_at: AwareDatetime | None
+    # `end`: it closes by itself then. Null if the date only informs (ADR-0132).
+    next_escalation: Literal["assign", "end"] | None
     tally: Tally
 
 

@@ -996,6 +996,9 @@ def open_votes(
                 step_name=labels[run.definition_id, vote.step_id].name,
                 activated_at=vote.activated_at,
                 deadline_at=vote.deadline_at,
+                next_escalation=_next_escalation(
+                    vote, labels[run.definition_id, vote.step_id].strategies
+                ),
                 tally=_tally(vote, tasks),
             )
             for vote, run in page

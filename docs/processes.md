@@ -397,8 +397,9 @@ Escalation).
 - By default, reaching quorum closes the round and cancels outstanding tasks.
   The round also closes when everyone has answered.
 - With `pw:close`, reaching quorum does not end the round, and outstanding
-  actors may still vote. It closes when a named person closes it (ADR-0129).
-  `GET /activations` lists the votes that wait for you.
+  actors may still vote. It closes when a named person closes it (ADR-0129), or
+  at its due date (ADR-0132). `GET /activations` lists the votes that wait for
+  you.
 
 A voting round opens when the voting step activates. Each actor may cast at most
 one vote in that round.
@@ -413,8 +414,8 @@ one vote in that round.
 - A second vote from the same actor in the same round is rejected.
 - Planned: a proxy vote (below) is an approval attributed to the actor, with the
   owner recorded as submitter.
-- The close reason is `quorum`, `answered` or `manual_close`. Planned: a
-  deadline or a forced advance.
+- The close reason is `quorum`, `answered` or `manual_close` or `deadline`.
+  Planned: a forced advance.
 - When the round closes, any block makes the outcome `veto`. Otherwise it is
   `ok` with quorum, and `expired` without.
 - Closing emits `ActivationClosed` with its reason and outcome, and with the
@@ -476,7 +477,7 @@ or trigger escalation on a timer (ADR-0029).
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | User task      | `ok` (work complete), `veto` (blocked), `expired` (too few approvals, or no time left). Planned: `forced` where allowed. Planned: also `terminate` or `escalate` if declared. |
 | Service task   | Planned: `ok`, `exhausted`                                                                                                                                                    |
-| Boundary timer | None. It ends its step as `expired`.                                                                                                                                          |
+| Boundary timer | None. It ends work as `expired`, and a vote with its result.                                                                                                                  |
 
 Planned: gateways also route on CEL conditions.
 

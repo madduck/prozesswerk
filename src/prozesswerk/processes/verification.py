@@ -343,6 +343,7 @@ def compare(
                 data_ref = None
                 if (
                     events[seq].actor_id not in (activation.closers or ())
+                    or past_due(activation, events[seq].recorded_at)
                     or activation.status != "open"
                     or activation.reverted_seq is not None
                 ):

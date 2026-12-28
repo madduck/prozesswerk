@@ -984,8 +984,8 @@ def close(
 
     Raises:
         PermissionError: The caller is not one of the people who may close it.
-        RequestConflict: The vote or its run has ended, or changed since the caller
-            read it.
+        RequestConflict: The vote or its run has ended, changed since the caller read
+            it, or its due date is about to close it.
     """
     run, activation = _locked(db, activation_id)
     assert run is not None
@@ -997,6 +997,8 @@ def close(
         raise RequestConflict("activation_closed")
     if run.head_seq != head_seq:
         raise RequestConflict("stale_revision")
+    if past_due(activation, at):
+        raise RequestConflict("deadline_passed")
     xml = db.get_one(DefinitionAsset, (run.definition_id, "process.bpmn")).content
     tasks = list(db.exec(select(Task).where(Task.activation_id == activation.id)))
     rule, _ = completion_rule(parse_bpmn(xml), activation.step_id)

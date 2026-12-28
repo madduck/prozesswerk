@@ -353,7 +353,8 @@ blocked or abstained. The outcome `deadline` means that its time ran out.
 `deadline_at`: `assign` gives the step to other people, `end` ends it, and null
 means nothing. `handed_over` tells the actor that others did not finish the step
 in time (ADR-0131). In `GET /runs/{id}/activations`, the opening that they lost
-has the status `handed_over`, and a step that ended by itself has `out_of_time`.
+has the status `handed_over`, and a step whose time ran out before it was
+finished or approved has `out_of_time`.
 
 ### Task extensions (planned)
 
