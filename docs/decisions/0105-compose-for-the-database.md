@@ -19,10 +19,10 @@ file, and no published port.
 names the database, and `PROZESSWERK_DB_ADMIN_PASSWORD` holds the superuser
 password. Compose passes the password to the container as a file. The service
 publishes no port. `deploy/compose.dev.yaml` is a separate file for development.
-It defines PostgreSQL alone, with port 15433 on the loopback interface, so
-development needs none of the engine's settings. Podman Compose or Docker
-Compose runs it directly. The file creates its roles, runs the migrations and
-takes its passwords from the environment (ADR-0069).
+It defines PostgreSQL alone, on a loopback port that `env.example` sets, so
+development needs none of the engine's settings. `podman-compose` or Docker
+Compose runs it. The file creates the roles and takes its passwords from the
+environment (ADR-0069). It runs no migrations. `scripts.migrate` does that.
 
 ## Consequences
 
@@ -36,6 +36,8 @@ the operator removes it with the engine before `init`.
 
 ## History
 
+- 2026-12-28: The development file only creates the server and its roles. Its
+  entrypoint writes the role SQL, because `podman-compose` ignores `configs`.
 - 2026-12-28: The superuser password is `PROZESSWERK_DB_ADMIN_PASSWORD`
   (ADR-0136).
 - 2026-12-28: The development file creates its roles and runs the migrations

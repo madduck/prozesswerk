@@ -2,7 +2,7 @@
 
 Run from the repository root, with the settings of the development database:
 
-    set -a; . ./deploy/dev-server.env; set +a
+    set -a; . ./env.example; set +a
     export PROZESSWERK_DEV_ALLOW_HTTP_LOCALHOST=1
     uv run --locked python -m scripts.sso
 

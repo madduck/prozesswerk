@@ -1,18 +1,15 @@
-# Development only: PostgreSQL 17 on 127.0.0.1:15433, with roles and migrations.
+# Development only: PostgreSQL 17 on 127.0.0.1, with its roles and no tables.
+# The settings come from the environment. From the repository root:
 #
-#   podman compose -f deploy/compose.dev.yaml up -d
-#   podman compose -f deploy/compose.dev.yaml down       # keeps the data
-#   podman compose -f deploy/compose.dev.yaml down -v    # deletes the data
+#   set -a; . ./env.example; set +a
+#   podman-compose -f deploy/compose.dev.yaml up -d
+#   podman-compose -f deploy/compose.dev.yaml down       # keeps the data
+#   podman-compose -f deploy/compose.dev.yaml down -v    # deletes the data
 #
-# Passwords come from the environment (PROZESSWERK_DB_*_PASSWORD). An unset password falls back as
-# shown below, and the warn service prints a warning for each one. Development
-# defaults only: never use this file for a real installation.
-#   PROZESSWERK_DB_ADMIN_PASSWORD        superuser; default changeme
-#   PROZESSWERK_DB_MIGRATOR_PASSWORD  migrator; default PROZESSWERK_DB_ADMIN_PASSWORD
-#   PROZESSWERK_DB_RUNTIME_PASSWORD   runtime; default PROZESSWERK_DB_READER_PASSWORD, then PROZESSWERK_DB_ADMIN_PASSWORD
-#   PROZESSWERK_DB_READER_PASSWORD    reader; default PROZESSWERK_DB_RUNTIME_PASSWORD, then PROZESSWERK_DB_ADMIN_PASSWORD
-# The API runs on the host and reads deploy/dev-server.env. Keep the fallbacks
-# there the same as below.
+# Then create the tables: uv run --locked python -m scripts.migrate
+#
+# An unset password falls back to another one, and the warn service prints a
+# warning. Never use this file for a real installation.
 name: prozesswerk-dev
 
 services:
@@ -20,15 +17,32 @@ services:
     image: docker.io/library/postgres:17
     restart: unless-stopped
     environment:
-      POSTGRES_DB: prozesswerk_dev
+      POSTGRES_DB: ${PWK_DB_NAME:-prozesswerk_dev}
       POSTGRES_PASSWORD: ${PROZESSWERK_DB_ADMIN_PASSWORD:-changeme}
-    configs:
-      - source: roles
-        target: /docker-entrypoint-initdb.d/roles.sql
+      # podman-compose ignores "configs", so the entrypoint writes this file.
+      # PostgreSQL runs it once, when it creates an empty data volume.
+      ROLES_SQL: |
+        BEGIN;
+        CREATE ROLE prozesswerk_owner NOLOGIN;
+        CREATE ROLE prozesswerk_app NOLOGIN;
+        CREATE ROLE prozesswerk_data NOLOGIN;
+        CREATE ROLE migrator LOGIN PASSWORD '${PROZESSWERK_DB_MIGRATOR_PASSWORD:-${PROZESSWERK_DB_ADMIN_PASSWORD:-changeme}}' IN ROLE prozesswerk_owner;
+        CREATE ROLE runtime LOGIN PASSWORD '${PROZESSWERK_DB_RUNTIME_PASSWORD:-${PROZESSWERK_DB_READER_PASSWORD:-${PROZESSWERK_DB_ADMIN_PASSWORD:-changeme}}}' IN ROLE prozesswerk_app;
+        CREATE ROLE reader LOGIN PASSWORD '${PROZESSWERK_DB_READER_PASSWORD:-${PROZESSWERK_DB_RUNTIME_PASSWORD:-${PROZESSWERK_DB_ADMIN_PASSWORD:-changeme}}}' IN ROLE prozesswerk_data;
+        REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+        GRANT USAGE, CREATE ON SCHEMA public TO prozesswerk_owner;
+        GRANT USAGE ON SCHEMA public TO prozesswerk_app, prozesswerk_data;
+        COMMIT;
+    entrypoint:
+      - sh
+      - -c
+      - |
+        printf '%s' "$$ROLES_SQL" > /docker-entrypoint-initdb.d/roles.sql
+        exec docker-entrypoint.sh postgres
     volumes:
       - data:/var/lib/postgresql/data
     ports:
-      - "127.0.0.1:15433:5432"
+      - "127.0.0.1:${PROZESSWERK_DB_PORT:-15433}:5432"
     healthcheck:
       # First start runs a temporary server on the Unix socket only. Asking over
       # TCP waits for the real one.
@@ -41,7 +55,7 @@ services:
     image: docker.io/library/postgres:17
     restart: "no"
     environment:
-      SET_DB: ${PROZESSWERK_DB_ADMIN_PASSWORD:+yes}
+      SET_ADMIN: ${PROZESSWERK_DB_ADMIN_PASSWORD:+yes}
       SET_MIGRATOR: ${PROZESSWERK_DB_MIGRATOR_PASSWORD:+yes}
       SET_RUNTIME: ${PROZESSWERK_DB_RUNTIME_PASSWORD:+yes}
       SET_READER: ${PROZESSWERK_DB_READER_PASSWORD:+yes}
@@ -49,38 +63,10 @@ services:
       - sh
       - -c
       - |
-        [ -n "$$SET_DB" ] || echo "WARNING: PROZESSWERK_DB_ADMIN_PASSWORD is not set. Using changeme." >&2
+        [ -n "$$SET_ADMIN" ] || echo "WARNING: PROZESSWERK_DB_ADMIN_PASSWORD is not set. Using changeme." >&2
         [ -n "$$SET_MIGRATOR" ] || echo "WARNING: PROZESSWERK_DB_MIGRATOR_PASSWORD is not set. Using PROZESSWERK_DB_ADMIN_PASSWORD." >&2
         [ -n "$$SET_RUNTIME" ] || echo "WARNING: PROZESSWERK_DB_RUNTIME_PASSWORD is not set. Using the reader password." >&2
         [ -n "$$SET_READER" ] || echo "WARNING: PROZESSWERK_DB_READER_PASSWORD is not set. Using the runtime password." >&2
-
-  migrate:
-    build: &build
-      context: ..
-      dockerfile: deploy/Containerfile
-    image: &image prozesswerk
-    command: ["alembic", "upgrade", "head"]
-    environment:
-      PROZESSWERK_DATABASE_URL: postgresql+psycopg://migrator:${PROZESSWERK_DB_MIGRATOR_PASSWORD:-${PROZESSWERK_DB_ADMIN_PASSWORD:-changeme}}@postgres/prozesswerk_dev
-    depends_on:
-      postgres:
-        condition: service_healthy
-
-configs:
-  # PostgreSQL runs this once, when it creates an empty data volume.
-  roles:
-    content: |
-      BEGIN;
-      CREATE ROLE prozesswerk_owner NOLOGIN;
-      CREATE ROLE prozesswerk_app NOLOGIN;
-      CREATE ROLE prozesswerk_data NOLOGIN;
-      CREATE ROLE migrator LOGIN PASSWORD '${PROZESSWERK_DB_MIGRATOR_PASSWORD:-${PROZESSWERK_DB_ADMIN_PASSWORD:-changeme}}' IN ROLE prozesswerk_owner;
-      CREATE ROLE runtime LOGIN PASSWORD '${PROZESSWERK_DB_RUNTIME_PASSWORD:-${PROZESSWERK_DB_READER_PASSWORD:-${PROZESSWERK_DB_ADMIN_PASSWORD:-changeme}}}' IN ROLE prozesswerk_app;
-      CREATE ROLE reader LOGIN PASSWORD '${PROZESSWERK_DB_READER_PASSWORD:-${PROZESSWERK_DB_RUNTIME_PASSWORD:-${PROZESSWERK_DB_ADMIN_PASSWORD:-changeme}}}' IN ROLE prozesswerk_data;
-      REVOKE CREATE ON SCHEMA public FROM PUBLIC;
-      GRANT USAGE, CREATE ON SCHEMA public TO prozesswerk_owner;
-      GRANT USAGE ON SCHEMA public TO prozesswerk_app, prozesswerk_data;
-      COMMIT;
 
 volumes:
   data:

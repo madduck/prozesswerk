@@ -169,8 +169,10 @@ already at `0001` or `0002`, transfer the existing application tables and
 `alembic_version` to `prozesswerk_owner` before the next migration.
 
 Supply `PROZESSWERK_DATABASE_URL` through the secret store. Use a SQLAlchemy URL
-with the `postgresql+psycopg` driver. Run `uv run alembic upgrade head` with the
-migration login. Use the runtime login for the application and bootstrap. Never
+with the `postgresql+psycopg` driver. To migrate, also supply
+`PROZESSWERK_DB_MIGRATOR_PASSWORD` and run
+`uv run --locked python -m scripts.migrate`. It replaces the login in the URL
+with `migrator`. Use the runtime login for the application and bootstrap. Never
 pass the URL as a command argument or put it in `alembic.ini`.
 
 ## Run in containers
@@ -181,10 +183,12 @@ API is `api:8000` on the Compose network. It publishes no port. A deployment
 adds a reverse proxy. For a complete stack with Werkbank, see
 `docs/deployment.md` in the Werkbank repository.
 
-Put every setting in a file named `deploy/.env`, beside the Compose file.
-Compose reads it from there, so no paths are needed. Keep it private (mode
-0600), because it holds passwords and keys. Git ignores it. Run `docker compose`
-commands from `deploy/`.
+Copy [`env.example`](../env.example) to `deploy/.env`, beside the Compose file,
+and change every value marked `CHANGE`. The values in the example are public.
+Whoever knows the signing key can sign in as anybody. Compose reads it from
+there, so no paths are needed. Keep it private (mode 0600), because it holds
+passwords and keys. Git ignores it. Run `docker compose` commands from
+`deploy/`.
 
 The image gets its version from git, and the build context has no `.git`. Export
 `SETUPTOOLS_SCM_PRETEND_VERSION` with the version that

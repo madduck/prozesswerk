@@ -14,44 +14,50 @@ uv run pre-commit run --all-files
 
 ## Run the example team
 
-Use this setup only for local development. Compose starts PostgreSQL 17 and runs
-the migrations. From the repository root, with `podman compose` or, if you use
-Docker, `docker compose`, run:
+Use this setup only for local development. All settings are in
+[`env.example`](../env.example), which works unchanged. From the repository
+root, load it, start PostgreSQL 17, create the tables and add example data:
 
 ```sh
-podman compose -f deploy/compose.dev.yaml up -d
+set -a; . ./env.example; set +a
+podman-compose -f deploy/compose.dev.yaml up -d
+uv run --locked python -m scripts.migrate
 uv run --locked python -m scripts.db seed
 ```
 
+With Docker, use `docker compose` instead of `podman-compose`. To use other
+settings, copy `env.example` to `.env`, which Git ignores, and load that file.
+
 Compose creates the
 [`prozesswerk_dev` database](decisions/0069-local-development-database.md) on
-`127.0.0.1:15433`, with separate migration, runtime and data reader accounts. It
-reads the passwords from the environment: `PROZESSWERK_DB_ADMIN_PASSWORD` for
-the superuser, `PROZESSWERK_DB_MIGRATOR_PASSWORD`,
-`PROZESSWERK_DB_RUNTIME_PASSWORD` and `PROZESSWERK_DB_READER_PASSWORD`. An unset
-password falls back as described in `deploy/compose.dev.yaml`, and Compose
-prints a warning. Without any of them, every password is `changeme`. Nothing is
-written to disk.
+`127.0.0.1:15433`, with separate migration, runtime and data reader accounts,
+but no tables. If a password is not set, Compose uses a fallback, and the `warn`
+service prints a warning
+(`podman-compose -f deploy/compose.dev.yaml logs warn`).
 
-Roles and the superuser password are set only when the data volume is first
-created. Changing a password later needs `down -v` (see below). `seed`
-bootstraps `admin`, creates eight local accounts and the example team through
-the API, deploys [team sign-off](../examples/team-signoff/README.md) and creates
-runs in four states: waiting at draft, waiting at sign-off, half joined and
-completed. It stops if an administrator already exists.
+PostgreSQL stores the passwords only when the data volume is first created.
+Changing a password later needs `down -v` (see below).
 
-The database script never starts the API. In a separate shell, run:
+`scripts.migrate` runs all missing migrations, as the login `migrator`. Run it
+again after each new migration. It works on any server that
+`PROZESSWERK_DATABASE_URL` names.
+
+`scripts.db seed` creates `admin`, eight local accounts and the example team
+through the API, deploys [team sign-off](../examples/team-signoff/README.md) and
+creates runs in four states: waiting at draft, waiting at sign-off, half joined
+and completed. It stops if an administrator already exists. In a separate shell,
+start the API:
 
 ```sh
-set -a; . ./.env.local; . ./deploy/dev-server.env; set +a
+set -a; . ./.env.local; . ./env.example; set +a
 uv run --locked fastapi dev --port 8002
 ```
 
-Source `.env.local` for
-[OpenID Connect](operations.md#local-development-with-oidc) sign-in, and leave
-out that line and `.env.local` if you use local accounts only.
-`deploy/dev-server.env` comes last, so the database and local login settings
-win. `fastapi dev` reloads when files change and listens on `127.0.0.1`.
+Put your settings for
+[OpenID Connect](operations.md#local-development-with-oidc) sign-in in
+`.env.local`. Leave out that file if you use local accounts only. `env.example`
+comes last, so the database and local login settings win. `fastapi dev` reloads
+when files change and listens on `127.0.0.1`.
 
 To sign in as `jane` with the CLI, run:
 
@@ -72,19 +78,19 @@ cookies. In the Werkbank checkout (`../werkbank`), run
 `PROZESSWERK_URL=http://127.0.0.1:8002 PUBLIC_AUTH_LOCAL=true npm run dev -- --host localhost --port 5174 --strictPort`,
 then open `http://localhost:5174`.
 
-Stop the database with `podman compose -f deploy/compose.dev.yaml down`. Its
+Stop the database with `podman-compose -f deploy/compose.dev.yaml down`. Its
 data is kept, and `up -d` starts it again. To discard all development data, run
-`down -v`. Then start it again and run `seed`. Use the same procedure if setup
-failed partway through.
+`down -v`. Then start it again, migrate and run `seed`. Use the same procedure
+if setup failed partway through.
 
 ## Run with the FastAPI CLI
 
 Set `PROZESSWERK_DATABASE_URL` and the other
 [server variables](operations.md#browser-login-bearer-api-and-cli) before you
-start the server. The example team's `deploy/dev-server.env` sets them. For
-another migrated PostgreSQL database, set `PROZESSWERK_DATABASE_URL` to its
-runtime URL, with the `postgresql+psycopg://` prefix. From the repository root,
-use one of these commands:
+start the server. The example team's `env.example` sets them. For another
+migrated PostgreSQL database, set `PROZESSWERK_DATABASE_URL` to its runtime URL,
+with the `postgresql+psycopg://` prefix. From the repository root, use one of
+these commands:
 
 ```sh
 uv run --locked fastapi dev --port 8002

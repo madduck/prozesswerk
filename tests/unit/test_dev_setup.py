@@ -1,0 +1,96 @@
+"""The development environment file and the migration login, without a database."""
+
+import re
+import subprocess
+
+import pytest
+from sqlalchemy.engine import make_url
+
+from prozesswerk.api.server import ServerSettings
+from scripts import migrate
+
+ROOT = migrate.ROOT
+ENV_FILE = ROOT / "env.example"
+
+
+@pytest.fixture
+def example_env(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    """Load env.example as a shell does, into an environment without its names."""
+    output = subprocess.run(
+        ["sh", "-c", "set -aeu; . ./env.example; env -0"],
+        cwd=ROOT,
+        env={},
+        capture_output=True,
+        check=True,
+        text=True,
+    ).stdout
+    env = dict(entry.split("=", 1) for entry in output.split("\0") if entry)
+    env = {k: v for k, v in env.items() if k.startswith(("PROZESSWERK_", "PWK_"))}
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    return env
+
+
+def test_env_example_starts_the_engine_on_the_development_database(
+    example_env: dict[str, str],
+) -> None:
+    settings = ServerSettings()
+    assert settings.auth.local_enabled
+    assert settings.auth.limits is not None
+    assert settings.federation is None
+    assert settings.data_database_url is not None
+    assert (
+        len(example_env["PROZESSWERK_DB_SEED_PASSWORD"])
+        >= settings.auth.password_min_length
+    )
+    for text, login in (
+        (example_env["PROZESSWERK_DATABASE_URL"], "runtime"),
+        (settings.data_database_url.get_secret_value(), "reader"),
+    ):
+        url = make_url(text)
+        assert url.username == login
+        assert url.password == example_env[f"PROZESSWERK_DB_{login.upper()}_PASSWORD"]
+        assert str(url.port) == example_env["PROZESSWERK_DB_PORT"]
+        assert url.database == example_env["PWK_DB_NAME"]
+
+
+def test_env_example_lists_every_variable_of_the_deployment() -> None:
+    listed = set(
+        re.findall(r"^#?([A-Z_]+)=", ENV_FILE.read_text("utf-8"), re.MULTILINE)
+    )
+    used: set[str] = set()
+    for name in ("deploy/compose.yaml", "deploy/compose.dev.yaml"):
+        used |= set(re.findall(r"\$\{([A-Z_]+)", (ROOT / name).read_text("utf-8")))
+    operations = (ROOT / "docs/operations.md").read_text("utf-8")
+    used |= set(re.findall(r"\b(?:PWK|PROZESSWERK)_[A-Z_]*[A-Z]\b", operations))
+    # The file sets the limits as one JSON value.
+    used = {name for name in used if "__LIMITS__" not in name}
+    assert used - listed == set()
+
+
+def test_login_url_replaces_the_login(example_env: dict[str, str]) -> None:
+    url = migrate.login_url("migrator", "PROZESSWERK_DB_MIGRATOR_PASSWORD")
+    runtime = make_url(example_env["PROZESSWERK_DATABASE_URL"])
+    assert url.username == "migrator"
+    assert (url.host, url.port, url.database) == (
+        runtime.host,
+        runtime.port,
+        runtime.database,
+    )
+
+
+def test_login_url_names_a_missing_variable(
+    example_env: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("PROZESSWERK_DB_MIGRATOR_PASSWORD")
+    with pytest.raises(SystemExit, match="PROZESSWERK_DB_MIGRATOR_PASSWORD is not set"):
+        migrate.login_url("migrator", "PROZESSWERK_DB_MIGRATOR_PASSWORD")
+
+
+def test_login_url_does_not_repeat_an_invalid_url(
+    example_env: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PROZESSWERK_DATABASE_URL", "secret-value")
+    with pytest.raises(SystemExit) as exc:
+        migrate.login_url("migrator", "PROZESSWERK_DB_MIGRATOR_PASSWORD")
+    assert "secret-value" not in str(exc.value)

@@ -33,3 +33,6 @@ development containers need a reset to use the new name.
   and nothing is written to disk. Compose creates the roles and runs the
   migrations. The `start`, `stop`, `reset` and `init` actions are gone.
 - 2026-12-28: The password variables are `PROZESSWERK_DB_*_PASSWORD` (ADR-0136).
+- 2026-12-28: The settings are in `env.example`, which replaces
+  `deploy/dev-server.env`. `scripts.migrate` runs the migrations. Compose no
+  longer does.
