@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import threading
 from collections.abc import Sequence
 from datetime import timedelta
 from io import BytesIO
@@ -18,7 +19,8 @@ from prozesswerk.api import create_app
 from prozesswerk.auth.tokens import Access, issue_access
 from prozesswerk.db.definitions import Definition
 from prozesswerk.db.identity import Group, GroupMembership, Identity, Source, User
-from prozesswerk.processes import deployment, execution, queries
+from prozesswerk.processes import deployment, execution, notices, queries
+from prozesswerk.schemas import RunNotice
 
 from .test_api import AUTH, NOW, SESSIONS
 from .test_participant_selection import _bundle
@@ -363,6 +365,35 @@ def test_closed_socket_frees_its_database_connection(
             # Only the socket that closed lost its listener.
             await _nothing(staying)
             assert _listeners(postgres) == 1
+
+    asyncio.run(exercise())
+
+
+def test_leaving_while_a_notice_arrives_frees_the_connection(
+    postgres: Engine, app_database: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The stream is then stopped halfway through a notice, not while it waits."""
+    checking, left = threading.Event(), threading.Event()
+
+    def notified(*_: object) -> bool:
+        checking.set()
+        return left.wait(3)
+
+    monkeypatch.setattr(queries, "notified", notified)
+    app = create_app(app_database, AUTH, SESSIONS, clock=lambda: NOW)
+
+    async def exercise() -> None:
+        async with _serve(app) as host:
+            async with _connect(host, uuid4()):
+                with Session(app_database) as db, db.begin():
+                    notices.notify(db, RunNotice(run_id=uuid4(), head_seq=1))
+                assert await asyncio.to_thread(checking.wait, 3)
+            # The server has to see that the client left before the check ends.
+            await asyncio.sleep(0.2)
+            left.set()
+            async with asyncio.timeout(3):
+                while _listeners(postgres) > 0:
+                    await asyncio.sleep(0.05)
 
     asyncio.run(exercise())
 

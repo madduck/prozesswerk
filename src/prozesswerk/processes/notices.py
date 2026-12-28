@@ -4,8 +4,8 @@ PostgreSQL delivers a notification only when its transaction commits, so a
 listener never hears of a change that was rolled back.
 """
 
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from collections.abc import AsyncGenerator, AsyncIterator
+from contextlib import aclosing, asynccontextmanager
 
 import psycopg
 from sqlalchemy import Engine, func
@@ -31,12 +31,16 @@ async def listening(engine: Engine) -> AsyncIterator[AsyncIterator[RunNotice]]:
         url.render_as_string(hide_password=False), autocommit=True
     ) as connection:
         await connection.execute(f"LISTEN {CHANNEL}")
-        yield _stream(connection)
+        # A stream that stops halfway through a notice still locks the connection,
+        # which then waits for ever to close.
+        async with aclosing(_stream(connection)) as stream:
+            yield stream
 
 
-async def _stream(connection: psycopg.AsyncConnection) -> AsyncIterator[RunNotice]:
+async def _stream(connection: psycopg.AsyncConnection) -> AsyncGenerator[RunNotice]:
     try:
-        async for message in connection.notifies():
-            yield RunNotice.model_validate_json(message.payload)
+        async with aclosing(connection.notifies()) as messages:
+            async for message in messages:
+                yield RunNotice.model_validate_json(message.payload)
     except psycopg.OperationalError:
         return
