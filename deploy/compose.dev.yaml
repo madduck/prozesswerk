@@ -4,13 +4,13 @@
 #   podman compose -f deploy/compose.dev.yaml down       # keeps the data
 #   podman compose -f deploy/compose.dev.yaml down -v    # deletes the data
 #
-# Passwords come from the environment (PWK_*). An unset password falls back as
+# Passwords come from the environment (PROZESSWERK_DB_*_PASSWORD). An unset password falls back as
 # shown below, and the warn service prints a warning for each one. Development
 # defaults only: never use this file for a real installation.
-#   PWK_DB_PASSWORD        superuser; default changeme
-#   PWK_MIGRATOR_PASSWORD  migrator; default PWK_DB_PASSWORD
-#   PWK_RUNTIME_PASSWORD   runtime; default PWK_READER_PASSWORD, then PWK_DB_PASSWORD
-#   PWK_READER_PASSWORD    reader; default PWK_RUNTIME_PASSWORD, then PWK_DB_PASSWORD
+#   PROZESSWERK_DB_ADMIN_PASSWORD        superuser; default changeme
+#   PROZESSWERK_DB_MIGRATOR_PASSWORD  migrator; default PROZESSWERK_DB_ADMIN_PASSWORD
+#   PROZESSWERK_DB_RUNTIME_PASSWORD   runtime; default PROZESSWERK_DB_READER_PASSWORD, then PROZESSWERK_DB_ADMIN_PASSWORD
+#   PROZESSWERK_DB_READER_PASSWORD    reader; default PROZESSWERK_DB_RUNTIME_PASSWORD, then PROZESSWERK_DB_ADMIN_PASSWORD
 # The API runs on the host and reads deploy/dev-server.env. Keep the fallbacks
 # there the same as below.
 name: prozesswerk-dev
@@ -21,7 +21,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: prozesswerk_dev
-      POSTGRES_PASSWORD: ${PWK_DB_PASSWORD:-changeme}
+      POSTGRES_PASSWORD: ${PROZESSWERK_DB_ADMIN_PASSWORD:-changeme}
     configs:
       - source: roles
         target: /docker-entrypoint-initdb.d/roles.sql
@@ -41,18 +41,18 @@ services:
     image: docker.io/library/postgres:17
     restart: "no"
     environment:
-      SET_DB: ${PWK_DB_PASSWORD:+yes}
-      SET_MIGRATOR: ${PWK_MIGRATOR_PASSWORD:+yes}
-      SET_RUNTIME: ${PWK_RUNTIME_PASSWORD:+yes}
-      SET_READER: ${PWK_READER_PASSWORD:+yes}
+      SET_DB: ${PROZESSWERK_DB_ADMIN_PASSWORD:+yes}
+      SET_MIGRATOR: ${PROZESSWERK_DB_MIGRATOR_PASSWORD:+yes}
+      SET_RUNTIME: ${PROZESSWERK_DB_RUNTIME_PASSWORD:+yes}
+      SET_READER: ${PROZESSWERK_DB_READER_PASSWORD:+yes}
     command:
       - sh
       - -c
       - |
-        [ -n "$$SET_DB" ] || echo "WARNING: PWK_DB_PASSWORD is not set. Using changeme." >&2
-        [ -n "$$SET_MIGRATOR" ] || echo "WARNING: PWK_MIGRATOR_PASSWORD is not set. Using PWK_DB_PASSWORD." >&2
-        [ -n "$$SET_RUNTIME" ] || echo "WARNING: PWK_RUNTIME_PASSWORD is not set. Using the reader password." >&2
-        [ -n "$$SET_READER" ] || echo "WARNING: PWK_READER_PASSWORD is not set. Using the runtime password." >&2
+        [ -n "$$SET_DB" ] || echo "WARNING: PROZESSWERK_DB_ADMIN_PASSWORD is not set. Using changeme." >&2
+        [ -n "$$SET_MIGRATOR" ] || echo "WARNING: PROZESSWERK_DB_MIGRATOR_PASSWORD is not set. Using PROZESSWERK_DB_ADMIN_PASSWORD." >&2
+        [ -n "$$SET_RUNTIME" ] || echo "WARNING: PROZESSWERK_DB_RUNTIME_PASSWORD is not set. Using the reader password." >&2
+        [ -n "$$SET_READER" ] || echo "WARNING: PROZESSWERK_DB_READER_PASSWORD is not set. Using the runtime password." >&2
 
   migrate:
     build: &build
@@ -61,7 +61,7 @@ services:
     image: &image prozesswerk
     command: ["alembic", "upgrade", "head"]
     environment:
-      PROZESSWERK_DATABASE_URL: postgresql+psycopg://migrator:${PWK_MIGRATOR_PASSWORD:-${PWK_DB_PASSWORD:-changeme}}@postgres/prozesswerk_dev
+      PROZESSWERK_DATABASE_URL: postgresql+psycopg://migrator:${PROZESSWERK_DB_MIGRATOR_PASSWORD:-${PROZESSWERK_DB_ADMIN_PASSWORD:-changeme}}@postgres/prozesswerk_dev
     depends_on:
       postgres:
         condition: service_healthy
@@ -74,9 +74,9 @@ configs:
       CREATE ROLE prozesswerk_owner NOLOGIN;
       CREATE ROLE prozesswerk_app NOLOGIN;
       CREATE ROLE prozesswerk_data NOLOGIN;
-      CREATE ROLE migrator LOGIN PASSWORD '${PWK_MIGRATOR_PASSWORD:-${PWK_DB_PASSWORD:-changeme}}' IN ROLE prozesswerk_owner;
-      CREATE ROLE runtime LOGIN PASSWORD '${PWK_RUNTIME_PASSWORD:-${PWK_READER_PASSWORD:-${PWK_DB_PASSWORD:-changeme}}}' IN ROLE prozesswerk_app;
-      CREATE ROLE reader LOGIN PASSWORD '${PWK_READER_PASSWORD:-${PWK_RUNTIME_PASSWORD:-${PWK_DB_PASSWORD:-changeme}}}' IN ROLE prozesswerk_data;
+      CREATE ROLE migrator LOGIN PASSWORD '${PROZESSWERK_DB_MIGRATOR_PASSWORD:-${PROZESSWERK_DB_ADMIN_PASSWORD:-changeme}}' IN ROLE prozesswerk_owner;
+      CREATE ROLE runtime LOGIN PASSWORD '${PROZESSWERK_DB_RUNTIME_PASSWORD:-${PROZESSWERK_DB_READER_PASSWORD:-${PROZESSWERK_DB_ADMIN_PASSWORD:-changeme}}}' IN ROLE prozesswerk_app;
+      CREATE ROLE reader LOGIN PASSWORD '${PROZESSWERK_DB_READER_PASSWORD:-${PROZESSWERK_DB_RUNTIME_PASSWORD:-${PROZESSWERK_DB_ADMIN_PASSWORD:-changeme}}}' IN ROLE prozesswerk_data;
       REVOKE CREATE ON SCHEMA public FROM PUBLIC;
       GRANT USAGE, CREATE ON SCHEMA public TO prozesswerk_owner;
       GRANT USAGE ON SCHEMA public TO prozesswerk_app, prozesswerk_data;

@@ -59,3 +59,4 @@ avoid the login limit for each address.
   runs the engine and its database.
 - 2026-12-28: Werkbank no longer includes the engine's Compose file. It repeats
   the services and pulls the published image.
+- 2026-12-28: The password variables are `PROZESSWERK_DB_*_PASSWORD` (ADR-0136).

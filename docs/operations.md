@@ -194,11 +194,11 @@ you build. The Docker workflow does the same (ADR-0135).
 Set these:
 
 - `PWK_DB_NAME`: the database.
-- `PWK_DB_PASSWORD`: the PostgreSQL superuser password. Only the container uses
-  it.
-- `PWK_MIGRATOR_PASSWORD`, `PWK_RUNTIME_PASSWORD` and `PWK_READER_PASSWORD`: one
-  password for each login. Use only letters and digits, because they go into
-  URLs and SQL.
+- `PROZESSWERK_DB_ADMIN_PASSWORD`: the PostgreSQL superuser password. Only the
+  container uses it.
+- `PROZESSWERK_DB_MIGRATOR_PASSWORD`, `PROZESSWERK_DB_RUNTIME_PASSWORD` and
+  `PROZESSWERK_DB_READER_PASSWORD`: one password for each login. Use only
+  letters and digits, because they go into URLs and SQL.
 - `PWK_ORIGIN`: the exact public origin, for example `https://example.org`.
   Without the right origin, the engine refuses live updates.
 - `PROZESSWERK_SESSION__SIGNING_KEY`: a random key of at least 32 characters,

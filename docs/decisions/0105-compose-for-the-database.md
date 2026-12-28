@@ -16,13 +16,13 @@ file, and no published port.
 
 `deploy/compose.yaml` defines the PostgreSQL 17 service, beside the engine
 (ADR-0120). Its parameters come from the `.env` beside the file: `PWK_DB_NAME`
-names the database, and `PWK_DB_PASSWORD` holds the superuser password. Compose
-passes the password to the container as a file. The service publishes no port.
-`deploy/compose.dev.yaml` is a separate file for development. It defines
-PostgreSQL alone, with port 15433 on the loopback interface, so development
-needs none of the engine's settings. Podman Compose or Docker Compose runs it
-directly. The file creates its roles, runs the migrations and takes its
-passwords from the environment (ADR-0069).
+names the database, and `PROZESSWERK_DB_ADMIN_PASSWORD` holds the superuser
+password. Compose passes the password to the container as a file. The service
+publishes no port. `deploy/compose.dev.yaml` is a separate file for development.
+It defines PostgreSQL alone, with port 15433 on the loopback interface, so
+development needs none of the engine's settings. Podman Compose or Docker
+Compose runs it directly. The file creates its roles, runs the migrations and
+takes its passwords from the environment (ADR-0069).
 
 ## Consequences
 
@@ -36,6 +36,8 @@ the operator removes it with the engine before `init`.
 
 ## History
 
+- 2026-12-28: The superuser password is `PROZESSWERK_DB_ADMIN_PASSWORD`
+  (ADR-0136).
 - 2026-12-28: The development file creates its roles and runs the migrations
   itself. `scripts.db` keeps only `seed` and `scenarios`.
 - 2026-12-28: `compose.dev.yaml` stands alone instead of extending

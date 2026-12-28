@@ -26,9 +26,10 @@ uv run --locked python -m scripts.db seed
 Compose creates the
 [`prozesswerk_dev` database](decisions/0069-local-development-database.md) on
 `127.0.0.1:15433`, with separate migration, runtime and data reader accounts. It
-reads the passwords from the environment: `PWK_DB_PASSWORD` for the superuser,
-`PWK_MIGRATOR_PASSWORD`, `PWK_RUNTIME_PASSWORD` and `PWK_READER_PASSWORD`. An
-unset password falls back as described in `deploy/compose.dev.yaml`, and Compose
+reads the passwords from the environment: `PROZESSWERK_DB_ADMIN_PASSWORD` for
+the superuser, `PROZESSWERK_DB_MIGRATOR_PASSWORD`,
+`PROZESSWERK_DB_RUNTIME_PASSWORD` and `PROZESSWERK_DB_READER_PASSWORD`. An unset
+password falls back as described in `deploy/compose.dev.yaml`, and Compose
 prints a warning. Without any of them, every password is `changeme`. Nothing is
 written to disk.
 
@@ -60,10 +61,10 @@ uv run --locked pwk auth login --local jane
 uv run --locked pwk auth whoami
 ```
 
-Enter the password from `PWK_SEED_PASSWORD` when prompted (default `changeme`).
-All eight local accounts share it. Use `jane` to start a run. Use `mary` or
-`ben`, then `joe` and `alice`, then `emily`. Use `auditor` to verify the
-history. Never use real data or reuse this password.
+Enter the password from `PROZESSWERK_DB_SEED_PASSWORD` when prompted (default
+`changeme`). All eight local accounts share it. Use `jane` to start a run. Use
+`mary` or `ben`, then `joe` and `alice`, then `emily`. Use `auditor` to verify
+the history. Never use real data or reuse this password.
 
 Run the UI separately from its own checkout. Its development server proxies
 `/api/v1/` to the API, so the browser sees one origin and can use secure
@@ -131,15 +132,15 @@ If you cannot start containers, run the tests on the development server instead.
 Run this from the repository root:
 
 ```sh
-PROZESSWERK_TEST_DATABASE_URL="postgresql+psycopg://postgres:${PWK_DB_PASSWORD:-changeme}@127.0.0.1:15433/postgres" \
+PROZESSWERK_TEST_DATABASE_URL="postgresql+psycopg://postgres:${PROZESSWERK_DB_ADMIN_PASSWORD:-changeme}@127.0.0.1:15433/postgres" \
   uv run pytest --cov-fail-under=100
 ```
 
 The URL must name a superuser. The tests also log in as the `runtime`,
-`migrator` and `reader` roles. Set only `PWK_DB_PASSWORD`, or nothing, so that
-every role shares the superuser's password. Each run creates its own databases
-and does not touch `prozesswerk_dev`. It also removes databases left by runs
-that crashed. Do not set this variable in CI.
+`migrator` and `reader` roles. Set only `PROZESSWERK_DB_ADMIN_PASSWORD`, or
+nothing, so that every role shares the superuser's password. Each run creates
+its own databases and does not touch `prozesswerk_dev`. It also removes
+databases left by runs that crashed. Do not set this variable in CI.
 
 ### Sandboxed agents
 

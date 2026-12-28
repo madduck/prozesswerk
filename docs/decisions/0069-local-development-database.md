@@ -32,3 +32,4 @@ development containers need a reset to use the new name.
 - 2026-12-28: Passwords come from `PWK_*` environment variables with fallbacks,
   and nothing is written to disk. Compose creates the roles and runs the
   migrations. The `start`, `stop`, `reset` and `init` actions are gone.
+- 2026-12-28: The password variables are `PROZESSWERK_DB_*_PASSWORD` (ADR-0136).

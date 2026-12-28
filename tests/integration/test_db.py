@@ -37,22 +37,28 @@ def test_unset_passwords_fall_back_and_warn(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Runtime and reader take the other's password, then the superuser's, then changeme."""
-    for name in ("PWK_DB_PASSWORD", "PWK_RUNTIME_PASSWORD", "PWK_READER_PASSWORD"):
+    for name in (
+        "PROZESSWERK_DB_ADMIN_PASSWORD",
+        "PROZESSWERK_DB_RUNTIME_PASSWORD",
+        "PROZESSWERK_DB_READER_PASSWORD",
+    ):
         monkeypatch.delenv(name, raising=False)
 
-    monkeypatch.setenv("PWK_READER_PASSWORD", "reader-secret")
+    monkeypatch.setenv("PROZESSWERK_DB_READER_PASSWORD", "reader-secret")
     env = db._environment()
     assert "runtime:reader-secret@" in env["PROZESSWERK_DATABASE_URL"]
     assert "reader:reader-secret@" in env["PROZESSWERK_DATA_DATABASE_URL"]
-    assert "WARNING: PWK_RUNTIME_PASSWORD is not set" in capsys.readouterr().err
+    assert (
+        "WARNING: PROZESSWERK_DB_RUNTIME_PASSWORD is not set" in capsys.readouterr().err
+    )
 
-    monkeypatch.delenv("PWK_READER_PASSWORD")
-    monkeypatch.setenv("PWK_DB_PASSWORD", "superuser-secret")
+    monkeypatch.delenv("PROZESSWERK_DB_READER_PASSWORD")
+    monkeypatch.setenv("PROZESSWERK_DB_ADMIN_PASSWORD", "superuser-secret")
     env = db._environment()
     assert "runtime:superuser-secret@" in env["PROZESSWERK_DATABASE_URL"]
     assert "reader:superuser-secret@" in env["PROZESSWERK_DATA_DATABASE_URL"]
 
-    monkeypatch.delenv("PWK_DB_PASSWORD")
+    monkeypatch.delenv("PROZESSWERK_DB_ADMIN_PASSWORD")
     env = db._environment()
     assert "runtime:changeme@" in env["PROZESSWERK_DATABASE_URL"]
     assert "reader:changeme@" in env["PROZESSWERK_DATA_DATABASE_URL"]
@@ -62,7 +68,7 @@ def test_scenarios_use_the_seed_password(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Populate through the API with the seed password from the environment."""
-    monkeypatch.setattr(os, "environ", {"PWK_SEED_PASSWORD": "seed-secret"})
+    monkeypatch.setattr(os, "environ", {"PROZESSWERK_DB_SEED_PASSWORD": "seed-secret"})
     monkeypatch.setattr(sys, "argv", ["db", "scenarios"])
     populate = AsyncMock(return_value=True)
     monkeypatch.setattr(db, "populate", populate)

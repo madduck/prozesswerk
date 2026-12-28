@@ -36,11 +36,11 @@ exist, go to step 1a. Do not ask the user to start the engine.
 
 This is the default in a sandbox without a working engine. The server on port
 15433 is the agent's own development database (`deploy/compose.dev.yaml`). Its
-superuser password is `PWK_DB_PASSWORD`, default `changeme`. Build the URL in
-the shell, so the password is never printed:
+superuser password is `PROZESSWERK_DB_ADMIN_PASSWORD`, default `changeme`. Build
+the URL in the shell, so the password is never printed:
 
 ```sh
-export PROZESSWERK_TEST_DATABASE_URL="postgresql+psycopg://postgres:${PWK_DB_PASSWORD:-changeme}@127.0.0.1:15433/postgres"
+export PROZESSWERK_TEST_DATABASE_URL="postgresql+psycopg://postgres:${PROZESSWERK_DB_ADMIN_PASSWORD:-changeme}@127.0.0.1:15433/postgres"
 uv run pytest --cov-fail-under=100
 ```
 

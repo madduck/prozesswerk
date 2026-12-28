@@ -40,7 +40,7 @@ services:
     image: &image prozesswerk
     command: ["alembic", "upgrade", "head"]
     environment:
-      PROZESSWERK_DATABASE_URL: postgresql+psycopg://migrator:${PWK_MIGRATOR_PASSWORD:?set PWK_MIGRATOR_PASSWORD}@${PWK_DB_HOST:-postgres}/${PWK_DB_NAME}${PWK_DB_OPTIONS:-}
+      PROZESSWERK_DATABASE_URL: postgresql+psycopg://migrator:${PROZESSWERK_DB_MIGRATOR_PASSWORD:?set PROZESSWERK_DB_MIGRATOR_PASSWORD}@${PWK_DB_HOST:-postgres}/${PWK_DB_NAME}${PWK_DB_OPTIONS:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -50,8 +50,8 @@ services:
     image: *image
     restart: unless-stopped
     environment:
-      PROZESSWERK_DATABASE_URL: postgresql+psycopg://runtime:${PWK_RUNTIME_PASSWORD:?set PWK_RUNTIME_PASSWORD}@${PWK_DB_HOST:-postgres}/${PWK_DB_NAME}${PWK_DB_OPTIONS:-}
-      PROZESSWERK_DATA_DATABASE_URL: postgresql+psycopg://reader:${PWK_READER_PASSWORD:?set PWK_READER_PASSWORD}@${PWK_DB_HOST:-postgres}/${PWK_DB_NAME}${PWK_DB_OPTIONS:-}
+      PROZESSWERK_DATABASE_URL: postgresql+psycopg://runtime:${PROZESSWERK_DB_RUNTIME_PASSWORD:?set PROZESSWERK_DB_RUNTIME_PASSWORD}@${PWK_DB_HOST:-postgres}/${PWK_DB_NAME}${PWK_DB_OPTIONS:-}
+      PROZESSWERK_DATA_DATABASE_URL: postgresql+psycopg://reader:${PROZESSWERK_DB_READER_PASSWORD:?set PROZESSWERK_DB_READER_PASSWORD}@${PWK_DB_HOST:-postgres}/${PWK_DB_NAME}${PWK_DB_OPTIONS:-}
       PROZESSWERK_SESSION__SIGNING_KEY: ${PROZESSWERK_SESSION__SIGNING_KEY:?set PROZESSWERK_SESSION__SIGNING_KEY}
       PROZESSWERK_AUTH__WEBSOCKET_ORIGINS: '["${PWK_ORIGIN:?set PWK_ORIGIN}"]'
       PROZESSWERK_AUTH__LOCAL_ENABLED: "true"
@@ -88,9 +88,9 @@ configs:
       CREATE ROLE prozesswerk_owner NOLOGIN;
       CREATE ROLE prozesswerk_app NOLOGIN;
       CREATE ROLE prozesswerk_data NOLOGIN;
-      CREATE ROLE migrator LOGIN PASSWORD '${PWK_MIGRATOR_PASSWORD}' IN ROLE prozesswerk_owner;
-      CREATE ROLE runtime LOGIN PASSWORD '${PWK_RUNTIME_PASSWORD}' IN ROLE prozesswerk_app;
-      CREATE ROLE reader LOGIN PASSWORD '${PWK_READER_PASSWORD}' IN ROLE prozesswerk_data;
+      CREATE ROLE migrator LOGIN PASSWORD '${PROZESSWERK_DB_MIGRATOR_PASSWORD}' IN ROLE prozesswerk_owner;
+      CREATE ROLE runtime LOGIN PASSWORD '${PROZESSWERK_DB_RUNTIME_PASSWORD}' IN ROLE prozesswerk_app;
+      CREATE ROLE reader LOGIN PASSWORD '${PROZESSWERK_DB_READER_PASSWORD}' IN ROLE prozesswerk_data;
       REVOKE CREATE ON SCHEMA public FROM PUBLIC;
       GRANT USAGE, CREATE ON SCHEMA public TO prozesswerk_owner;
       GRANT USAGE ON SCHEMA public TO prozesswerk_app, prozesswerk_data;
@@ -99,7 +99,7 @@ configs:
 secrets:
   postgres_password:
     # Compose mounts the value as a file in the container. It is read from .env.
-    environment: PWK_DB_PASSWORD
+    environment: PROZESSWERK_DB_ADMIN_PASSWORD
 
 volumes:
   data:

@@ -170,15 +170,15 @@ bound. Changing it requires updating `docs/auth.md` and this file together.
 - The development database on port 15433 belongs to the agent. It runs from
   `deploy/compose.dev.yaml`. The agent may delete its data with `down -v`, start
   it, migrate it, and seed it. Its passwords come from the environment
-  (`PWK_DB_PASSWORD` and the other `PWK_*` variables, with the fallbacks in that
-  file, default `changeme`). Never print or log them.
+  (`PROZESSWERK_DB_ADMIN_PASSWORD` and the other `PWK_*` variables, with the
+  fallbacks in that file, default `changeme`). Never print or log them.
 - Do not write passwords or other secrets to disk, including under `.dev/`.
   Compose and `scripts.db` read them from the environment only.
 - `PROZESSWERK_TEST_DATABASE_URL` makes the database tests use an existing
   PostgreSQL server instead of a container. It is for development only and must
   not be set in CI. The agent may set it to the development server on port 15433
-  in a sandbox. Build the URL in the shell from `PWK_DB_PASSWORD` (default
-  `changeme`), and never print or log it.
+  in a sandbox. Build the URL in the shell from `PROZESSWERK_DB_ADMIN_PASSWORD`
+  (default `changeme`), and never print or log it.
 - Every other PostgreSQL server, including port 15432, is outside the agent's
   control. Do not start, stop, reset, or reconfigure it, and do not change its
   ports or data. If a step needs anything from it, stop and ask the user.
@@ -215,8 +215,8 @@ bound. Changing it requires updating `docs/auth.md` and this file together.
   variables and then flags.
 - The CLI calls the API over HTTP with `httpx2`. It has no direct database
   access, with two exceptions: `pwk admin bootstrap` and migrations.
-- Request and response models live in `prozesswerk/schemas.py`, shared by
-  routes and the CLI client. Do not duplicate them (ADR-0117).
+- Request and response models live in `prozesswerk/schemas.py`, shared by routes
+  and the CLI client. Do not duplicate them (ADR-0117).
 - Every API route has a CLI command, or appears in the exemption list in the
   test suite with a stated reason. The test fails otherwise.
 - Admin-only routes and commands require membership of the `Administrators`

@@ -17,7 +17,7 @@ Actions:
   nothing if runs already exist.
 
 Passwords come from the environment, with the fallbacks in
-deploy/compose.dev.yaml. The seeded accounts use PWK_SEED_PASSWORD. A password
+deploy/compose.dev.yaml. The seeded accounts use PROZESSWERK_DB_SEED_PASSWORD. A password
 that is not set falls back to changeme, with a warning.
 
 This script never starts the API server. Start it with the settings in
@@ -129,10 +129,18 @@ def _password(variables: list[str]) -> str:
 def _environment() -> dict[str, str]:
     """Return the engine settings for this process, as deploy/dev-server.env does."""
     runtime = _password(
-        ["PWK_RUNTIME_PASSWORD", "PWK_READER_PASSWORD", "PWK_DB_PASSWORD"]
+        [
+            "PROZESSWERK_DB_RUNTIME_PASSWORD",
+            "PROZESSWERK_DB_READER_PASSWORD",
+            "PROZESSWERK_DB_ADMIN_PASSWORD",
+        ]
     )
     reader = _password(
-        ["PWK_READER_PASSWORD", "PWK_RUNTIME_PASSWORD", "PWK_DB_PASSWORD"]
+        [
+            "PROZESSWERK_DB_READER_PASSWORD",
+            "PROZESSWERK_DB_RUNTIME_PASSWORD",
+            "PROZESSWERK_DB_ADMIN_PASSWORD",
+        ]
     )
     return {
         "PROZESSWERK_DATABASE_URL": f"postgresql+psycopg://runtime:{runtime}@127.0.0.1:15433/{DB_NAME}",
@@ -146,8 +154,7 @@ def _environment() -> dict[str, str]:
     }
 
 
-def _seed() -> None:
-    password = _password(["PWK_SEED_PASSWORD"])
+def _seed(password: str) -> None:
     try:
         asyncio.run(seed(password))
     except AdministratorExists:
@@ -167,15 +174,18 @@ def _main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["seed", "scenarios"])
     action = parser.parse_args().action
+    # Read the passwords before the loop below removes them.
+    password = _password(["PROZESSWERK_DB_SEED_PASSWORD"])
+    environment = _environment()
     for name in list(os.environ):
         if name.startswith("PROZESSWERK_"):
             del os.environ[name]
-    os.environ.update(_environment())
+    os.environ.update(environment)
     match action:
         case "seed":
-            _seed()
+            _seed(password)
         case "scenarios":
-            _scenarios(_password(["PWK_SEED_PASSWORD"]))
+            _scenarios(password)
 
 
 if __name__ == "__main__":
