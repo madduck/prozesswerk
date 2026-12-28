@@ -248,10 +248,10 @@ in `.env` together.
 To create the first administrator, run `pwk admin bootstrap NAME` in the `api`
 container. The migration runs before the new API starts.
 
-On every push, the Check workflow runs the tests. When they pass, the Docker
-workflow publishes the image of that commit as `madduck/prozesswerk` on Docker
-Hub (ADR-0132). A failing test publishes no image. Each image has the tag of its branch, `sha-SHORTSHA` for its commit, and
-the git tag for a release. The default branch also gets `latest`.
+Every push runs the tests in the Check workflow. When a push to `main` passes,
+the Docker workflow publishes its image as `madduck/prozesswerk` on Docker Hub
+(ADR-0132). Pushes to other branches and git tags publish no image. Each image
+has the tags `main`, `sha-SHORTSHA` for its commit, and `latest`.
 
 ## Migrations
 
