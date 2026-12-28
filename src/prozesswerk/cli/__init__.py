@@ -3,7 +3,6 @@
 import importlib.metadata
 import json
 import logging
-import subprocess
 from datetime import UTC, datetime
 from gettext import gettext as _
 from pathlib import Path
@@ -148,40 +147,10 @@ def show_completion(
     )
 
 
-_CHECKOUT = Path(__file__).resolve().parents[3]
-
-
-def describe_version(root: Path = _CHECKOUT) -> str:
-    """Name the version from the git tags of root, or the installed one.
-
-    An installed package has no checkout (the container image excludes .git),
-    so it reports the version in its metadata.
-    """
-    if not (root / ".git").exists():
-        return importlib.metadata.version("prozesswerk")
-    described = subprocess.run(
-        [
-            "git",
-            "-C",
-            str(root),
-            "describe",
-            "--tags",
-            "--dirty",
-            "--always",
-            "--match",
-            "v*",
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
-    return described.removeprefix("v")
-
-
 def _show_version(value: bool) -> None:
-    """Print the version and exit before any command runs."""
+    """Print the version that hatch-vcs derived from git, then exit."""
     if value:
-        typer.echo(f"{PROG_NAME} {describe_version()}")
+        typer.echo(f"{PROG_NAME} {importlib.metadata.version('prozesswerk')}")
         raise typer.Exit()
 
 

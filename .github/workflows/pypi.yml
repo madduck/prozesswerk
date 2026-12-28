@@ -38,14 +38,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.SHA }}
+          fetch-depth: 0
+          fetch-tags: true
           persist-credentials: false
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
-      # Refuse to publish a tag whose version differs from pyproject.toml.
-      - name: Check the tag matches the version
-        run: test "v$(uv version --short)" = "$TAG"
-
       - run: uv build
+
+      # Refuse to publish a tag whose version differs from the one git derived.
+      - name: Check the tag matches the version
+        run: test -f "dist/prozesswerk-${TAG#v}-py3-none-any.whl"
 
       - run: uv publish --trusted-publishing always

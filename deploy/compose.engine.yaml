@@ -16,6 +16,7 @@ services:
     build: &build
       context: ..
       dockerfile: deploy/Containerfile
+      args: [SETUPTOOLS_SCM_PRETEND_VERSION]
     image: &image prozesswerk
     command: ["alembic", "upgrade", "head"]
     environment:

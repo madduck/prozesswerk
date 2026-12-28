@@ -1,6 +1,6 @@
 [project]
 name = "prozesswerk"
-version = "0.1.0"
+dynamic = ["version"]
 description = "A human-in-the-loop process coordination engine"
 readme = "README.md"
 authors = [
@@ -55,8 +55,11 @@ source = ["src/prozesswerk"]
 fail_under = 100
 
 [build-system]
-requires = ["uv_build>=0.13.0,<0.14.0"]
-build-backend = "uv_build"
+requires = ["hatchling", "hatch-vcs"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+source = "vcs"
 
 [dependency-groups]
 dev = [

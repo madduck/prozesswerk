@@ -33,7 +33,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+          fetch-tags: true
           persist-credentials: false
+
+      # The build context has no .git, so the version comes from here.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - id: version
+        run: echo "version=$(uvx --with hatch-vcs --from hatch hatch version)" >> "$GITHUB_OUTPUT"
 
       - id: tags
         run: |
@@ -55,6 +63,7 @@ jobs:
         with:
           context: .
           file: deploy/Containerfile
+          build-args: SETUPTOOLS_SCM_PRETEND_VERSION=${{ steps.version.outputs.version }}
           push: true
           tags: ${{ steps.tags.outputs.tags }}
           cache-from: type=gha

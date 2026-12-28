@@ -188,6 +188,11 @@ Compose reads it from there, so no paths are needed. Keep it private (mode
 0600), because it holds passwords and keys. Git ignores it. Run `docker compose`
 commands from `deploy/`.
 
+The image gets its version from git, and the build context has no `.git`.
+Export `SETUPTOOLS_SCM_PRETEND_VERSION` with the version that
+`uvx --with hatch-vcs --from hatch hatch version` prints in the checkout, before
+you build. The Docker workflow does the same (ADR-0135).
+
 Set these:
 
 - `PWK_DB_NAME`: the database.
@@ -259,8 +264,8 @@ commit and `latest`.
 When the Check workflow passes for a git tag whose name starts with `v`, the
 PyPI workflow builds the package and uploads it to PyPI (ADR-0134). It runs
 beside the Docker workflow and does not wait for it. The tag must be `v`
-followed by the version in `pyproject.toml`, or the job refuses to publish.
-Pushes to branches and pull requests publish nothing.
+followed by the version that git derives (ADR-0135), or the job refuses to
+publish. Pushes to branches and pull requests publish nothing.
 
 The upload uses PyPI trusted publishing, so no token is stored. Before the
 first tag, configure a trusted publisher on PyPI for owner `madduck`,

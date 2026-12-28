@@ -153,3 +153,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0132](0132-due-dates-of-votes.md)                              | A due date can close a vote                       | Accepted                                                                      |
 | [0133](0133-docker-hub-images-from-ci.md)                       | Publish engine images to Docker Hub from CI       | Accepted                                                                      |
 | [0134](0134-pypi-from-version-tags.md)                          | Publish the package to PyPI from version tags     | Accepted                                                                      |
+| [0135](0135-version-from-git-tags.md)                           | Take the version from git tags with hatch-vcs     | Accepted                                                                      |
