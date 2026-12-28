@@ -6,7 +6,6 @@ from collections.abc import Iterator
 from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from uuid import uuid4
 
 import pytest
 from docker.errors import DockerException
@@ -84,27 +83,26 @@ def postgres() -> Iterator[Engine]:
 
 
 def _external_database(url_text: str) -> Iterator[Engine]:
-    """Create a throwaway database on an existing server and drop it afterwards.
+    """Create a blank database beside the migrated one that scripts.run_tests made.
 
-    The URL names a superuser. The runtime, migrator and reader roles must exist
-    and share its password. The first connection stays open and carries the
-    database name, so a later run can tell a live run from a crashed one.
+    The URL names a superuser and the migrated database, which `app_database`
+    copies. No connection to it may stay open, or PostgreSQL refuses the copy. The
+    runtime, migrator and reader roles must exist and share the password.
     """
     try:
-        server = make_url(url_text)
+        migrated = make_url(url_text)
     except ArgumentError:
         # The raw parser error echoes the URL, which holds a password.
         pytest.fail("PROZESSWERK_TEST_DATABASE_URL is not a valid URL", pytrace=False)
-    name = f"prozesswerk_test_{uuid4().hex}"
+    name = f"{migrated.database}_blank"
     admin = create_engine(
-        server,
+        migrated.set(database="postgres"),
         isolation_level="AUTOCOMMIT",
-        connect_args={"application_name": name},
         hide_parameters=True,
     )
-    engine = create_engine(server.set(database=name), hide_parameters=True)
+    engine = create_engine(migrated.set(database=name), hide_parameters=True)
     with admin.connect() as conn:
-        _drop_abandoned_databases(conn)
+        conn.exec_driver_sql(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)")
         conn.exec_driver_sql(f"CREATE DATABASE {name}")
         try:
             with engine.begin() as setup:
@@ -116,21 +114,6 @@ def _external_database(url_text: str) -> Iterator[Engine]:
             engine.dispose()
             conn.exec_driver_sql(f"DROP DATABASE {name} WITH (FORCE)")
     admin.dispose()
-
-
-def _drop_abandoned_databases(conn: Connection) -> None:
-    """Remove databases of runs that no longer hold their naming connection."""
-    abandoned = conn.exec_driver_sql(
-        """
-        SELECT datname FROM pg_database
-        WHERE datname ~ '^prozesswerk_test_[0-9a-f]{32}(_app)?$'
-          AND left(datname, 49) NOT IN (
-              SELECT application_name FROM pg_stat_activity
-          )
-        """
-    ).scalars()
-    for name in abandoned.all():
-        conn.exec_driver_sql(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)")
 
 
 def _container_database() -> Iterator[Engine]:

@@ -1,121 +1,74 @@
 ---
 name: database-tests
 description:
-  Run the prozesswerk PostgreSQL database tests. Use when pytest runs tests that
-  use the postgres fixture, when a test fails with "Cannot start PostgreSQL",
-  when the container engine or its socket is unclear, or when a database test
-  run must share a host with other runs.
+  Run the prozesswerk test suite on a temporary PostgreSQL database that belongs
+  to the current branch. The database is created, migrated and removed again.
+  Use whenever you run pytest for tests that need a database, for the full suite
+  before a commit, when a test fails with "Cannot start PostgreSQL", or when
+  several branches test at the same time.
 ---
 
 # Run database tests
 
-The database fixture in `tests/conftest.py` starts PostgreSQL 17 with
-testcontainers, or uses an existing server named by
-`PROZESSWERK_TEST_DATABASE_URL`. The container listens on a Unix socket in
-`$XDG_RUNTIME_DIR/pwk`, a directory bind-mounted into the sandbox. Each run gets
-its own subdirectory. No host port is published. The full rules are in
-[repository setup](../../../docs/repository-setup.md#run-the-tests) and
-[testing](../../../docs/testing.md#integration). This skill gives the steps.
+`scripts/run_tests.py` does the whole run on the development server:
 
-## Sandbox rule
+1. It creates the database `prozesswerk_test_BRANCH_HASH`.
+2. It runs all migrations with `scripts.migrate`.
+3. It runs pytest. The fixtures copy the migrated database for tests that
+   commit, and add a blank one for the migration tests.
+4. It drops these databases, also when a test fails.
 
-You most likely run in a sandbox. In a sandbox you cannot control the container
-engine's service, and you must not try. Do not start, stop or restart it, or its
-socket service.
+It never touches the development data in `prozesswerk_dev`.
 
-## 1. Check the engine
+## Run the suite
+
+From the root of the checkout or worktree that you are testing:
 
 ```sh
-docker info --format '{{.ServerVersion}}'
+set -a; . ./env.example; set +a
+uv run --locked python -m scripts.run_tests --cov-fail-under=100
 ```
 
-If this prints a version, go to step 2. If it fails, or the socket does not
-exist, go to step 1a. Do not ask the user to start the engine.
-
-## 1a. Use the development database server
-
-This is the default in a sandbox without a working engine. The server on port
-15433 is the agent's own development database (`deploy/compose.dev.yaml`). Its
-superuser password is `PROZESSWERK_DB_ADMIN_PASSWORD`, default `changeme`. Build
-the URL in the shell, so the password is never printed:
+Arguments go to pytest. For one file, add `--no-cov`, because the coverage floor
+applies to the whole suite:
 
 ```sh
-export PROZESSWERK_TEST_DATABASE_URL="postgresql+psycopg://postgres:${PROZESSWERK_DB_ADMIN_PASSWORD:-changeme}@127.0.0.1:15433/postgres"
-uv run pytest --cov-fail-under=100
+uv run --locked python -m scripts.run_tests tests/integration/test_pgqueuer.py --no-cov
 ```
 
-Do not `echo`, `set -x` or log the variable. Then skip steps 2 to 4, which apply
-only to containers. The fixture creates and drops its own `prozesswerk_test_*`
-databases and leaves `prozesswerk_dev` alone. If port 15433 refuses connections,
-or the password is rejected, tell the user and report the tests as not run. A
-rejected password usually means the data volume was made with other passwords.
-The user recreates it with `down -v`; do not do that yourself.
+Different branches can run at the same time. Two runs of one branch cannot.
 
-## 2. Check the image
+Do not set `PROZESSWERK_TEST_DATABASE_URL` yourself, and never print or log it.
+It holds the superuser password.
+
+## If the server does not answer
+
+The server is the development database in `deploy/compose.dev.yaml`. If you can
+use the container engine, start it:
 
 ```sh
-docker image inspect docker.io/library/postgres:17 --format '{{.Id}}'
+podman-compose -f deploy/compose.dev.yaml up -d
 ```
 
-If the image is missing, ask before you pull it. A pull needs network access to
-docker.io, which `AGENTS.md` does not allow without approval.
-
-## 3. Run the suite
-
-```sh
-export TESTCONTAINERS_RYUK_DISABLED=true
-uv run pytest --cov-fail-under=100
-```
-
-Set `DOCKER_HOST` first if the engine's socket is not the default one. Several
-sessions can run this at once. Each run gets its own socket directory.
-
-For one file, add `--no-cov`, because the coverage floor applies to the whole
-suite:
-
-```sh
-uv run pytest tests/integration/test_pgqueuer.py --no-cov
-```
-
-Ryuk is the testcontainers clean-up container. Some engines cannot run it, so
-the setting above turns it off. The fixture removes its own container on normal
-exit. A killed run can leave one behind; see step 4.
-
-## 4. Clean up after an interrupted run
-
-List the testcontainers containers:
-
-```sh
-docker ps --filter label=org.testcontainers=true \
-  --format '{{.ID}} {{.Names}} {{.CreatedAt}}'
-```
-
-Remove only a container that matches your own run, by its creation time and ID:
-
-```sh
-docker rm -f CONTAINER_ID
-```
-
-Do not remove a container created minutes ago without checking, because another
-live run may own it. Do not stop a container you did not start. Port 15433
-belongs to the development database (`deploy/compose.dev.yaml`).
+In a sandbox you most likely cannot. Do not start, stop or restart the container
+engine or its service. Tell the user, run the tests that need no database
+(`uv run pytest tests/unit tests/contract --no-cov`), and report the others as
+not run.
 
 ## Failure reference
 
-| Message                                                 | Cause                                                       | Action                                     |
-| ------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------ |
-| Socket missing, or `docker info` fails                  | Engine not running, or `DOCKER_HOST` wrong                  | Step 1a: use port 15433                    |
-| `Cannot start PostgreSQL` with a socket error           | Wrong `DOCKER_HOST`, or the socket is gone                  | Step 1a                                    |
-| Pull or image error                                     | Image missing, and no network                               | Step 2                                     |
-| Bind mount error (`statfs … no such file or directory`) | The engine cannot see `$XDG_RUNTIME_DIR/pwk`                | Tell the user and ask: retry, wait or skip |
-| `Unix-domain socket path … is too long`                 | The checkout path is too deep for a socket path (107 bytes) | Tell the user and ask                      |
-| `Failed to connect to user scope bus`                   | No systemd user session                                     | Sandbox rule: ask the user                 |
+| Message                                      | Cause                                                     | Action                                                                                           |
+| -------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `… is not set. See env.example.`             | The settings are not loaded                               | Load `env.example` as above                                                                      |
+| `Another test run is using the database …`   | A run of this branch is active                            | Wait for it. PostgreSQL frees the name when that run ends or dies                                |
+| `The tests need one password for all four …` | The server uses other passwords than `env.example`        | Ask the user                                                                                     |
+| `connection refused`, `server closed the …`  | The server is not running                                 | See above                                                                                        |
+| `password authentication failed`             | The data volume was made with other passwords             | Tell the user. Only `down -v` and a new start change them, and that deletes the development data |
+| `role "migrator" does not exist`             | The data volume is older than the roles                   | As above                                                                                         |
+| `Cannot start PostgreSQL`                    | pytest was started directly and found no container engine | Use `scripts.run_tests`                                                                          |
 
-## Limits
+## Without the development server
 
-- `$XDG_RUNTIME_DIR/pwk` must be read-write in the sandbox and visible to the
-  container engine at the same path. Check with a write probe before a long run.
-- A socket path is limited to 107 bytes. The run directory name is short, so
-  this only matters if `XDG_RUNTIME_DIR` is unusually long.
-- `/tmp` is not shared with the container engine, so the fixture does not use
-  it.
+If `PROZESSWERK_TEST_DATABASE_URL` is not set, `uv run pytest` starts its own
+PostgreSQL container. CI does that. See
+[repository setup](../../../docs/repository-setup.md#run-the-tests-in-a-container).

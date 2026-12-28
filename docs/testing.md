@@ -6,9 +6,8 @@ example process is a golden record that can be reviewed.
 
 ## Principles
 
-- **Real database.** Tests run against PostgreSQL in a container. No mocks of
-  the database, and no SQLite stand-in. The transactional guarantees are the
-  thing under test.
+- **Real database.** Tests run against PostgreSQL. No mocks of the database, and
+  no SQLite stand-in. The transactional guarantees are the thing under test.
 - **Deterministic time.** Tests inject a clock. Nothing sleeps. A timer or
   deadline is fired by advancing the clock.
 - **No live services.** The identity provider is a mock with a generated JWKS
@@ -44,17 +43,16 @@ Pure logic includes:
 
 ### Integration
 
-Against PostgreSQL, through the application's service layer. The tests start a
-PostgreSQL container with testcontainers. The server listens on a Unix socket in
-`/pwk`, so no host port is published. If the engine's socket is not the default,
-set `DOCKER_HOST`. If the engine cannot run the Ryuk clean-up container, set
-`TESTCONTAINERS_RYUK_DISABLED=true`.
+Against PostgreSQL, through the application's service layer. During development,
+`scripts.run_tests` gives each branch a
+[temporary database](repository-setup.md#run-the-tests) on the development
+server. In CI, the tests start a PostgreSQL container with testcontainers. The
+server listens on a Unix socket in `/pwk`, so no host port is published. If the
+engine's socket is not the default, set `DOCKER_HOST`. If the engine cannot run
+the Ryuk clean-up container, set `TESTCONTAINERS_RYUK_DISABLED=true`.
 
 Without Ryuk, a test run that is killed can leave its container behind. Remove
 it with `docker rm -f`.
-
-Without containers, set `PROZESSWERK_TEST_DATABASE_URL` to use the
-[development database server](repository-setup.md#use-the-development-database-server).
 
 The integration tests check:
 

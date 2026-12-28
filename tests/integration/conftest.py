@@ -6,7 +6,10 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import Connection, Engine, create_engine
+from sqlalchemy.engine import make_url
 from sqlmodel import Session
+
+from tests.conftest import EXTERNAL_DATABASE_URL
 
 
 @pytest.fixture
@@ -26,7 +29,15 @@ def app_database(postgres: Engine, monkeypatch: pytest.MonkeyPatch) -> Iterator[
         name = f"{postgres.url.database}_app"
         # A crashed test can leave this behind. It must not block the next one.
         admin.exec_driver_sql(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)")
-        admin.exec_driver_sql(f"CREATE DATABASE {name} OWNER prozesswerk_owner")
+        # A copy of the migrated database is faster than all migrations again.
+        template = (
+            f" TEMPLATE {make_url(EXTERNAL_DATABASE_URL).database}"
+            if EXTERNAL_DATABASE_URL
+            else ""
+        )
+        admin.exec_driver_sql(
+            f"CREATE DATABASE {name} OWNER prozesswerk_owner{template}"
+        )
         url = postgres.url.set(database=name)
         engine = create_engine(url.set(username="runtime"), hide_parameters=True)
         try:

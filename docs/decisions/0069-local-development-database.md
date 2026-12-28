@@ -36,3 +36,6 @@ development containers need a reset to use the new name.
 - 2026-12-28: The settings are in `env.example`, which replaces
   `deploy/dev-server.env`. `scripts.migrate` runs the migrations. Compose no
   longer does.
+- 2026-12-28: `scripts.run_tests` creates a test database for each branch on
+  this server, migrates it and drops it. The fixtures no longer look for
+  databases of crashed runs.

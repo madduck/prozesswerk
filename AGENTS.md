@@ -148,11 +148,13 @@ bound. Changing it requires updating `docs/auth.md` and this file together.
 
 - Use test-driven development for behavioural changes and bug fixes. Assert on
   observable behaviour. Keep fixtures deterministic.
-- Run relevant tests during development, then the full suite:
+- Run relevant tests during development, then the full suite. Load the settings
+  of the development database first:
 
   ```sh
   uv run pre-commit run --all-files
-  uv run pytest --cov-fail-under=100
+  set -a; . ./env.example; set +a
+  uv run --locked python -m scripts.run_tests --cov-fail-under=100
   ```
 
 - Maintain 100% statement and branch coverage. Justify each exclusion
@@ -160,13 +162,14 @@ bound. Changing it requires updating `docs/auth.md` and this file together.
 - Auth changes need tests for the cases listed in `docs/auth.md`. Use a mock
   OIDC provider with a generated JWKS key. Never test against a live IdP.
 - Run the migration tests after any model change.
-- Database tests start PostgreSQL 17 in a container and connect over a Unix
-  socket in `/pwk`, so no host port is published. Follow the `database-tests`
-  skill in `.agents/skills/`. In a sandbox, do not start, stop or restart the
-  container engine or its service. If its socket is missing or fails, run the
-  database tests at once against the development server on port 15433 (skill
-  step 1a). Do not ask the user to start the engine first. Do not stop or remove
-  containers you did not start.
+- Follow the `database-tests` skill in `.agents/skills/` for every test run that
+  needs a database. `scripts.run_tests` creates a temporary database for the
+  project and the branch, runs all migrations, runs the tests and drops the
+  database. CI runs `uv run pytest`, which starts a container instead.
+- In a sandbox, do not start, stop or restart the container engine or its
+  service. If the development database does not answer, tell the user and report
+  the database tests as not run. Do not stop or remove containers you did not
+  start.
 - The development database on port 15433 belongs to the agent. It runs from
   `deploy/compose.dev.yaml`, with the settings in `env.example`. The agent may
   delete its data with `down -v`, start it, migrate it, and seed it. Load the
@@ -179,11 +182,8 @@ bound. Changing it requires updating `docs/auth.md` and this file together.
 - Do not write passwords or other secrets to disk, including under `.dev/`.
   Compose and the scripts read them from the environment only. `env.example`
   holds public development defaults, never a real secret.
-- `PROZESSWERK_TEST_DATABASE_URL` makes the database tests use an existing
-  PostgreSQL server instead of a container. It is for development only and must
-  not be set in CI. The agent may set it to the development server on port 15433
-  in a sandbox. Build the URL in the shell from `PROZESSWERK_DB_ADMIN_PASSWORD`
-  (default `changeme`), and never print or log it.
+- Only `scripts.run_tests` sets `PROZESSWERK_TEST_DATABASE_URL`. Do not set it
+  by hand or in CI, and never print or log it.
 - Every other PostgreSQL server, including port 15432, is outside the agent's
   control. Do not start, stop, reset, or reconfigure it, and do not change its
   ports or data. If a step needs anything from it, stop and ask the user.

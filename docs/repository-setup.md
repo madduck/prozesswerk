@@ -110,6 +110,28 @@ printing the input values.
 
 ## Run the tests
 
+Start the development server and load `env.example`, as for the
+[example team](#run-the-example-team). It needs no migration and no example
+data. Then run:
+
+```sh
+uv run --locked python -m scripts.run_tests --cov-fail-under=100
+```
+
+The script creates a database for the current branch, runs all migrations,
+passes its arguments to pytest and drops the database. It does not touch
+`prozesswerk_dev`. Different branches can run at the same time. A second run of
+the same branch refuses to start. If a run is killed, the next run of that
+branch removes its databases.
+
+The tests also log in as `runtime`, `migrator` and `reader`, so all four
+passwords of the server must be the same, as they are in `env.example`.
+
+### Run the tests in a container
+
+CI uses a container for each run instead. `uv run pytest` does this when
+`PROZESSWERK_TEST_DATABASE_URL` is not set.
+
 Testcontainers needs a Docker-compatible API and the PostgreSQL 17 image
 `docker.io/library/postgres:17`. The database fixture listens on a Unix socket
 in `$XDG_RUNTIME_DIR/pwk`, which must be bind-mounted into the sandbox at the
@@ -138,28 +160,11 @@ was killed. Without it, a killed run can leave its container behind. Find such a
 container with `docker ps --filter label=org.testcontainers=true` and remove it
 with `docker rm -f ID`.
 
-### Use the development database server
-
-If you cannot start containers, run the tests on the development server instead.
-Run this from the repository root:
-
-```sh
-PROZESSWERK_TEST_DATABASE_URL="postgresql+psycopg://postgres:${PROZESSWERK_DB_ADMIN_PASSWORD:-changeme}@127.0.0.1:15433/postgres" \
-  uv run pytest --cov-fail-under=100
-```
-
-The URL must name a superuser. The tests also log in as the `runtime`,
-`migrator` and `reader` roles. Set only `PROZESSWERK_DB_ADMIN_PASSWORD`, or
-nothing, so that every role shares the superuser's password. Each run creates
-its own databases and does not touch `prozesswerk_dev`. It also removes
-databases left by runs that crashed. Do not set this variable in CI.
-
 ### Sandboxed agents
 
 An agent working in a sandbox most likely cannot control the container engine's
-service, and must not try to. Do not start, stop or restart it. If its socket
-exists, use it. If it does not, use the development database server as described
-above.
+service, and must not try to. Do not start, stop or restart it. Use the
+development server as described above.
 
 Before committing, follow the [contributor instructions](../AGENTS.md) and
 [review the README](testing.md#readme-review). See [operations](operations.md)
