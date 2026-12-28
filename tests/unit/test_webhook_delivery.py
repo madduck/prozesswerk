@@ -8,6 +8,7 @@ import pytest
 
 from prozesswerk.db.runs import Event
 from prozesswerk.notifications.delivery import envelope, sign
+from prozesswerk.queue.worker import _reason
 
 # The secret decodes to 32 bytes of "k". The expected value is HMAC-SHA256 over
 # "msg_1.1767000000." followed by the body, computed outside this code.
@@ -27,6 +28,22 @@ def test_signature_changes_with_the_timestamp_and_the_body() -> None:
     assert sign(_SECRET, "msg_1", 1767000000, b"{}") != sign(
         _SECRET, "msg_1", 1767000000, b"{ }"
     )
+
+
+@pytest.mark.parametrize(
+    ("error_class", "text"),
+    [
+        ("http_401", "the receiver rejected the credentials (HTTP 401)"),
+        ("http_403", "the receiver rejected the credentials (HTTP 403)"),
+        ("http_410", "the receiver answered with HTTP 410"),
+        ("transport", "the connection failed"),
+        ("dns", "the host name did not resolve"),
+        ("unsafe_target", "the host does not resolve only to public addresses"),
+        ("secret", "a stored secret cannot be opened"),
+    ],
+)
+def test_each_failure_class_has_a_reason_text(error_class: str, text: str) -> None:
+    assert _reason(error_class) == text
 
 
 @pytest.mark.parametrize("kind", ["RunReverted", "RevertUndone", "RunCancelled"])

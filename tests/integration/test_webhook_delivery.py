@@ -481,6 +481,43 @@ def test_consumer_delivers_queued_events(app_database: Engine) -> None:
     assert len(seen) == 1
 
 
+@pytest.mark.story("US-NTF-03")
+def test_consumer_logs_a_rejected_delivery_without_a_traceback(
+    app_database: Engine, caplog: pytest.LogCaptureFixture
+) -> None:
+    row_id = _queue_row(app_database)
+    url = app_database.url.set(drivername="postgresql").render_as_string(
+        hide_password=False
+    )
+    deliver_one = partial(
+        deliver,
+        app_database,
+        KEYS,
+        _transport([], status=401),
+        _resolver({"example.org": [_PUBLIC]}),
+        _clock,
+    )
+
+    async def exercise() -> None:
+        stop = asyncio.Event()
+        consumer = asyncio.create_task(serve(url, deliver_one, stop))
+        for _ in range(100):
+            await asyncio.sleep(0.1)
+            if _row(app_database, row_id).status != "pending":
+                break
+        stop.set()
+        await consumer
+
+    with caplog.at_level(logging.ERROR):
+        asyncio.run(exercise())
+    assert _row(app_database, row_id).status == "failed"
+    errors = [record for record in caplog.records if record.levelno >= logging.ERROR]
+    assert len(errors) == 1
+    assert "HTTP 401" in errors[0].getMessage()
+    assert errors[0].exc_info is None
+    assert "Traceback" not in caplog.text
+
+
 @pytest.mark.parametrize("ring", ["none", "federation", "secrets"])
 def test_server_starts_webhook_features_only_with_the_secrets_ring(
     app_database: Engine,
