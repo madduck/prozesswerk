@@ -120,7 +120,7 @@ rebuildable from events.
 | `head_seq`      | integer                                                                    | Sequence number of the last event. Used to order writes (see below).                                                                                                      |
 | `started_at`    | timestamptz                                                                |                                                                                                                                                                           |
 | `kickoff_ref`   | uuid, nullable, references `data_record`                                   | Kickoff data, if the start form was used (ADR-0079). Set once, in the start transaction.                                                                                  |
-| `completed_at`  | timestamptz, nullable                                                      | Planned: cleared when a completed run is reopened (ADR-0038). The history stays in the events.                                                                            |
+| `completed_at`  | timestamptz, nullable                                                      | Cleared when a completed run is reopened (ADR-0038). The history stays in the events.                                                                                     |
 
 Planned constraint: `park_reason` is null unless `status = 'parked'`.
 
@@ -196,9 +196,8 @@ The version returned for a deployment key.
 
 ## 2. Activations and completion
 
-Each activation tracks the work required for one step. Planned: if the step
-calls for a vote, the activation also holds its single voting round (ADR-0044,
-ADR-0062).
+Each activation tracks the work required for one step. If the step calls for a
+vote, the activation also holds its single voting round (ADR-0044, ADR-0062).
 
 ### run_appointee
 
@@ -364,8 +363,8 @@ Constraints:
 
 - Resolved: an actor’s own submission repeats `actor_id` in `submitted_by_id`.
   The constraint keeps it honest, and queries stay simple.
-- Resolved (planned): a task inherits the activation's deadline. It has no
-  column of its own.
+- Resolved: a task inherits the activation's deadline. It has no column of its
+  own.
 
 ## 4. Data records
 
@@ -397,10 +396,9 @@ can rely on the record existing unless it has been redacted.
   with no values writes no record. `task.data_ref` points to it. Planned: the
   collated output of a step is the map of its `count` rows' records, keyed by
   actor id, sorted by actor id (ADR-0018).
-- **Prefill (planned).** The latest submission of the same actor for the same
-  step in the previous activation: join `task` to `activation` on `step_id`,
-  filtered to the actor and the most recent `activated_at` before the current
-  activation (ADR-0037).
+- **Prefill.** The latest submission of the same actor for the same step that a
+  revert or a handover set aside. Showing a task returns it as `previous`
+  (ADR-0037, ADR-0124).
 - **Service results (planned).** `service_attempt.result_ref` points to the
   record. Replay uses the recorded result and never calls the tool again.
 - **Kickoff.** `run.kickoff_ref` points to the kickoff record

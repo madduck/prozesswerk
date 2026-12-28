@@ -12,25 +12,23 @@ on, how the engine records it, and how it recovers when things fail.
 Prozesswerk coordinates dependent work (ADR-0062). Think of a shared to-do list.
 A writer delivers a draft. An editor checks it. An illustrator and a typesetter
 can then work in parallel. Publication waits for both deliverables. Nobody has
-to vote. Planned: a process can also organise a vote when a team needs a
-decision.
+to vote. A process can also organise a vote when a team needs a decision.
 
 ## Vocabulary
 
 The engine has its own fixed vocabulary, and each process supplies the words
 people read (ADR-0051).
 
-- **Engine vocabulary:** submission codes `count` (today), and planned `note`
-  and `veto`; outcomes `ok` and `veto` (today), and planned `expired`, `forced`,
-  and for services `ok` and `exhausted`; event type names. These are codes, part
-  of the API contract, and never shown as text.
+- **Engine vocabulary:** submission codes `count`, `note` and `veto`; outcomes
+  `ok`, `veto` and `expired` (today), and planned `forced`, and for services
+  `ok` and `exhausted`; event type names. These are codes, part of the API
+  contract, and never shown as text.
 - **Process vocabulary:** action labels, titles, and planned choice labels and
   outcome labels and planned email text, all declared in the bundle.
 
 For example, `<pw:label action="Submit draft" done="Draft submitted"/>` names an
 action and its result. Submitting the draft counts as work done. It does not
-mean the writer approved the draft. Planned: the bundle supplies voting choices
-only when the step calls for a vote.
+mean the writer approved the draft.
 
 ## Principles
 
@@ -41,8 +39,9 @@ only when the step calls for a vote.
 - Definitions are immutable. A run keeps the definition it started with.
 - The event log is the source of truth. Current state is a fold over it, and
   replaying the same definition and events yields the same state.
-- The engine runs unattended. No step waits for an administrator. Planned:
-  failures are retried, escalated, or routed by rules in the definition.
+- The engine runs unattended. No step waits for an administrator. Overdue work
+  goes to other people or ends, as the definition says (ADR-0131). Planned:
+  failures of service tasks are retried or routed.
 
 ## Concepts
 
@@ -60,7 +59,7 @@ only when the step calls for a vote.
   (ADR-0047).
 - **Submission:** an actor’s response, including any requested deliverable.
 - **Completion rule:** what must be done before the step can finish.
-- **Round (planned):** the part of a voting step in which actors can cast votes.
+- **Round:** the part of a voting step in which actors can cast votes.
 - **Event:** an immutable record of something that happened.
 
 ## Definitions
@@ -194,7 +193,7 @@ first step: extensions, references, forms and expressions still need semantic
 validation.
 
 SpiffWorkflow supports roughly two dozen element types, plus loops, subprocesses
-and events. The parser knows seven node types. Deployment accepts four of them
+and events. The parser knows seven node types. Deployment accepts six of them
 today (`startEvent`, `endEvent`, `userTask`, `boundaryEvent`, `parallelGateway`
 and `exclusiveGateway`), plus `sequenceFlow`. The other rows are planned:
 
@@ -414,7 +413,7 @@ one vote in that round.
 - A second vote from the same actor in the same round is rejected.
 - Planned: a proxy vote (below) is an approval attributed to the actor, with the
   owner recorded as submitter.
-- The close reason is `quorum`, `answered` or `manual_close` or `deadline`.
+- The close reason is `quorum`, `answered`, `manual_close` or `deadline`.
   Planned: a forced advance.
 - When the round closes, any block makes the outcome `veto`. Otherwise it is
   `ok` with quorum, and `expired` without.
@@ -470,8 +469,8 @@ done before, `stuck_join` for a parallel gateway that could wait for ever,
 gateway, and `too_many_routes` for more than 64 ways through the process.
 
 Planned: only the owner can terminate a run unless the current step explicitly
-offers `terminate` to its actors. Planned: a step can offer `escalate` directly
-or trigger escalation on a timer (ADR-0029).
+offers `terminate` to its actors. Planned: a step can offer `escalate` to its
+actors (ADR-0029). Escalation by a due date is built (see Escalation).
 
 | Task           | Outcomes                                                                                                                                                                      |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -772,7 +771,8 @@ A parked run is not failed. Its state is `Parked`, with one of these reasons:
 The next scheduled attempt is recorded as `RetryScheduled` in the event log. The
 next attempt is enqueued in the same transaction that records the retry, so an
 active run always has a pending job. Pruning finished jobs therefore cannot
-strand a run. No sweeper is needed (ADR-0030).
+strand a run. No sweeper is needed (ADR-0030). Due dates are different: they
+have no job. The server looks for overdue steps itself (ADR-0131).
 
 ### Job queue
 

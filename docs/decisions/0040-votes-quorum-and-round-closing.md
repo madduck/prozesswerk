@@ -40,6 +40,8 @@ default is not allowed, so a step that must allow blocking says so.
 
 ## History
 
+- 2026-12-28: A deadline can close a round (ADR-0132). Forced advance and owner
+  proxy votes are still not built.
 - 2026-12-27: Abstaining and closing by hand are built. Amended by ADR-0129:
   `pw:note` allows abstentions.
 - 2026-12-26: Blocks are built. Amended by ADR-0127: a round also closes when

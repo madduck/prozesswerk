@@ -35,17 +35,16 @@ as "Sign off" or "Raise a concern". Each choice has an engine behaviour:
 `count`, `note` or `veto`. Declared with `pw:choice`.
 
 **Closing.** Ending an activation. On a voting step, this ends the voting phase.
-A round closes by quorum (for auto-advancing steps) when everyone has answered,
-or when a named person closes it (`pw:close`). A due date can close work and
-votes too. Planned: by a forced override. A veto does not close a round.
-Recorded as `ActivationClosed`.
+A round closes by quorum, when everyone has answered, or when a named person
+closes it (`pw:close`). A due date can close work and votes too. Planned: by a
+forced override. A veto does not close a round. Recorded as `ActivationClosed`.
 
 **Completion rule.** How much work the step requires: one person, anyone in a
 group, everyone or a specified number of people. Separate parallel steps have
 separate rules.
 
 **Count.** The submission code `count` records work done today. In a voting
-round (planned), it contributes to quorum.
+round, it contributes to quorum.
 
 **Deliverable.** Work a step produces for a later step or as the result of the
 run.
@@ -130,9 +129,9 @@ source of truth (ADR-0013).
 **Proxy vote (planned).** A choice cast by the process owner for an actor who is
 unavailable, with a required reason. Recorded with both names (ADR-0041).
 
-**Quorum (planned).** The number of `count` votes that completes an
-auto-advancing round. Written as a CEL expression: `one`, `majority`, `all`,
-`count(n)`, `percent(p)`, `min(a, b)` (ADR-0016, ADR-0040).
+**Quorum.** The number of `count` votes that approves a step, and that ends a
+round which closes by itself. Written as `one`, `majority`, `all`, `count(n)` or
+`percent(p)` (ADR-0016, ADR-0040). Planned: CEL expressions such as `min(a, b)`.
 
 **Reassignment (planned).** Changing the actors on an open task. Only declared
 participants may be added (ADR-0052).
@@ -155,8 +154,8 @@ revert may not pass an irreversible step (ADR-0039).
 **Revert.** Moving a run back to an earlier user task. The target and all that
 follow from it are set aside, and the target opens a new activation (ADR-0038).
 
-**Round (planned).** The voting phase of a voting step. Other steps have no
-round. The activation holds the round’s state (ADR-0044).
+**Round.** The voting phase of a voting step. Other steps have no round. The
+activation holds the round’s state (ADR-0044).
 
 **Run.** One execution of a definition, started by a starter. Runs are the thing
 people follow and the thing audit reads (ADR-0013).
@@ -197,8 +196,8 @@ activation. It records that actor’s progress and submission (ADR-0017).
 round closes, any veto makes the outcome `veto` (ADR-0040). Also the engine
 behaviour of such a choice, `veto`.
 
-**Vote (planned).** A choice cast in a voting round. Doing work or signing off
-on behalf of a group does not by itself constitute a vote (ADR-0062).
+**Vote.** A choice cast in a voting round. Doing work or signing off on behalf
+of a group does not by itself constitute a vote (ADR-0062).
 
 **Webhook.** An endpoint of the deployment, with its URL and secrets.
 Definitions refer to it by name and can share it (ADR-0112).

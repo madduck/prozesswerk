@@ -18,7 +18,8 @@ the outcome in the relevant ADR or spec.
 - **Paths by form values (US-RUN-07).** Such as a second signature above an
   amount. The engine cannot read stored values (ADR-0024). One way is to
   evaluate each condition when the form is submitted, and to record only the
-  result. Trigger: after voting is built (ADR-0127).
+  result. Voting and escalation are built, so this is the next large gap. It
+  needs its own design first.
 - **Early visibility per step (ADR-0106).** The declared participant of a step
   is stored per participant, not per step. A participant reused by a later step
   stops making the run visible once its first step opens. Trigger: a process
@@ -41,47 +42,30 @@ the outcome in the relevant ADR or spec.
   service must verify engine tokens.
 - **Multi-tenancy.** One engine per organisation (ADR-0034). Trigger: the number
   of organisations makes separate deployments unmanageable.
-- **CEL option A: wire the library into the engine.** Add `cel-expr-python` and
-  `protobuf`, and verify the depth check (ADR-0056). The first voting cut uses
-  built-in quorum names, checked at deploy, and does not wire the library in.
+- **CEL option A: wire the library into the engine.** `cel-expr-python` is a
+  dependency, but only probes use it. Add `protobuf` and verify the depth check
+  (ADR-0056). The rules for votes and work are built in and checked at deploy.
   Trigger: a designer needs a custom expression.
-- **Escalation strategy catalogue.** Pending (ADR-0022). Trigger: the first
-  process that needs an escalation the catalogue does not cover. Owner: whoever
-  runs the processes.
-- **Multiple strategies per timer.** Not specified (ADR-0022).
 - **Voting-based rejection.** Not in this version (ADR-0018).
-- **Loops and retry budgets.** Not in the subset. Trigger: a process needs a
-  bounded retry of a user task. Revisit the loop guard then.
+- **Retry budgets for people.** A path without approval can lead back as often
+  as people take it (ADR-0127). Only escalation has a limit: each strategy
+  applies once in a run (ADR-0131). Trigger: a process needs a limit on how
+  often work goes back.
 - **Other notification channels.** Email and webhooks only (ADR-0023). Trigger:
   a channel is needed that a webhook cannot serve.
 - **Horizontal scaling.** Single worker (ADR-0025). Trigger: sustained queue
   backlog or the availability target being missed.
 
-## Requested by the UI (Werkbank wishlist)
-
-- **Escalation in views.** Interfaces can show what is overdue, but not what the
-  engine did about it. Trigger: escalation is built, after the ADR-0022 strategy
-  catalogue. Decide whether actors see that a step escalated. A reassignment or
-  route already shows in `waiting_on` and the active steps, but only event
-  readers see `EscalationFired`.
-
-## Resolved while walking stories
-
-- Deployment groups are `Designers` and `Administrators` (ADR-0035).
-- A first step always has an actor, so a first step never parks (ADR-0036).
-
-## Resolved while walking stories
-
-- Reopening completed runs is allowed (ADR-0038).
-- The starter may revert the immediately preceding step in either capacity
-  (ADR-0038).
-- Service tasks that cannot be repeated are marked `pw:reversible="false"`, and
-  reverts past them are refused (ADR-0039).
-
-## Open: escalation and webhooks
+## Deferred from escalation (ADR-0131, ADR-0132)
 
 - **More strategies (ADR-0131).** Reminders, adding people, and escalating by
   hand are not built. Trigger: a process that needs one.
+- **Extending a due date.** Nobody can move the due date of an open step.
+  Sending the run back does not help, because the step keeps its date. Trigger:
+  the first person who needs more time.
+- **Live test of a vote that runs out.** The engine tests cover it with an
+  injected clock. Werkbank has a live test for handing a step over, but none for
+  a vote. Trigger: a fault that only shows in a running server.
 
 ## Deferred from the webhook slice (ADR-0093)
 
@@ -142,19 +126,6 @@ the outcome in the relevant ADR or spec.
   does the round carry over unchanged, or close and reopen on the same step with
   prefill?
 
-## Quick pass, closed
-
-- Reassignment and system-level actions were missing from the event model. Now
-  covered by `TaskReassigned` and the system log (ADR-0043).
-
-## Resolved while walking stories
-
-- Session revocation endpoint added (ADR-0046), superseding ADR-0008.
-
-## Resolved while walking stories
-
-- The engine knows no UI (ADR-0047). Interface links are out of this spec.
-
 ## Interface spec (separate, later)
 
 - How interfaces are reached: the forwarding idea from earlier (`/api/v1/ui/...`
@@ -175,36 +146,6 @@ the outcome in the relevant ADR or spec.
   HTML renderer, a sanitiser, a text part for `multipart/alternative`, and
   whether placeholder values are escaped before rendering. Without the last
   point, a value containing markup could change the email's structure.
-
-## Resolved
-
-- Late group joiners do not see open steps. Membership is frozen at activation,
-  which keeps quorum fixed (ADR-0017). Confirmed.
-
-- `pw:veto` is not allowed by default (ADR-0040). Confirmed.
-- Notification rows are kept and prunable by an administrator at any time
-  (ADR-0050).
-
-## Resolved
-
-- Header injection is handled by folding, not refusal (threat model T-17).
-- `pw:proxy ownerAsActor` is configurable, default `forbid` (threat model T-04).
-- No notification rate limit for now (threat model T-24). Revisit if a flood
-  happens.
-- Audit against database administrators is not a current priority (threat model
-  T-28).
-
-## From the threat model
-
-- Threat model decisions: T-04 (owner as actor), T-24 (notification rate limit),
-  T-28 (audit trail against database administrators), T-20 (kickoff opt-in).
-- Controls the specs did not yet state: header-injection refusal, no redirects
-  on webhook delivery, entity-safe BPMN parsing, request size limits.
-
-## Resolved
-
-- Kickoff, reassignment and visibility are limited to the definition's declared
-  actors (ADR-0052).
 
 ## PostgreSQL-specific features to watch (ADR-0053)
 
@@ -234,8 +175,12 @@ the outcome in the relevant ADR or spec.
   state after acquiring the lock under `READ COMMITTED`.
 - `prozesswerk.processes.notices` uses `pg_notify` and `LISTEN` with a dedicated
   psycopg connection for change notices (ADR-0072).
-- `prozesswerk.db.runs` uses PostgreSQL JSONB and partial unique indexes for
-  open activations and live tasks. Migration `0014` locks the run table before
+- `prozesswerk.processes.escalation` sets `statement_timeout` for each step, and
+  `prozesswerk.processes.execution` skips runs that are locked (`SKIP LOCKED`)
+  when it escalates (ADR-0131).
+- `prozesswerk.db.runs` uses PostgreSQL JSONB, partial indexes for open
+  activations, live tasks and due dates, and an array with a GIN index for the
+  people who may close a vote. Migration `0014` locks the run table before
   checking that a downgrade can safely remove it.
 - `prozesswerk.db.definitions` uses `UNIQUE NULLS NOT DISTINCT` for start rules
   in migration `0012`. The runtime role can read and insert definition records
@@ -311,16 +256,20 @@ the outcome in the relevant ADR or spec.
   a test (ADR-0059).
 
 - **Checklist limits.** Before production use, add parking for an empty
-  downstream actor set. The current command rolls back instead. Before adding
-  multiple submissions per step, distinguish their results in the deliverables
-  response. Checklist replay compares projections without reading form values.
-  Include deployment and command receipts in scheduled cleanup.
+  downstream actor set. The current command rolls back instead. If an overdue
+  step cannot end for that reason, it stays open and takes no answers, and only
+  the log says so (ADR-0131). Before adding multiple submissions per step,
+  distinguish their results in the deliverables response. Checklist replay
+  compares projections without reading form values. Include deployment and
+  command receipts in scheduled cleanup.
 - **Form safety.** Before accepting untrusted bundles, bound schema evaluation
   cost, including regular expressions and repeated references. Before exposing
   submissions, set request limits (T-07) and check date and time zone formats
   across the API and UI (ADR-0032).
-- **Termination and escalation.** Before implementing them, settle the syntax
-  and audit events for those outcomes (ADR-0029).
+- **Ending or escalating by hand.** People cannot do either from a task. Before
+  implementing `terminate` and `escalate`, settle the syntax and audit events
+  for those outcomes (ADR-0029). Escalation by a due date is separate and built
+  (ADR-0131).
 - **Worker fairness.** If long chains of automatic transitions delay other runs,
   measure the delay and evaluate a replenishing per-run budget at committed
   transition boundaries (ADR-0056).
@@ -338,24 +287,16 @@ the outcome in the relevant ADR or spec.
   text by `user.locale`, which nothing in the engine reads yet (ADR-0118).
 - **Engine codes in event names.** Resolved: the API stays in English, including
   event type names (ADR-0051).
-- **Voting scenarios for UI test data.** Need a second small bundle with
-  `pw:quorum`. The team example has no voting. Ask the owner before writing the
-  bundle.
-- **Vote in the finance example.** The example's spec step 4 (everyone's
-  thumbs-up) is left out. Quorum and `pw:quorum` are not built (ADR-0040).
-  Trigger: voting is built. The vote then uses `count`, and the example README
-  lists it.
-- **Several bundles for human UI testing.** Load more than one process
-  definition so people can click through different processes. Not a priority. No
-  design yet.
+- **Several bundles for human UI testing.** `scripts.db` loads only the team
+  sign-off. The other folders in `examples/` show votes, blocks, due dates and
+  escalation, but someone has to deploy them. Not a priority.
 
 ## Bridges we will cross later
 
 - **Process editor.** Built in Werkbank (ADR-0033, ADR-0107, ADR-0108). Open:
-  - US-DIS-03 stays pending. It needs errors for unrouted outcomes, and the
-    engine has no outcomes yet. Trigger: conditional routing (ADR-0029).
-- **Lower-level data model decisions.** Exact table definitions are part of the
-  data model spec, not yet written.
+  - US-DIS-03 stays pending in the engine. Unrouted outcomes are refused, and
+    Werkbank shows them on the diagram (ADR-0127). What is missing is a test
+    here that carries the story marker.
 
 ## Files in submissions (superseded)
 

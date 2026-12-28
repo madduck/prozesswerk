@@ -12,8 +12,8 @@ for the tests. This plan proposes an order of work. The decisions in
 2. **Completion.** Prove that the team can finish the checklist without voting
    (ADR-0062). Test any-member assignment separately from a parallel join. A
    different group name must work without engine changes. Test votes, vetoes and
-   confirmation separately. Before implementing voting, decide how a round can
-   finish if everyone submits a non-counting choice.
+   confirmation separately. A round also ends when everyone has answered
+   (ADR-0127).
 3. **Person participants.** A username identifies a local account, but an OIDC
    subject is unique only within its issuer. Resolve an explicitly scoped
    identity to a stable engine user ID at deployment. Treat the example’s bare
@@ -38,10 +38,11 @@ for the tests. This plan proposes an order of work. The decisions in
    exact loopback port. This keeps provider credentials out of the CLI.
 2. **Queue health.** ADR-0030 assumes every active run has a pending job. A run
    can wait for Jane without a deadline after all notifications finish. That
-   state needs no worker. I recommend checking outstanding scheduled work
-   against jobs, not checking every active run. Review US-SVC-05 before changing
-   the command. The worker recovery probe verifies redelivery of an existing
-   job, not whether a job should exist.
+   state needs no worker. A step with a due date has no job either (ADR-0131). I
+   recommend checking outstanding scheduled work against jobs, not checking
+   every active run. Review US-SVC-05 before changing the command. The worker
+   recovery probe verifies redelivery of an existing job, not whether a job
+   should exist.
 3. **Account deactivation.** Done (ADR-0077).
 4. **Maintenance.** Approve a separate cleanup role with narrow permissions to
    remove expired credentials, sessions, counters and receipts. Avoid giving the
@@ -73,11 +74,13 @@ for the tests. This plan proposes an order of work. The decisions in
    replay now compares run, activation and task rows with the pinned definition
    and recorded events. Keep clock, network and directory reads out of replay.
    Test redaction and database grants here (US-AUD-01–05).
-5. **Extend rounds and recovery.** Write golden runs 2–8 and 13–16 from
-   `testing.md` before implementing each behaviour. Include confirmation, proxy
-   restrictions, veto, forced advance, reassignment, late membership, timers,
-   reverts and irreversible steps. Check that the actor set stays fixed for each
-   activation. Test new activation IDs after a revert.
+5. **Extend rounds and recovery.** Majorities, blocks, abstentions, closing by
+   hand, reverts, escalation and due dates of votes are in place (ADR-0124 to
+   ADR-0132). Write golden runs 5, 6, 8, 13, 15 and 16 from `testing.md` before
+   implementing each behaviour: owner proxy votes, forced advance, irreversible
+   steps, routing on data, reassignment and late membership. Check that the
+   actor set stays fixed for each activation. Test new activation IDs after a
+   revert.
 6. **Exercise workers and delivery.** Cover US-SVC-01–07 and US-NTF-01–06 with
    the corresponding design stories. Run golden cases 9–12. Stop a worker
    between a service call and its recorded result. Require reconciliation

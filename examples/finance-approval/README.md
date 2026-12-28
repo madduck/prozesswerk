@@ -1,8 +1,7 @@
 # Finance approval: the process bundle
 
-This folder holds the process: `bundle/process.bpmn`. It is a partial sample.
-The engine cannot yet express some of the spec, so those parts are left out. The
-list below says what is missing and why.
+This folder holds the process: `bundle/process.bpmn`. It is a partial sample. It
+leaves out parts of the spec. The list below says which.
 
 ## What the bundle does
 
@@ -25,14 +24,13 @@ list below says what is missing and why.
 
 ## What is not in the bundle
 
-The engine cannot express these parts today. This sample does not add engine
-features to work around them.
-
-- **Majority, notes, proxy votes, manual close and expiry.** Not built. A vote
-  can be blocked, as in the
-  [proposal review example](../proposal-review/README.md), but this bundle does
-  not use that. The vote in this bundle uses only `count` and `all` (ADR-0040).
-  The spec's other voting rules stay planned.
+- **Other voting rules.** The vote in this bundle uses only `count` and `all`
+  (ADR-0040). The engine can do more. The
+  [proposal review example](../proposal-review/README.md) shows a vote that can
+  be blocked. The [committee decision example](../committee-decision/README.md)
+  shows a majority, abstentions, a named person who closes the vote, and a due
+  date.
+- **Proxy votes by the owner.** Not built (ADR-0041).
 
 ## Create the group and run the sample
 

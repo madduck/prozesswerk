@@ -107,7 +107,8 @@ Golden runs to write first, from the specs:
 
 1. **Team sign-off** (US-RUN-13): written in
    `tests/golden/test_team_signoff.py`.
-2. **Majority quorum:** five actors, completion on the third `count`.
+2. **Majority quorum:** five actors, completion on the third `count`. Covered by
+   `tests/integration/test_majority.py`.
 3. **Confirmation after quorum** (US-RUN-10): written in
    `tests/golden/test_committee_decision.py`.
 4. **Veto at close** (US-RUN-29): written in
@@ -128,6 +129,8 @@ Golden runs to write first, from the specs:
     `OutcomeUnknown`; reconciliation supplies the result.
 13. **Routing with no route:** the run parks with `NoRouteAvailable`.
 14. **Escalation** (US-DES-04): written in `tests/golden/test_expense_claim.py`.
+    Due dates that close a vote are in
+    `tests/golden/test_committee_decision.py`.
 15. **Reassignment:** an actor outside the declared set is refused.
 16. **Late joiner:** a person added to a group after a step opened is not added
     to that step.

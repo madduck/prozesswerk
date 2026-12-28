@@ -17,9 +17,9 @@ watched. Decisions are listed at the end.
 
 The API runs as a Uvicorn factory, `prozesswerk.api.server:create_server`. While
 the secrets ring is configured, the server process also runs the webhook
-delivery consumer. It delivers webhooks and nothing else. A separate worker
-process, and the other job types, are planned. The consumer connects to the same
-database. Each server process runs its own consumer.
+delivery consumer. That consumer delivers webhooks and nothing else. A separate
+worker process, and the other job types, are planned. The consumer connects to
+the same database. Each server process runs its own consumer.
 
 Webhook retries run in that consumer too. A crashed API process therefore stops
 retries until it restarts. The retries wait in the queue, so none is lost, but
@@ -29,8 +29,8 @@ Every server process also looks every five seconds for steps whose due date has
 passed (ADR-0131). This needs no settings. While no server runs, nothing
 escalates. It then happens at the next start. If a step cannot escalate, for
 example because the next step has nobody with an active account, the server logs
-`Cannot escalate activation` with its ID and tries again. Add someone who can do
-the next step, or cancel the run.
+`Cannot escalate activation` with its ID once and tries again. Add someone who
+can do the next step, or cancel the run.
 
 ## Availability
 
@@ -133,10 +133,10 @@ credentials or fragment.
 
 ## PostgreSQL roles
 
-A reference service, `deploy/compose.yaml`, runs PostgreSQL 17 with Docker Compose. Set
-`PWK_DB_NAME` and `PWK_DB_PASSWORD`. It publishes no port. To run the engine
-with it, see [Run in containers](#run-in-containers). The development override
-is `deploy/compose.dev.yaml` (ADR-0105).
+A reference service, `deploy/compose.yaml`, runs PostgreSQL 17 with Docker
+Compose. Set `PWK_DB_NAME` and `PWK_DB_PASSWORD`. It publishes no port. To run
+the engine with it, see [Run in containers](#run-in-containers). The development
+override is `deploy/compose.dev.yaml` (ADR-0105).
 
 Use a dedicated database and two separate login accounts. In the example,
 `migrator` and `runtime` are existing login accounts. Neither account needs
@@ -177,10 +177,11 @@ pass the URL as a command argument or put it in `alembic.ini`.
 
 ## Run in containers
 
-`deploy/compose.yaml` and `deploy/compose.engine.yaml` run PostgreSQL, the roles, the
-migrations and the API (ADR-0120). The API is `api:8000` on the Compose network.
-It publishes no port. A deployment adds a reverse proxy. For a complete stack
-with Werkbank, see `docs/deployment.md` in the Werkbank repository.
+`deploy/compose.yaml` and `deploy/compose.engine.yaml` run PostgreSQL, the
+roles, the migrations and the API (ADR-0120). The API is `api:8000` on the
+Compose network. It publishes no port. A deployment adds a reverse proxy. For a
+complete stack with Werkbank, see `docs/deployment.md` in the Werkbank
+repository.
 
 Put every setting in a file named `deploy/.env`, beside the Compose files.
 Compose reads it from there, so no paths are needed. Keep it private (mode
@@ -270,14 +271,15 @@ container. The migration runs before the new API starts.
 
 ## Failure behaviour
 
-Rows that mention the worker, email or webhooks describe planned behaviour. No
-worker exists yet.
+Rows that mention the worker or email describe planned behaviour. No separate
+worker exists yet. Webhooks are delivered by the server process.
 
 | Failure                                      | Behaviour                                                                                                                                                        |
 | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | API process crashes                          | Stateless; clients retry, and idempotency keys make the retry safe (ADR-0045).                                                                                   |
 | Worker crashes mid-job                       | PgQueuer's heartbeat requeues the job. Jobs re-read state before acting (data model, queue section).                                                             |
 | Worker crashes during a service call         | An attempt with a start record and no outcome is an unknown outcome. The run parks for reconciliation (ADR-0042).                                                |
+| Server down when a due date passes           | The step escalates or the vote closes soon after the next start. Answers after the due date are refused (ADR-0131).                                              |
 | Database unavailable                         | Writes fail loudly and nothing is partially recorded, because every change is one transaction (ADR-0031).                                                        |
 | Email relay unavailable                      | Notifications stay pending and retry under their policy.                                                                                                         |
 | Webhook receiver unavailable                 | Transient failures are retried at one, five and thirty minutes. Then the outbox row records `failed` with its error class. Later events still go out (ADR-0094). |
