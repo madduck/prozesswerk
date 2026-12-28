@@ -93,8 +93,7 @@ the ciphertext.
   JSON object that maps key IDs to keys. Webhook routes exist only while this
   ring is set. An identity provider is not needed.
 - The federation ring seals OIDC provider refresh tokens. Its variables are
-  `PROZESSWERK_FEDERATION__KEYS__ACTIVE` and
-  `PROZESSWERK_FEDERATION__KEYS__KEYS` (see OIDC below).
+  `PROZESSWERK_OIDC_ACTIVE` and `PROZESSWERK_OIDC_KEYS` (see OIDC below).
 
 Each key is 32 random bytes, encoded in base64. Create one with
 `openssl rand -base64 32`. The server refuses to start with an invalid ring. If
@@ -213,11 +212,9 @@ Set these only when you use them:
 - `PWK_DB_OPTIONS`: options for the connection URL, for example
   `?sslmode=require`. Set it for a server on another machine, because the
   default permits an unencrypted connection.
-- `PROZESSWERK_FEDERATION__PROVIDER__ISSUER`,
-  `PROZESSWERK_FEDERATION__PROVIDER__CLIENT_ID`,
-  `PROZESSWERK_FEDERATION__PROVIDER__CLIENT_SECRET`,
-  `PROZESSWERK_FEDERATION__KEYS__ACTIVE` and
-  `PROZESSWERK_FEDERATION__KEYS__KEYS`: single sign-on, as in
+- `PROZESSWERK_OIDC_ISSUER`, `PROZESSWERK_OIDC_CLIENT_ID`,
+  `PROZESSWERK_OIDC_CLIENT_SECRET`, `PROZESSWERK_OIDC_ACTIVE` and
+  `PROZESSWERK_OIDC_KEYS`: single sign-on, as in
   [Browser login](#browser-login-bearer-api-and-cli).
 - `PROZESSWERK_SECRETS__ACTIVE` and `PROZESSWERK_SECRETS__KEYS`: webhooks (see
   [Encryption keys](#encryption-keys)).
@@ -227,7 +224,7 @@ Set these only when you use them:
   [development flag](#development-flag)).
 
 Write JSON values in single quotes, for example
-`PROZESSWERK_FEDERATION__KEYS__KEYS='{"k1":"…"}'`. Generate each key with
+`PROZESSWERK_OIDC_KEYS='{"k1":"…"}'`. Generate each key with
 `openssl rand -base64 32`.
 
 A shell variable with the same name overrides `.env`. Unset any `PWK_*` and
@@ -428,23 +425,21 @@ password changes and administrator-set passwords. Set the same value where
 the value does not invalidate existing passwords. Accounts keep their passwords
 until their holders change them (ADR-0090).
 
-To enable OIDC, set `PROZESSWERK_FEDERATION__PROVIDER__ISSUER` and
-`PROZESSWERK_FEDERATION__PROVIDER__CLIENT_ID`. The browser sends the callback
-URL with each login (ADR-0104). Register the exact public URL
-`https://example.org/api/v1/auth/callback` with the provider, replacing the
-host. The provider sends codes only to registered URLs. Supply
-`PROZESSWERK_FEDERATION__PROVIDER__CLIENT_SECRET` through the secret store. Set
-`PROZESSWERK_FEDERATION__KEYS__ACTIVE` to the current key ID. Supply
-`PROZESSWERK_FEDERATION__KEYS__KEYS` as a secret JSON object that maps key IDs
-to base64-encoded random 32-byte keys. If a value is not valid base64 or does
-not decode to exactly 32 bytes, the server refuses to start. Retain old keys
-until rotation finishes. The server discovers endpoints on first use. Set
-`PROZESSWERK_FEDERATION__GROUPS__GROUPS_CLAIM` if the provider names its groups
-claim differently; it defaults to `groups`. Restart it after endpoint changes.
-An unsuccessful provider refresh ends the session, including when a timeout
-leaves the result unknown; the server logs the cause at INFO with the session id
-before it revokes. Sign in again. During a provider outage, use
-`/api/v1/auth/login?all=1` if you have enabled local login.
+To enable OIDC, set `PROZESSWERK_OIDC_ISSUER` and `PROZESSWERK_OIDC_CLIENT_ID`.
+The browser sends the callback URL with each login (ADR-0104). Register the
+exact public URL `https://example.org/api/v1/auth/callback` with the provider,
+replacing the host. The provider sends codes only to registered URLs. Supply
+`PROZESSWERK_OIDC_CLIENT_SECRET` through the secret store. Set
+`PROZESSWERK_OIDC_ACTIVE` to the current key ID. Supply `PROZESSWERK_OIDC_KEYS`
+as a secret JSON object that maps key IDs to base64-encoded random 32-byte keys.
+If a value is not valid base64 or does not decode to exactly 32 bytes, the
+server refuses to start. Retain old keys until rotation finishes. The server
+discovers endpoints on first use. Set `PROZESSWERK_OIDC_GROUPS_CLAIM` if the
+provider names its groups claim differently; it defaults to `groups`. Restart it
+after endpoint changes. An unsuccessful provider refresh ends the session,
+including when a timeout leaves the result unknown; the server logs the cause at
+INFO with the session id before it revokes. Sign in again. During a provider
+outage, use `/api/v1/auth/login?all=1` if you have enabled local login.
 
 For a trusted proxy on the same host, start the listener with:
 

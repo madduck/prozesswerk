@@ -11,16 +11,16 @@ from prozesswerk.api.server import ServerSettings
 
 KEY = b64encode(b"a" * 32).decode()
 FEDERATION = {
-    "PROZESSWERK_FEDERATION__KEYS__ACTIVE": "oidc",
-    "PROZESSWERK_FEDERATION__KEYS__KEYS": dumps({"oidc": KEY}),
-    "PROZESSWERK_FEDERATION__PROVIDER__ISSUER": "https://id.example.org",
-    "PROZESSWERK_FEDERATION__PROVIDER__CLIENT_ID": "client",
-    "PROZESSWERK_FEDERATION__PROVIDER__CLIENT_SECRET": "test-only",
+    "PROZESSWERK_OIDC_ACTIVE": "oidc",
+    "PROZESSWERK_OIDC_KEYS": dumps({"oidc": KEY}),
+    "PROZESSWERK_OIDC_ISSUER": "https://id.example.org",
+    "PROZESSWERK_OIDC_CLIENT_ID": "client",
+    "PROZESSWERK_OIDC_CLIENT_SECRET": "test-only",
 }
 
 
 def _ring(prefix: str, active: str, keys: dict[str, str]) -> dict[str, str]:
-    return {f"{prefix}__ACTIVE": active, f"{prefix}__KEYS": dumps(keys)}
+    return {f"{prefix}ACTIVE": active, f"{prefix}KEYS": dumps(keys)}
 
 
 @pytest.fixture(autouse=True)
@@ -40,7 +40,7 @@ def _set(monkeypatch: pytest.MonkeyPatch, env: dict[str, str]) -> None:
 def test_secrets_ring_is_read_without_federation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _set(monkeypatch, _ring("PROZESSWERK_SECRETS", "new", {"new": KEY}))
+    _set(monkeypatch, _ring("PROZESSWERK_SECRETS__", "new", {"new": KEY}))
     settings = ServerSettings()
     assert settings.secrets is not None
     assert settings.secrets.active == "new"
@@ -56,6 +56,36 @@ def test_federation_does_not_supply_the_secrets_ring(
     assert settings.secrets is None
 
 
+def test_every_oidc_variable_reaches_its_setting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _set(
+        monkeypatch,
+        FEDERATION
+        | {
+            "PROZESSWERK_OIDC_SCOPE": "openid",
+            "PROZESSWERK_OIDC_GROUPS_CLAIM": "roles",
+            "PROZESSWERK_OIDC_AUTOCREATE_GROUPS": "true",
+        },
+    )
+    federation = ServerSettings().federation
+    assert federation is not None
+    assert federation.provider.issuer == "https://id.example.org"
+    assert federation.provider.client_id == "client"
+    assert federation.provider.client_secret.get_secret_value() == "test-only"
+    assert federation.provider.scope == "openid"
+    assert federation.keys.active == "oidc"
+    assert federation.groups.groups_claim == "roles"
+    assert federation.groups.autocreate_groups is True
+
+
+def test_nested_federation_variables_are_not_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PROZESSWERK_FEDERATION__PROVIDER__CLIENT_ID", "client")
+    assert ServerSettings().federation is None
+
+
 def test_secrets_ring_is_optional(monkeypatch: pytest.MonkeyPatch) -> None:
     assert ServerSettings().secrets is None
 
@@ -68,9 +98,7 @@ def test_secrets_ring_is_optional(monkeypatch: pytest.MonkeyPatch) -> None:
         ("gone", {"new": KEY}),
     ],
 )
-@pytest.mark.parametrize(
-    "prefix", ["PROZESSWERK_SECRETS", "PROZESSWERK_FEDERATION__KEYS"]
-)
+@pytest.mark.parametrize("prefix", ["PROZESSWERK_SECRETS__", "PROZESSWERK_OIDC_"])
 def test_both_rings_refuse_the_same_bad_keys(
     monkeypatch: pytest.MonkeyPatch,
     prefix: str,

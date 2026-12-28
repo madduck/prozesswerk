@@ -6,10 +6,16 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from functools import partial
+from typing import Any
 
 from fastapi import FastAPI
 from pydantic import SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    EnvSettingsSource,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
 
 from ..auth.credentials import CredentialKeys
 from ..auth.provider import Federation
@@ -26,6 +32,23 @@ from . import create_app
 logger = logging.getLogger(__name__)
 
 
+class _ServerEnvironment(EnvSettingsSource):
+    """Read `federation` from flat PROZESSWERK_OIDC_* names, and the rest as usual."""
+
+    def __call__(self) -> dict[str, Any]:
+        values = super().__call__()
+        values.pop("federation", None)
+        parts = {
+            name: EnvSettingsSource(
+                field.annotation,  # type: ignore[arg-type]  # Reads only the fields.
+                env_prefix="PROZESSWERK_OIDC_",
+            )()
+            for name, field in Federation.model_fields.items()
+        }
+        # Any one variable turns OIDC on, so that a missing one is reported.
+        return values | ({"federation": parts} if any(parts.values()) else {})
+
+
 class ServerSettings(BaseSettings):
     """Validate environment settings before serving any requests."""
 
@@ -38,6 +61,18 @@ class ServerSettings(BaseSettings):
     secrets: CredentialKeys | None = None
     session: SessionConfig
     cleanup: CleanupConfig | None = None
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """Read the environment only."""
+        return init_settings, _ServerEnvironment(settings_cls)
 
 
 def _clock() -> datetime:

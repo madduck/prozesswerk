@@ -529,7 +529,7 @@ def test_server_starts_webhook_features_only_with_the_secrets_ring(
     for name in [
         name
         for name in os.environ
-        if name.startswith(("PROZESSWERK_FEDERATION__", "PROZESSWERK_SECRETS__"))
+        if name.startswith(("PROZESSWERK_OIDC_", "PROZESSWERK_SECRETS__"))
     ]:
         monkeypatch.delenv(name)
     monkeypatch.setenv("PROZESSWERK_AUTH__LOCAL_ENABLED", "true")
@@ -543,21 +543,11 @@ def test_server_starts_webhook_features_only_with_the_secrets_ring(
         monkeypatch.setenv("PROZESSWERK_SECRETS__ACTIVE", "test")
         monkeypatch.setenv("PROZESSWERK_SECRETS__KEYS", json.dumps({"test": key}))
     if ring == "federation":
-        monkeypatch.setenv("PROZESSWERK_FEDERATION__KEYS__ACTIVE", "test")
-        monkeypatch.setenv(
-            "PROZESSWERK_FEDERATION__KEYS__KEYS", json.dumps({"test": key})
-        )
-        monkeypatch.setenv(
-            "PROZESSWERK_FEDERATION__PROVIDER__ISSUER", "https://id.example.org"
-        )
-        monkeypatch.setenv("PROZESSWERK_FEDERATION__PROVIDER__CLIENT_ID", "test")
-        monkeypatch.setenv(
-            "PROZESSWERK_FEDERATION__PROVIDER__CLIENT_SECRET", "test-only"
-        )
-        monkeypatch.setenv(
-            "PROZESSWERK_FEDERATION__PROVIDER__CALLBACK",
-            "https://example.org/callback",
-        )
+        monkeypatch.setenv("PROZESSWERK_OIDC_ACTIVE", "test")
+        monkeypatch.setenv("PROZESSWERK_OIDC_KEYS", json.dumps({"test": key}))
+        monkeypatch.setenv("PROZESSWERK_OIDC_ISSUER", "https://id.example.org")
+        monkeypatch.setenv("PROZESSWERK_OIDC_CLIENT_ID", "test")
+        monkeypatch.setenv("PROZESSWERK_OIDC_CLIENT_SECRET", "test-only")
     with caplog.at_level(logging.WARNING):
         app = create_server()
     paths = {getattr(route, "path", None) for route in app.routes}

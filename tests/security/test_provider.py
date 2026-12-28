@@ -95,7 +95,7 @@ def test_discover_and_exchange(monkeypatch: pytest.MonkeyPatch, callback: str) -
         ({}, False),
         ({ALLOW_HTTP_LOCALHOST: "false"}, False),
         ({ALLOW_HTTP_LOCALHOST: "enabled"}, False),
-        ({"PROZESSWERK_FEDERATION__PROVIDER__DEV_ALLOW_HTTP_LOCALHOST": "true"}, False),
+        ({"PROZESSWERK_OIDC_DEV_ALLOW_HTTP_LOCALHOST": "true"}, False),
         ({ALLOW_HTTP_LOCALHOST: "true"}, True),
     ],
 )

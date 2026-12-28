@@ -1,0 +1,36 @@
+# ADR-0136: Names of environment variables
+
+- **Status:** Accepted
+- **Specs:** `docs/operations.md`, `docs/repository-setup.md`
+- **Date:** 2026-12-28
+
+## Context
+
+The variables had two prefixes, `PWK_` and `PROZESSWERK_`. The passwords of the
+database logins did not say that they belong to the database. The single sign-on
+variables repeated the nesting of the engine's settings models, as in
+`PROZESSWERK_FEDERATION__PROVIDER__CLIENT_ID`, which tells an operator nothing.
+
+## Decision
+
+- Each database password is `PROZESSWERK_DB_ROLE_PASSWORD`, where `ROLE` is
+  `ADMIN` (the superuser), `MIGRATOR`, `RUNTIME` or `READER`. The accounts that
+  the development script creates use `PROZESSWERK_DB_SEED_PASSWORD`.
+- Each single sign-on variable is `PROZESSWERK_OIDC_` and the name of the
+  setting: `ISSUER`, `CLIENT_ID`, `CLIENT_SECRET`, `SCOPE`, `ACTIVE`, `KEYS`,
+  `GROUPS_CLAIM` and `AUTOCREATE_GROUPS`. Any one of them turns single sign-on
+  on, and the server then refuses to start until the required ones are set.
+- The old names have no alias and no fallback.
+
+## Consequences
+
+An installation must rename its variables when it upgrades. Compose stops if a
+password is missing. The engine ignores the old single sign-on names, so single
+sign-on is off until they are renamed. If local login is off too, the server
+refuses to start.
+
+The names of the settings models in the code do not change.
+
+## History
+
+- 2026-12-28: Accepted.

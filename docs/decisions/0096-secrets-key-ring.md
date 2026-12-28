@@ -20,8 +20,9 @@ share one ring.
    the shape and validation of the federation ring: an active key ID, and a JSON
    object that maps key IDs to base64-encoded 32-byte AES-256 keys. The server
    refuses to start with an invalid ring.
-2. The federation ring (`PROZESSWERK_FEDERATION__KEYS__*`) seals OIDC provider
-   refresh credentials only (ADR-0058). Its behaviour does not change.
+2. The federation ring (`PROZESSWERK_OIDC_ACTIVE` and `PROZESSWERK_OIDC_KEYS`)
+   seals OIDC provider refresh credentials only (ADR-0058). Its behaviour does
+   not change.
 3. The two rings do not read each other's variables. The secrets ring does not
    depend on any federation setting.
 4. The binding routes and the delivery consumer exist while the secrets ring is
@@ -58,3 +59,5 @@ record waits for the rotation job.
 - 2026-12-25: The ring seals the secrets of shared webhooks (ADR-0112). To
   repair an unreadable bearer token or parameter, set it again. An unreadable
   signing secret still needs the webhook to be created again.
+- 2026-12-28: The federation ring is read from `PROZESSWERK_OIDC_ACTIVE` and
+  `PROZESSWERK_OIDC_KEYS` (ADR-0136).

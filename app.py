@@ -27,13 +27,11 @@ except ValidationError as exc:
             continue
         if path[:2] == ("federation", "keys") or path == ("secrets",):
             ring = (
-                "PROZESSWERK_SECRETS"
-                if path == ("secrets",)
-                else "PROZESSWERK_FEDERATION__KEYS"
+                "PROZESSWERK_SECRETS__" if path == ("secrets",) else "PROZESSWERK_OIDC_"
             )
             messages.append(
                 _(
-                    "Check {ring}__ACTIVE and {ring}__KEYS. "
+                    "Check {ring}ACTIVE and {ring}KEYS. "
                     "The active key must exist. Each encryption key must be valid base64 "
                     "and decode to exactly 32 bytes."
                 ).format(ring=ring)
@@ -43,6 +41,8 @@ except ValidationError as exc:
             path = ("session", "signing_key")
         if kind == "extra_forbidden":
             path = path[:-1]
+        if path[:1] == ("federation",):
+            path = (f"oidc_{path[-1]}",)
         setting = "PROZESSWERK_" + "__".join(path).upper()
         message = (
             _("Missing server setting. Set {setting}.")

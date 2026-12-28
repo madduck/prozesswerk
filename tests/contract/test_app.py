@@ -83,17 +83,30 @@ def test_fastapi_cli_explains_missing_database_url() -> None:
         ),
         (
             {
-                "PROZESSWERK_FEDERATION__KEYS__ACTIVE": "test",
-                "PROZESSWERK_FEDERATION__KEYS__KEYS": '{"test":"not-base64!"}',
-                "PROZESSWERK_FEDERATION__PROVIDER__ISSUER": "https://id.example.org",
-                "PROZESSWERK_FEDERATION__PROVIDER__CLIENT_ID": "test",
-                "PROZESSWERK_FEDERATION__PROVIDER__CLIENT_SECRET": "test-only",
+                "PROZESSWERK_OIDC_ACTIVE": "test",
+                "PROZESSWERK_OIDC_KEYS": '{"test":"not-base64!"}',
+                "PROZESSWERK_OIDC_ISSUER": "https://id.example.org",
+                "PROZESSWERK_OIDC_CLIENT_ID": "test",
+                "PROZESSWERK_OIDC_CLIENT_SECRET": "test-only",
             },
             (
-                "Check PROZESSWERK_FEDERATION__KEYS__ACTIVE and PROZESSWERK_FEDERATION__KEYS__KEYS. "
+                "Check PROZESSWERK_OIDC_ACTIVE and PROZESSWERK_OIDC_KEYS. "
                 "The active key must exist. Each encryption key must be valid base64 "
                 "and decode to exactly 32 bytes."
             ),
+        ),
+        (
+            {
+                "PROZESSWERK_OIDC_ACTIVE": "test",
+                "PROZESSWERK_OIDC_KEYS": dumps({"test": b64encode(b"a" * 32).decode()}),
+                "PROZESSWERK_OIDC_ISSUER": "https://id.example.org",
+                "PROZESSWERK_OIDC_CLIENT_SECRET": "test-only",
+            },
+            "Missing server setting. Set PROZESSWERK_OIDC_CLIENT_ID.",
+        ),
+        (
+            {"PROZESSWERK_OIDC_KEYS": "not-json"},
+            "Cannot read server settings. Check the format of your PROZESSWERK_ environment variables.",
         ),
         (
             {

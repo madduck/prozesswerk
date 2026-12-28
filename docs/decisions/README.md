@@ -154,3 +154,4 @@ Decisions that shape `prozesswerk` are recorded here, one file each. Specs in
 | [0133](0133-docker-hub-images-from-ci.md)                       | Publish engine images to Docker Hub from CI       | Accepted                                                                      |
 | [0134](0134-pypi-from-version-tags.md)                          | Publish the package to PyPI from version tags     | Accepted                                                                      |
 | [0135](0135-version-from-git-tags.md)                           | Take the version from git tags with hatch-vcs     | Accepted                                                                      |
+| [0136](0136-environment-variable-names.md)                      | Names of environment variables                    | Accepted                                                                      |
