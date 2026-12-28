@@ -17,9 +17,12 @@ checks, but must not reach the registry. Werkbank's CI uses the same split
 
 Two workflows in `.github/workflows/` do this.
 
-- `check.yml`, named "Check", runs on every push and every pull request. It runs
-  `pre-commit` and the full test suite with 100 per cent coverage, as AGENTS.md
-  requires.
+- `check.yml`, named "Check", runs on every push and every pull request. A
+  lint job runs `pre-commit` and checks story traceability. Three test jobs run
+  the suite in parallel, and each writes its coverage data. A final job combines
+  the data and requires 100 per cent coverage, as AGENTS.md requires. Skipping
+  tests for some paths is not used, because the coverage gate needs the whole
+  suite.
 - `docker.yml`, named "Docker", starts when a "Check" run completes. It builds
   only if that run succeeded, the trigger was a push, and the branch is `main`.
   It checks out `workflow_run.head_sha`, the commit that "Check" tested, not the
@@ -52,5 +55,7 @@ working on GitHub-hosted runners. Release-only checks, such as
   builds the commit it tested.
 - 2026-12-28: Publishing is limited to pushes to `main`. Checks run on every
   branch.
+- 2026-12-28: The suite runs in parallel groups, and a final job enforces the
+  coverage gate over all of them.
 - 2026-12-28: Checks also run on pull requests. The tags are `latest` and
   `sha-`, as in Werkbank, and no longer include the branch name.
