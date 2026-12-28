@@ -35,21 +35,21 @@ exist, go to step 1a. Do not ask the user to start the engine.
 ## 1a. Use the development database server
 
 This is the default in a sandbox without a working engine. The server on port
-15433 is the agent's own development database (`scripts.db`). Run from the
-repository checkout, or from a worktree. The password file lives in the primary
-checkout, which a worktree does not have. Build the URL in the shell, so the
-password is never printed:
+15433 is the agent's own development database (`deploy/compose.dev.yaml`). Its
+superuser password is `PWK_DB_PASSWORD`, default `changeme`. Build the URL in
+the shell, so the password is never printed:
 
 ```sh
-REPO=$(git worktree list --porcelain | sed -n 's/^worktree //p' | head -1)
-export PROZESSWERK_TEST_DATABASE_URL="postgresql+psycopg://postgres:$(tr -d '\n' < "$REPO/.dev/postgres")@127.0.0.1:15433/postgres"
+export PROZESSWERK_TEST_DATABASE_URL="postgresql+psycopg://postgres:${PWK_DB_PASSWORD:-changeme}@127.0.0.1:15433/postgres"
 uv run pytest --cov-fail-under=100
 ```
 
 Do not `echo`, `set -x` or log the variable. Then skip steps 2 to 4, which apply
 only to containers. The fixture creates and drops its own `prozesswerk_test_*`
-databases and leaves `prozesswerk_dev` alone. If `.dev/postgres` is missing or
-port 15433 refuses connections, tell the user and report the tests as not run.
+databases and leaves `prozesswerk_dev` alone. If port 15433 refuses connections,
+or the password is rejected, tell the user and report the tests as not run. A
+rejected password usually means the data volume was made with other passwords.
+The user recreates it with `down -v`; do not do that yourself.
 
 ## 2. Check the image
 
@@ -98,7 +98,7 @@ docker rm -f CONTAINER_ID
 
 Do not remove a container created minutes ago without checking, because another
 live run may own it. Do not stop a container you did not start. Port 15433
-belongs to the development database (`scripts.db`).
+belongs to the development database (`deploy/compose.dev.yaml`).
 
 ## Failure reference
 

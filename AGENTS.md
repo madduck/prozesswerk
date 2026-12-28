@@ -167,17 +167,18 @@ bound. Changing it requires updating `docs/auth.md` and this file together.
   database tests at once against the development server on port 15433 (skill
   step 1a). Do not ask the user to start the engine first. Do not stop or remove
   containers you did not start.
-- The development database on port 15433 belongs to the agent. The agent may
-  delete its data, reinitialise it, migrate it, and seed it. Its passwords are
-  in `.dev/`.
-- `./.dev/` is explicitly on-limits: the agent owns it and may read, change and
-  recreate its files. Keep it in step with the database. Still never print its
-  secrets or copy them elsewhere.
+- The development database on port 15433 belongs to the agent. It runs from
+  `deploy/compose.dev.yaml`. The agent may delete its data with `down -v`, start
+  it, migrate it, and seed it. Its passwords come from the environment
+  (`PWK_DB_PASSWORD` and the other `PWK_*` variables, with the fallbacks in that
+  file, default `changeme`). Never print or log them.
+- Do not write passwords or other secrets to disk, including under `.dev/`.
+  Compose and `scripts.db` read them from the environment only.
 - `PROZESSWERK_TEST_DATABASE_URL` makes the database tests use an existing
   PostgreSQL server instead of a container. It is for development only and must
   not be set in CI. The agent may set it to the development server on port 15433
-  in a sandbox. Build the URL in the shell from `.dev/postgres`, and never print
-  or log it.
+  in a sandbox. Build the URL in the shell from `PWK_DB_PASSWORD` (default
+  `changeme`), and never print or log it.
 - Every other PostgreSQL server, including port 15432, is outside the agent's
   control. Do not start, stop, reset, or reconfigure it, and do not change its
   ports or data. If a step needs anything from it, stop and ask the user.
