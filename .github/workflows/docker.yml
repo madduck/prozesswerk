@@ -1,41 +1,44 @@
-# Publishes the engine image of a commit on main that passed Check. Needs the
-# repository secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN (an access token
-# with write scope). Docs: docs/operations.md, "Run in containers".
+# Runs after the Check workflow ends. Pushes only when Check passed for a push
+# to main. Pull requests never get the Docker Hub secrets. Needs the repository
+# secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN (an access token with write
+# scope). Docs: docs/operations.md, "Run in containers".
 name: Docker
 
 on:
   workflow_run:
     workflows: [Check]
     types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: docker-${{ github.event.workflow_run.head_branch }}
+  group: docker-main
 
 jobs:
-  image:
+  push:
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.head_branch == 'main'
+      github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       IMAGE: madduck/prozesswerk
       SHA: ${{ github.event.workflow_run.head_sha }}
     steps:
-      # Check the commit that Check tested, not the tip of main.
+      # Build the commit that Check tested, not the current tip of main.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
 
       - id: tags
         run: |
           {
             echo 'tags<<EOF'
-            echo "$IMAGE:main"
-            echo "$IMAGE:sha-$(printf '%s' "$SHA" | cut -c1-7)"
             echo "$IMAGE:latest"
+            echo "$IMAGE:sha-$(printf '%s' "$SHA" | cut -c1-7)"
             echo EOF
           } >> "$GITHUB_OUTPUT"
 
