@@ -1,7 +1,7 @@
 # Runs after the Check workflow ends. Pushes only when Check passed for a push
-# to main. Pull requests never get the Docker Hub secrets. Needs the repository
-# secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN (an access token with write
-# scope). Docs: docs/operations.md, "Run in containers".
+# to main. Pull requests never get the Docker Hub secrets. Needs the secrets
+# DOCKERHUB_USERNAME and DOCKERHUB_TOKEN in the "docker" environment (an access
+# token with write scope). Docs: docs/operations.md, "Run in containers".
 name: Docker
 
 on:
@@ -23,6 +23,8 @@ jobs:
       github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Environment secrets are only available to a job that names the environment.
+    environment: docker
     env:
       IMAGE: madduck/prozesswerk
       SHA: ${{ github.event.workflow_run.head_sha }}

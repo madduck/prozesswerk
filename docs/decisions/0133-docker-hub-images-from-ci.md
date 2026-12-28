@@ -31,7 +31,8 @@ Two workflows in `.github/workflows/` do this.
 
 Each image gets the tags `latest` and `sha-` followed by the first seven
 characters of the commit. The tags will change later. The job logs in with the
-repository secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`, which hold a
+secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` in the `docker` environment,
+which the job names, and which hold a
 Docker Hub access token with write scope. Unlike Werkbank, every action here is
 pinned to a commit SHA.
 
@@ -59,3 +60,5 @@ working on GitHub-hosted runners. Release-only checks, such as
   coverage gate over all of them.
 - 2026-12-28: Checks also run on pull requests. The tags are `latest` and
   `sha-`, as in Werkbank, and no longer include the branch name.
+- 2026-12-28: The Docker job names the `docker` environment, which holds the
+  secrets. Repository secrets alone are not visible to it.
