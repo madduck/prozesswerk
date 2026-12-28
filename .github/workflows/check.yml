@@ -1,0 +1,31 @@
+# Runs the checks and the test suite on every push. The Docker workflow builds
+# only a commit that passed this one.
+name: Check
+
+on:
+  push:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      # The test suite needs this directory for its PostgreSQL socket.
+      XDG_RUNTIME_DIR: ${{ runner.temp }}/xdg
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - run: mkdir -p "$XDG_RUNTIME_DIR/pwk"
+
+      - run: uv sync --locked
+
+      - run: uv run pre-commit run --all-files
+
+      - run: uv run pytest --cov-fail-under=100
