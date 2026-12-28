@@ -154,21 +154,34 @@ def _url(role: str) -> str:
     return f"postgresql+psycopg://{role}:{password}@127.0.0.1:15433/{DB_NAME}"
 
 
+SETTINGS = {
+    "PROZESSWERK_SESSION__SESSION_TTL": "P1D",
+    "PROZESSWERK_AUTH__LOCAL_ENABLED": "true",
+    "PROZESSWERK_AUTH__LIMITS": '{"per_username":5,"per_ip":30,"window":"PT5M"}',
+}
+
+
 def _environment() -> dict[str, str]:
-    """Return the engine settings for this database. The API server needs them."""
+    """Return the engine settings for this database, with secrets read from .dev/."""
     return {
         "PROZESSWERK_DATABASE_URL": _url("runtime"),
         "PROZESSWERK_DATA_DATABASE_URL": _url("reader"),
         "PROZESSWERK_SESSION__SIGNING_KEY": (STATE / "key").read_text().strip(),
-        "PROZESSWERK_SESSION__SESSION_TTL": "P1D",
-        "PROZESSWERK_AUTH__LOCAL_ENABLED": "true",
-        "PROZESSWERK_AUTH__LIMITS": '{"per_username":5,"per_ip":30,"window":"PT5M"}',
+        **SETTINGS,
     }
 
 
 def _write_server_env() -> None:
-    """Write the server settings as shell exports for `set -a; . ./.dev/server.env`."""
-    lines = [f"export {name}={quote(value)}" for name, value in _environment().items()]
+    """Write shell exports for `set -a; . ./.dev/server.env`.
+
+    The file holds no secrets. Sourcing it reads them from the files in .dev/.
+    """
+    lines = [
+        f'export PROZESSWERK_DATABASE_URL="postgresql+psycopg://runtime:$(cat {STATE}/runtime)@127.0.0.1:15433/{DB_NAME}"',
+        f'export PROZESSWERK_DATA_DATABASE_URL="postgresql+psycopg://reader:$(cat {STATE}/reader)@127.0.0.1:15433/{DB_NAME}"',
+        f'export PROZESSWERK_SESSION__SIGNING_KEY="$(cat {STATE}/key)"',
+        *(f"export {name}={quote(value)}" for name, value in SETTINGS.items()),
+    ]
     (STATE / "server.env").write_text("\n".join(lines) + "\n")
 
 

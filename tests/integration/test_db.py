@@ -110,6 +110,31 @@ def test_server_env_survives_a_shell_round_trip(
     ]
 
 
+def test_server_env_holds_no_secret_values(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The file reads the secrets from .dev/ when sourced, so it stores none."""
+    monkeypatch.chdir(tmp_path)
+    Path(".dev").mkdir()
+    for role in ("runtime", "reader"):
+        Path(f".dev/{role}").write_text("role-password\n")
+    Path(".dev/key").write_text("signing-key\n")
+
+    db._write_server_env()
+
+    text = Path(".dev/server.env").read_text()
+    assert "role-password" not in text
+    assert "signing-key" not in text
+    shell = '. ./.dev/server.env; printf "%s\\n" "$PROZESSWERK_DATABASE_URL" "$PROZESSWERK_SESSION__SIGNING_KEY"'
+    output = subprocess.run(
+        ["sh", "-c", shell], capture_output=True, text=True, check=True
+    ).stdout
+    assert output.splitlines() == [
+        "postgresql+psycopg://runtime:role-password@127.0.0.1:15433/prozesswerk_dev",
+        "signing-key",
+    ]
+
+
 def test_scenarios_use_the_running_database_without_a_server(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
