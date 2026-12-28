@@ -21,7 +21,8 @@ def seeded(app_database: Engine, monkeypatch: pytest.MonkeyPatch) -> str:
     monkeypatch.setenv(
         "PROZESSWERK_AUTH__LIMITS", '{"per_username":5,"per_ip":30,"window":"PT5M"}'
     )
-    asyncio.run(db.seed(password))
+    asyncio.run(db.users(password))
+    asyncio.run(db.examples(password))
     return password
 
 

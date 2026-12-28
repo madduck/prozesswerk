@@ -42,11 +42,17 @@ Changing a password later needs `down -v` (see below).
 again after each new migration. It works on any server that
 `PROZESSWERK_DATABASE_URL` names.
 
-`scripts.db seed` creates `admin`, eight local accounts and the example team
-through the API, deploys [team sign-off](../examples/team-signoff/README.md) and
-creates runs in four states: waiting at draft, waiting at sign-off, half joined
-and completed. It stops if an administrator already exists. In a separate shell,
-start the API:
+`scripts.db seed` runs three actions, which you can also run one at a time:
+
+- `users` creates the administrator `admin`, seven other local accounts and
+  their groups. It stops if an administrator already exists.
+- `examples` deploys every process in [`examples/`](../examples). A later call
+  deploys only those that changed.
+- `scenarios` starts four runs of
+  [team sign-off](../examples/team-signoff/README.md): waiting at draft, waiting
+  at sign-off, half joined and completed.
+
+It refuses a database on another machine. In a separate shell, start the API:
 
 ```sh
 set -a; . ./.env.local; . ./env.example; set +a

@@ -287,9 +287,6 @@ the outcome in the relevant ADR or spec.
   text by `user.locale`, which nothing in the engine reads yet (ADR-0118).
 - **Engine codes in event names.** Resolved: the API stays in English, including
   event type names (ADR-0051).
-- **Several bundles for human UI testing.** `scripts.db` loads only the team
-  sign-off. The other folders in `examples/` show votes, blocks, due dates and
-  escalation, but someone has to deploy them. Not a priority.
 
 ## Bridges we will cross later
 
