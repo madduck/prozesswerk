@@ -14,37 +14,43 @@ uv run pre-commit run --all-files
 
 ## Run the example team
 
-Use this setup only for local development. It needs Docker Compose v2 and a
-container engine that serves the Docker API. Set `DOCKER_HOST` if the default
-socket is not yours. From the repository root, run:
+Use this setup only for local development. Compose starts PostgreSQL 17 and runs
+the migrations. From the repository root, with `podman compose` or, if you use
+Docker, `docker compose`, run:
 
 ```sh
-uv run --locked python -m scripts.db init
+podman compose -f deploy/compose.dev.yaml up -d
 uv run --locked python -m scripts.db seed
 ```
 
-`init` starts PostgreSQL 17 with Compose, using `deploy/compose.dev.yaml`, on
-`127.0.0.1:15433`. It creates the
-[`prozesswerk_dev` database](decisions/0069-local-development-database.md) with
-separate migration, runtime and data reader accounts. It runs the migrations and
-writes `.dev/server.env`, the settings the API needs. `seed` bootstraps `admin`,
-creates eight local accounts and the example team through the API, deploys
-[team sign-off](../examples/team-signoff/README.md) and creates runs in four
-states: waiting at draft, waiting at sign-off, half joined and completed. It
-stops if an administrator already exists.
+Compose creates the
+[`prozesswerk_dev` database](decisions/0069-local-development-database.md) on
+`127.0.0.1:15433`, with separate migration, runtime and data reader accounts. It
+reads the passwords from the environment: `PWK_DB_PASSWORD` for the superuser,
+`PWK_MIGRATOR_PASSWORD`, `PWK_RUNTIME_PASSWORD` and `PWK_READER_PASSWORD`. An
+unset password falls back as described in `deploy/compose.dev.yaml`, and Compose
+prints a warning. Without any of them, every password is `changeme`. Nothing is
+written to disk.
+
+Roles and the superuser password are set only when the data volume is first
+created. Changing a password later needs `down -v` (see below). `seed`
+bootstraps `admin`, creates eight local accounts and the example team through
+the API, deploys [team sign-off](../examples/team-signoff/README.md) and creates
+runs in four states: waiting at draft, waiting at sign-off, half joined and
+completed. It stops if an administrator already exists.
 
 The database script never starts the API. In a separate shell, run:
 
 ```sh
-set -a; . ./.env.local; . ./.dev/server.env; set +a
+set -a; . ./.env.local; . ./deploy/dev-server.env; set +a
 uv run --locked fastapi dev --port 8002
 ```
 
 Source `.env.local` for
 [OpenID Connect](operations.md#local-development-with-oidc) sign-in, and leave
-out that line and `.env.local` if you use local accounts only. `.dev/server.env`
-comes last, so the database and local login settings win. `fastapi dev` reloads
-when files change and listens on `127.0.0.1`.
+out that line and `.env.local` if you use local accounts only.
+`deploy/dev-server.env` comes last, so the database and local login settings
+win. `fastapi dev` reloads when files change and listens on `127.0.0.1`.
 
 To sign in as `jane` with the CLI, run:
 
@@ -54,11 +60,10 @@ uv run --locked pwk auth login --local jane
 uv run --locked pwk auth whoami
 ```
 
-Enter the password from `.dev/password` when prompted. All eight local accounts
-share this random password. Use `jane` to start a run. Use `mary` or `ben`, then
-`joe` and `alice`, then `emily`. Use `auditor` to verify the history. Never use
-real data or reuse this password. Keep `.dev/` private. It contains credentials
-and the database settings.
+Enter the password from `PWK_SEED_PASSWORD` when prompted (default `changeme`).
+All eight local accounts share it. Use `jane` to start a run. Use `mary` or
+`ben`, then `joe` and `alice`, then `emily`. Use `auditor` to verify the
+history. Never use real data or reuse this password.
 
 Run the UI separately from its own checkout. Its development server proxies
 `/api/v1/` to the API, so the browser sees one origin and can use secure
@@ -66,20 +71,19 @@ cookies. In the Werkbank checkout (`../werkbank`), run
 `PROZESSWERK_URL=http://127.0.0.1:8002 PUBLIC_AUTH_LOCAL=true npm run dev -- --host localhost --port 5174 --strictPort`,
 then open `http://localhost:5174`.
 
-Use `uv run --locked python -m scripts.db stop` to stop the database. `start`
-starts it again with its data. To discard all development data, run `reset` and
-type `reset` to confirm. This removes the container and its volume and deletes
-`.dev/server.env`. Then run `init` and `seed` again. Use the same procedure if
-setup failed partway through.
+Stop the database with `podman compose -f deploy/compose.dev.yaml down`. Its
+data is kept, and `up -d` starts it again. To discard all development data, run
+`down -v`. Then start it again and run `seed`. Use the same procedure if setup
+failed partway through.
 
 ## Run with the FastAPI CLI
 
 Set `PROZESSWERK_DATABASE_URL` and the other
 [server variables](operations.md#browser-login-bearer-api-and-cli) before you
-start the server. The example team's `.dev/server.env` sets them. For another
-migrated PostgreSQL database, set `PROZESSWERK_DATABASE_URL` to its runtime URL,
-with the `postgresql+psycopg://` prefix. From the repository root, use one of
-these commands:
+start the server. The example team's `deploy/dev-server.env` sets them. For
+another migrated PostgreSQL database, set `PROZESSWERK_DATABASE_URL` to its
+runtime URL, with the `postgresql+psycopg://` prefix. From the repository root,
+use one of these commands:
 
 ```sh
 uv run --locked fastapi dev --port 8002
@@ -127,14 +131,15 @@ If you cannot start containers, run the tests on the development server instead.
 Run this from the repository root:
 
 ```sh
-PROZESSWERK_TEST_DATABASE_URL="postgresql+psycopg://postgres:$(cat .dev/postgres)@127.0.0.1:15433/postgres" \
+PROZESSWERK_TEST_DATABASE_URL="postgresql+psycopg://postgres:${PWK_DB_PASSWORD:-changeme}@127.0.0.1:15433/postgres" \
   uv run pytest --cov-fail-under=100
 ```
 
-The URL must name a superuser. The `runtime`, `migrator` and `reader` roles must
-have the same password, as `scripts.db init` sets them up. Each run creates its
-own databases and does not touch `prozesswerk_dev`. It also removes databases
-left by runs that crashed. Do not set this variable in CI.
+The URL must name a superuser. The tests also log in as the `runtime`,
+`migrator` and `reader` roles. Set only `PWK_DB_PASSWORD`, or nothing, so that
+every role shares the superuser's password. Each run creates its own databases
+and does not touch `prozesswerk_dev`. It also removes databases left by runs
+that crashed. Do not set this variable in CI.
 
 ### Sandboxed agents
 

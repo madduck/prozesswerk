@@ -29,3 +29,6 @@ development containers need a reset to use the new name.
 - 2026-12-23: The launcher runs PostgreSQL with Docker Compose instead of a
   container engine's command-line tool (ADR-0105). The database name is
   unchanged.
+- 2026-12-28: Passwords come from `PWK_*` environment variables with fallbacks,
+  and nothing is written to disk. Compose creates the roles and runs the
+  migrations. The `start`, `stop`, `reset` and `init` actions are gone.

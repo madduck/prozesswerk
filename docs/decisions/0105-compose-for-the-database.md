@@ -20,9 +20,9 @@ names the database, and `PWK_DB_PASSWORD` holds the superuser password. Compose
 passes the password to the container as a file. The service publishes no port.
 `deploy/compose.dev.yaml` is a separate file for development. It defines
 PostgreSQL alone, with port 15433 on the loopback interface, so development
-needs none of the engine's settings. `scripts.db` runs `docker compose` with
-that file and the project name `prozesswerk-dev`. Any Compose v2 engine works,
-selected by `DOCKER_HOST`.
+needs none of the engine's settings. Podman Compose or Docker Compose runs it
+directly. The file creates its roles, runs the migrations and takes its
+passwords from the environment (ADR-0069).
 
 ## Consequences
 
@@ -36,6 +36,8 @@ the operator removes it with the engine before `init`.
 
 ## History
 
+- 2026-12-28: The development file creates its roles and runs the migrations
+  itself. `scripts.db` keeps only `seed` and `scenarios`.
 - 2026-12-28: `compose.dev.yaml` stands alone instead of extending
   `compose.yaml`, which now contains the engine too (ADR-0120).
 - 2026-12-28: The Compose files moved to `deploy/`, beside `Containerfile`.

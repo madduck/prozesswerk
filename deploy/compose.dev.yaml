@@ -1,6 +1,18 @@
-# Development only: PostgreSQL alone, on the loopback interface, port 15433.
-# scripts/db.py runs this file and sets its variables. Keep the image version the
-# same as in compose.yaml.
+# Development only: PostgreSQL 17 on 127.0.0.1:15433, with roles and migrations.
+#
+#   podman compose -f deploy/compose.dev.yaml up -d
+#   podman compose -f deploy/compose.dev.yaml down       # keeps the data
+#   podman compose -f deploy/compose.dev.yaml down -v    # deletes the data
+#
+# Passwords come from the environment (PWK_*). An unset password falls back as
+# shown below, and the warn service prints a warning for each one. Development
+# defaults only: never use this file for a real installation.
+#   PWK_DB_PASSWORD        superuser; default changeme
+#   PWK_MIGRATOR_PASSWORD  migrator; default PWK_DB_PASSWORD
+#   PWK_RUNTIME_PASSWORD   runtime; default PWK_READER_PASSWORD, then PWK_DB_PASSWORD
+#   PWK_READER_PASSWORD    reader; default PWK_RUNTIME_PASSWORD, then PWK_DB_PASSWORD
+# The API runs on the host and reads deploy/dev-server.env. Keep the fallbacks
+# there the same as below.
 name: prozesswerk-dev
 
 services:
@@ -8,12 +20,15 @@ services:
     image: docker.io/library/postgres:17
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${PWK_DB_NAME:-prozesswerk_dev}
-      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
-    secrets:
-      - postgres_password
+      POSTGRES_DB: prozesswerk_dev
+      POSTGRES_PASSWORD: ${PWK_DB_PASSWORD:-changeme}
+    configs:
+      - source: roles
+        target: /docker-entrypoint-initdb.d/roles.sql
     volumes:
       - data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:15433:5432"
     healthcheck:
       # First start runs a temporary server on the Unix socket only. Asking over
       # TCP waits for the real one.
@@ -21,13 +36,51 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
-    ports:
-      - "127.0.0.1:15433:5432"
 
-secrets:
-  postgres_password:
-    # Compose mounts the value as a file in the container. It is read from .env.
-    environment: PWK_DB_PASSWORD
+  warn:
+    image: docker.io/library/postgres:17
+    restart: "no"
+    environment:
+      SET_DB: ${PWK_DB_PASSWORD:+yes}
+      SET_MIGRATOR: ${PWK_MIGRATOR_PASSWORD:+yes}
+      SET_RUNTIME: ${PWK_RUNTIME_PASSWORD:+yes}
+      SET_READER: ${PWK_READER_PASSWORD:+yes}
+    command:
+      - sh
+      - -c
+      - |
+        [ -n "$$SET_DB" ] || echo "WARNING: PWK_DB_PASSWORD is not set. Using changeme." >&2
+        [ -n "$$SET_MIGRATOR" ] || echo "WARNING: PWK_MIGRATOR_PASSWORD is not set. Using PWK_DB_PASSWORD." >&2
+        [ -n "$$SET_RUNTIME" ] || echo "WARNING: PWK_RUNTIME_PASSWORD is not set. Using the reader password." >&2
+        [ -n "$$SET_READER" ] || echo "WARNING: PWK_READER_PASSWORD is not set. Using the runtime password." >&2
+
+  migrate:
+    build: &build
+      context: ..
+      dockerfile: deploy/Containerfile
+    image: &image prozesswerk
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      PROZESSWERK_DATABASE_URL: postgresql+psycopg://migrator:${PWK_MIGRATOR_PASSWORD:-${PWK_DB_PASSWORD:-changeme}}@postgres/prozesswerk_dev
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+configs:
+  # PostgreSQL runs this once, when it creates an empty data volume.
+  roles:
+    content: |
+      BEGIN;
+      CREATE ROLE prozesswerk_owner NOLOGIN;
+      CREATE ROLE prozesswerk_app NOLOGIN;
+      CREATE ROLE prozesswerk_data NOLOGIN;
+      CREATE ROLE migrator LOGIN PASSWORD '${PWK_MIGRATOR_PASSWORD:-${PWK_DB_PASSWORD:-changeme}}' IN ROLE prozesswerk_owner;
+      CREATE ROLE runtime LOGIN PASSWORD '${PWK_RUNTIME_PASSWORD:-${PWK_READER_PASSWORD:-${PWK_DB_PASSWORD:-changeme}}}' IN ROLE prozesswerk_app;
+      CREATE ROLE reader LOGIN PASSWORD '${PWK_READER_PASSWORD:-${PWK_RUNTIME_PASSWORD:-${PWK_DB_PASSWORD:-changeme}}}' IN ROLE prozesswerk_data;
+      REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+      GRANT USAGE, CREATE ON SCHEMA public TO prozesswerk_owner;
+      GRANT USAGE ON SCHEMA public TO prozesswerk_app, prozesswerk_data;
+      COMMIT;
 
 volumes:
   data:
