@@ -250,7 +250,7 @@ container. The migration runs before the new API starts.
 
 Every push and pull request runs the tests in the Check workflow. When a push
 to `main` passes, the Docker workflow publishes its image as
-`madduck/prozesswerk` on Docker Hub (ADR-0132). Other branches, pull requests
+`madduck/prozesswerk` on Docker Hub (ADR-0133). Other branches, pull requests
 and git tags publish no image. Each image has the tags `sha-SHORTSHA` for its
 commit and `latest`.
 

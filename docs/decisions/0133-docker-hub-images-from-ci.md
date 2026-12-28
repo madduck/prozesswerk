@@ -1,4 +1,4 @@
-# ADR-0132: Publish engine images to Docker Hub from CI
+# ADR-0133: Publish engine images to Docker Hub from CI
 
 - **Status:** Accepted
 - **Specs:** `docs/operations.md`
