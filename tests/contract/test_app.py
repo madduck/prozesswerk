@@ -196,3 +196,21 @@ def test_errors_are_declared_as_problems() -> None:
                         path,
                         status,
                     )
+
+
+def test_engine_logs_follow_uvicorn_level() -> None:
+    root = logging.getLogger()
+    uvicorn_error = logging.getLogger("uvicorn.error")
+    saved = root.level
+    uvicorn_error.setLevel(logging.WARNING)
+    try:
+        with patch.dict(
+            os.environ,
+            SERVER_ENV | {"PROZESSWERK_DATABASE_URL": DATABASE_URL},
+            clear=True,
+        ):
+            run_path(str(ROOT / "app.py"))
+        assert root.level == logging.WARNING
+    finally:
+        uvicorn_error.setLevel(logging.NOTSET)
+        root.setLevel(saved)

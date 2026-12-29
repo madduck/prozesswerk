@@ -71,9 +71,15 @@ def _clock() -> datetime:
 
 def create_server() -> FastAPI:
     """Build the application for an ASGI server in factory mode."""
-    # Uvicorn configures only its own loggers; the root logger would stay at
-    # WARNING and drop the engine's INFO records.
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
+    # Uvicorn installs coloured handlers on its own loggers. Route its records to
+    # the root handler, so that one plain format and one level cover everything.
+    # The level is the one that `uvicorn --log-level` sets for Uvicorn's loggers.
+    for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
+        uvicorn_logger = logging.getLogger(name)
+        uvicorn_logger.handlers = []
+        uvicorn_logger.propagate = True
+    logging.basicConfig(format="%(levelname)s %(name)s %(message)s")
+    logging.getLogger().setLevel(logging.getLogger("uvicorn.error").getEffectiveLevel())
     settings = ServerSettings()
     if settings.secrets is None:
         logger.warning("Webhooks are off: set PROZESSWERK_WEBHOOKS_KEYS.")

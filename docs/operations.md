@@ -21,6 +21,11 @@ delivery consumer. That consumer delivers webhooks and nothing else. A separate
 worker process, and the other job types, are planned. The consumer connects to
 the same database. Each server process runs its own consumer.
 
+The server logs to stderr, one line per record: `LEVEL logger message`, with no
+timestamps and no colour. Uvicorn's `--log-level` sets the level for the whole
+server (`warning`, `info` or `debug`; default `info`). Uvicorn prints nothing
+else.
+
 Webhook retries run in that consumer too. A crashed API process therefore stops
 retries until it restarts. The retries wait in the queue, so none is lost, but
 none is sent until a server process runs the consumer again (ADR-0094).

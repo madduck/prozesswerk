@@ -59,14 +59,15 @@ It refuses a database on another machine. In a separate shell, start the API:
 
 ```sh
 set -a; . ./.env.local; . ./env.example; set +a
-uv run --locked fastapi dev --port 8002
+uv run --locked uvicorn prozesswerk.api.server:create_server --factory \
+  --reload --log-config deploy/uvicorn-log.json --port 8002
 ```
 
 Put your settings for
 [OpenID Connect](operations.md#local-development-with-oidc) sign-in in
 `.env.local`. Leave out that file if you use local accounts only. `env.example`
-comes last, so the database and local login settings win. `fastapi dev` reloads
-when files change and listens on `127.0.0.1`.
+comes last, so the database and local login settings win. `--reload` restarts
+the server when files change. Uvicorn listens on `127.0.0.1` by default.
 
 To sign in as `jane` with the CLI, run:
 
@@ -92,7 +93,7 @@ data is kept, and `up -d` starts it again. To discard all development data, run
 `down -v`. Then start it again, migrate and run `seed`. Use the same procedure
 if setup failed partway through.
 
-## Run with the FastAPI CLI
+## Run with Uvicorn
 
 Set the [database settings](operations.md#postgresql-roles) and the other
 [server variables](operations.md#browser-login-bearer-api-and-cli) before you
@@ -101,14 +102,21 @@ migrated PostgreSQL database, change its `PROZESSWERK_DB_*` variables. From the
 repository root, use one of these commands:
 
 ```sh
-uv run --locked fastapi dev --port 8002
-uv run --locked fastapi run --host 127.0.0.1 --port 8002
+uv run --locked uvicorn prozesswerk.api.server:create_server --factory \
+  --reload --log-config deploy/uvicorn-log.json --port 8002
+uv run --locked uvicorn prozesswerk.api.server:create_server --factory \
+  --host 127.0.0.1 --port 8002
 ```
 
-Both load `app.py`. `dev` reloads when files change. Without `--host`,
-`fastapi run` listens on all interfaces, so pass `--host 127.0.0.1` unless you
-need more. If the app cannot read or validate a setting, it exits without
-printing the input values.
+The first command reloads when files change. The second serves without
+reloading. Pass `--log-level warning` or `--log-level debug` to change how much
+the server logs. The `--log-config` file only matters with `--reload`, because
+the reloading parent process logs before the server loads the factory.
+
+Do not use `fastapi dev` or `fastapi run`. They print a coloured banner that
+cannot be turned off. `app.py` still loads the factory for the FastAPI CLI. If
+the app cannot read or validate a setting, it exits without printing the input
+values.
 
 ## Run the tests
 

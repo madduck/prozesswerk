@@ -22,6 +22,9 @@ on loopback as well as testing the application in process.
 
 ## History
 
+- 2026-12-29: Send Uvicorn's logs through the root logger as plain lines at the
+  level of `--log-level`. Development uses Uvicorn directly, not the FastAPI
+  CLI, whose banner cannot be turned off.
 - 2026-12-19: Report startup settings errors from `app.py` without a traceback
   or input values.
 - 2026-12-18: Expose the factory through `app.py` for the FastAPI CLI. Keep
