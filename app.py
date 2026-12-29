@@ -27,14 +27,16 @@ except ValidationError as exc:
             continue
         if path[:2] == ("federation", "keys") or path == ("secrets",):
             ring = (
-                "PROZESSWERK_SECRETS__" if path == ("secrets",) else "PROZESSWERK_OIDC_"
+                ("PROZESSWERK_SECRETS__ACTIVE", "PROZESSWERK_SECRETS__KEYS")
+                if path == ("secrets",)
+                else ("PROZESSWERK_OIDC_ACTIVE_KEY", "PROZESSWERK_OIDC_KEYS")
             )
             messages.append(
                 _(
-                    "Check {ring}ACTIVE and {ring}KEYS. "
+                    "Check {active} and {keys}. "
                     "The active key must exist. Each encryption key must be valid base64 "
                     "and decode to exactly 32 bytes."
-                ).format(ring=ring)
+                ).format(active=ring[0], keys=ring[1])
             )
             continue
         if path == ("session",) and kind == "missing":
