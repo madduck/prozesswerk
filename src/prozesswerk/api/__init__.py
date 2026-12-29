@@ -215,9 +215,8 @@ def create_app(
         fields = {str(error["loc"][-1]): error["type"] for error in exc.errors()}
         return _problem(422, type=problem_type("invalid_request"), fields=fields)
 
-    authentication = Authentication(
-        sessions, clock, auth.websocket_origins | auth.browser_origins
-    )
+    own_origin = {auth.origin} if auth.origin else set()
+    authentication = Authentication(sessions, clock, auth.browser_origins | own_origin)
     app.state.authentication = authentication
     enabled_providers = {"local"} if auth.local_enabled else set()
     if federation:

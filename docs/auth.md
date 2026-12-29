@@ -319,7 +319,7 @@ both login and refresh.
   Preflight needs no session. Every POST, PUT, PATCH and DELETE requires
   `X-Prozesswerk-Request: 1`. Cookies stay on the engine host.
 - Cookie-authenticated WebSocket upgrades must match an exact `Origin` in
-  `browser_origins` or `websocket_origins`. Browsers send cookies on
+  `browser_origins`, or the engine's own `origin`. Browsers send cookies on
   cross-origin WebSocket requests, so without this check a malicious site can
   open an authenticated socket.
 - An origin must use HTTPS, or HTTP with host `localhost` and an optional port

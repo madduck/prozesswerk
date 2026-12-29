@@ -216,7 +216,7 @@ Set these:
   letters and digits, because they go into URLs and SQL.
 - `PROZESSWERK_ORIGIN`: the exact public origin, for example
   `https://example.org`. Without the right origin, the engine refuses live
-  updates.
+  updates. It refuses to start if the value is not an exact origin.
 - `PROZESSWERK_SESSION_SIGNING_KEY`: a random key of at least 32 characters, for
   example from `openssl rand -hex 32`.
 
@@ -486,9 +486,11 @@ cookie-authenticated WebSockets and receive login redirects. Set
 `credentials: "include"` on browser requests. Keep the `__Host-` cookies on the
 engine host. Do not add a cookie domain or CORS headers at the proxy.
 
-For socket access alone, use `PROZESSWERK_WEBSOCKET_ORIGINS` in the same format.
-Both lists default to empty. This disables CORS, restricts login returns to
-local paths and rejects all cookie-authenticated socket upgrades.
+Set `PROZESSWERK_ORIGIN` to the engine’s own public origin, in the same form but
+without a list. Browsers on that origin can then open cookie-authenticated
+WebSockets. It grants no cross-origin access. Without both settings, the engine
+sends no CORS headers, restricts login returns to local paths and rejects all
+cookie-authenticated socket upgrades.
 
 On the client, set the server origin in `config.toml` under the platform’s
 `prozesswerk` configuration directory (`server = "https://example.org"`), set
@@ -591,11 +593,9 @@ Every other value, including an empty one, leaves it off. Do not set it on a
 deployed server, and use it only with the engine bound to loopback.
 
 When the flag is on, the engine accepts HTTP origins on host `localhost`, with
-or without a port, if the exact origin is listed in
-`PROZESSWERK_BROWSER_ORIGINS` or `PROZESSWERK_WEBSOCKET_ORIGINS`. With the flag
-off, a `localhost` HTTP origin in `browser_origins` is rejected at startup. In
-`websocket_origins`, which has no startup check, it is refused at run time.
-`127.0.0.1` stays refused either way.
+or without a port, if `PROZESSWERK_ORIGIN` or `PROZESSWERK_BROWSER_ORIGINS`
+names the exact origin. With the flag off, the engine refuses to start with such
+an origin. `127.0.0.1` stays refused either way.
 
 When the flag is on, the engine also accepts an HTTP callback on host
 `localhost` in a login request. The issuer and the provider endpoints stay on

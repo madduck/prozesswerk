@@ -13,7 +13,7 @@ VARIABLES = {
     "PROZESSWERK_LOCALAUTH_LIMITS": ("auth", "limits"),
     "PROZESSWERK_LOCALAUTH_PASSWORD_MIN_LENGTH": ("auth", "password_min_length"),
     "PROZESSWERK_BROWSER_ORIGINS": ("auth", "browser_origins"),
-    "PROZESSWERK_WEBSOCKET_ORIGINS": ("auth", "websocket_origins"),
+    "PROZESSWERK_ORIGIN": ("auth", "origin"),
     "PROZESSWERK_OIDC_ISSUER": ("federation", "provider", "issuer"),
     "PROZESSWERK_OIDC_CLIENT_ID": ("federation", "provider", "client_id"),
     "PROZESSWERK_OIDC_CLIENT_SECRET": ("federation", "provider", "client_secret"),
@@ -29,7 +29,6 @@ VARIABLES = {
 _JSON = {
     "PROZESSWERK_LOCALAUTH_LIMITS",
     "PROZESSWERK_BROWSER_ORIGINS",
-    "PROZESSWERK_WEBSOCKET_ORIGINS",
     "PROZESSWERK_OIDC_KEYS",
     "PROZESSWERK_WEBHOOKS_KEYS",
 }

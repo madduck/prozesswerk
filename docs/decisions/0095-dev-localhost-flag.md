@@ -23,9 +23,8 @@ value, including an empty one, leaves it off. No other value is an error.
 When the switch is on, and only then, the engine allows:
 
 - `http://localhost` origins, with or without a port, in `browser_origins` and
-  `websocket_origins`, for the WebSocket check, CORS and the absolute
-  `return_to` check. Each origin must still be listed. `127.0.0.1` stays refused
-  (ADR-0089).
+  `origin`, for the WebSocket check, CORS and the absolute `return_to` check.
+  Each origin must still be listed. `127.0.0.1` stays refused (ADR-0089).
 - An HTTP OIDC callback on host `localhost` (ADR-0068). The issuer and the
   discovered endpoints stay HTTPS.
 - Webhook targets that resolve to loopback: `localhost`, `127.0.0.1` and `::1`.
@@ -62,3 +61,5 @@ cannot change it except by restart.
   `PROZESSWERK_FEDERATION__PROVIDER__DEV_ALLOW_HTTP_LOCALHOST` (ADR-0068) and
   gates the localhost origins (ADR-0089). Adds loopback webhook targets
   (ADR-0023).
+- 2026-12-29: `AuthConfig.origin` replaces `websocket_origins`. It is checked at
+  startup too.

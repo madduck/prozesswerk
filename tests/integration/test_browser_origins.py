@@ -117,9 +117,7 @@ def test_loopback_ip_origin_rejected_even_when_listed(
 ) -> None:
     monkeypatch.setenv(ALLOW_HTTP_LOCALHOST, "on")
     ip = "http://127.0.0.1:5173"
-    auth = AUTH.model_copy(
-        update={"browser_origins": frozenset({ip}), "websocket_origins": frozenset()}
-    )
+    auth = AUTH.model_copy(update={"browser_origins": frozenset({ip}), "origin": ip})
     client = TestClient(
         create_app(Mock(spec=Engine), auth, SESSIONS, clock=lambda: NOW)
     )
@@ -130,8 +128,8 @@ def test_loopback_ip_origin_rejected_even_when_listed(
     assert client.get(LOGIN, params={"return_to": ip + "/"}).status_code == 400
 
 
-def test_socket_only_does_not_grant_browser_access() -> None:
-    auth = AUTH.model_copy(update={"websocket_origins": frozenset({UI})})
+def test_own_origin_does_not_grant_cross_origin_access() -> None:
+    auth = AUTH.model_copy(update={"origin": UI})
     client = TestClient(
         create_app(Mock(spec=Engine), auth, SESSIONS, clock=lambda: NOW)
     )

@@ -28,8 +28,8 @@ the client includes credentials. The client never needs the cookie values.
   POST, PUT, PATCH and DELETE.
 - Extend ADR-0005: `return_to` can also be an absolute URL on a listed origin.
   Apply the same path checks as for a local target.
-- Allow these origins on cookie-authenticated WebSockets too. Existing
-  `websocket_origins` entries grant socket access only.
+- Allow these origins on cookie-authenticated WebSockets too. The engine's own
+  `origin` grants socket access only.
 
 ## Consequences
 
@@ -45,3 +45,5 @@ list cannot pass the preflight for the required request header.
 
 - 2026-12-16: Proposed.
 - 2026-12-17: Accepted with host-only cookies and explicit browser origins.
+- 2026-12-29: `AuthConfig.origin` replaces `websocket_origins`. It is checked at
+  startup too.

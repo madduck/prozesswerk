@@ -21,6 +21,17 @@ def trusted_origin(origin: str, allowed: Collection[str]) -> bool:
     )
 
 
+def _checked_origin(origin: str) -> str:
+    """Require an exact HTTPS origin, or HTTP on localhost in development."""
+    label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+    pattern = rf"https://{label}(?:\.{label})*(?::[1-9][0-9]*)?"
+    if allow_http_localhost():
+        pattern += f"|{_LOCAL_HTTP}"
+    if not re.fullmatch(pattern, origin) or str(HttpUrl(origin)) != origin + "/":
+        raise ValueError("invalid_browser_origin")
+    return origin
+
+
 class LoginLimits(BaseModel):
     """Independent failure limits within one interval."""
 
@@ -34,23 +45,20 @@ class AuthConfig(BaseModel):
     """Keep local login disabled until explicitly enabled."""
 
     browser_origins: frozenset[str] = frozenset()
-    websocket_origins: frozenset[str] = frozenset()
+    # The engine's own public origin. It may open sockets and needs no CORS.
+    origin: str | None = None
     local_enabled: bool = False
     limits: LoginLimits = LoginLimits()
     password_min_length: int = Field(default=12, ge=1, le=PASSWORD_MAX_LENGTH)
 
     @field_validator("browser_origins")
     @classmethod
-    def check_origins(cls, origins: frozenset[str]) -> frozenset[str]:
-        """Require exact HTTPS origins, or HTTP on localhost in development."""
-        label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
-        pattern = rf"https://{label}(?:\.{label})*(?::[1-9][0-9]*)?"
-        if allow_http_localhost():
-            pattern += f"|{_LOCAL_HTTP}"
-        for origin in origins:
-            if (
-                not re.fullmatch(pattern, origin)
-                or str(HttpUrl(origin)) != origin + "/"
-            ):
-                raise ValueError("invalid_browser_origin")
-        return origins
+    def check_browser_origins(cls, origins: frozenset[str]) -> frozenset[str]:
+        """Require exact origins."""
+        return frozenset(_checked_origin(origin) for origin in origins)
+
+    @field_validator("origin")
+    @classmethod
+    def check_origin(cls, origin: str | None) -> str | None:
+        """Require an exact origin."""
+        return None if origin is None else _checked_origin(origin)

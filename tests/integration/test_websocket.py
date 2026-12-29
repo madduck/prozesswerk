@@ -46,7 +46,7 @@ def test_handler_timeout_is_not_token_expiry() -> None:
 def _probe_app(origins: frozenset[str]) -> FastAPI:
     app = create_app(
         Mock(spec=Engine),
-        AUTH.model_copy(update={"websocket_origins": origins}),
+        AUTH.model_copy(update={"browser_origins": origins}),
         SESSIONS,
         clock=lambda: NOW,
     )
@@ -153,7 +153,7 @@ def test_t12_websocket_auth(postgres: Engine) -> None:
     now = NOW
     app = create_app(
         postgres,
-        AUTH.model_copy(update={"websocket_origins": frozenset({origin})}),
+        AUTH.model_copy(update={"origin": origin}),
         SESSIONS,
         clock=lambda: now,
     )

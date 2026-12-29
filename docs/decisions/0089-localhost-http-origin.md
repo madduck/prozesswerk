@@ -16,15 +16,15 @@ HTTP on `localhost` for the OIDC callback and the CLI.
 ## Decision
 
 - Trust an HTTP origin only when it is `http://localhost`, with or without a
-  port, and that exact origin is listed in `AuthConfig.browser_origins` or
-  `AuthConfig.websocket_origins`. The lists stay the only source of trust. Do
-  not add localhost to the defaults.
+  port, and that exact origin is listed in `AuthConfig.browser_origins` or is
+  `AuthConfig.origin`. These settings stay the only source of trust. Do not add
+  localhost to the defaults.
 - Accept such entries in `browser_origins`. Keep rejecting every other `http://`
   origin, including `127.0.0.1`, `localhost.` and subdomains of `localhost`.
 - Use one helper, `trusted_origin`, for the WebSocket check, the CORS allow-list
   on `/api/v1/` and the absolute `return_to` check. The helper enforces the HTTP
-  rule at runtime, so an entry that bypasses validation, such as one in
-  `websocket_origins`, still cannot grant HTTP access to another host.
+  rule at runtime, so an entry that bypasses validation, still cannot grant HTTP
+  access to another host.
 - Keep every other rule unchanged. HTTPS origins still match exactly. Query
   strings and a missing `Origin` still refuse the upgrade. Cookie attributes
   stay the same, including `Secure`, the `__Host-` prefix and `SameSite=Lax`.
@@ -53,3 +53,5 @@ host stay refused.
 - 2026-12-22: Accepted.
 - 2026-12-22: The flag now gates localhost origins. They are accepted only when
   `PROZESSWERK_DEV_ALLOW_HTTP_LOCALHOST` is on (ADR-0095).
+- 2026-12-29: `AuthConfig.origin` replaces `websocket_origins`. It is checked at
+  startup too.

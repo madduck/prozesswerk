@@ -28,16 +28,15 @@ variables repeated the nesting of the engine's settings models, as in
   `KEYS`, `GROUPS_CLAIM` and `AUTOCREATE_GROUPS`. Any one of them turns single
   sign-on on, and the server then refuses to start until the required ones are
   set.
-- The public origin in the Compose file is `PROZESSWERK_ORIGIN`. No variable
-  starts with `PWK_`.
+- The public origin is `PROZESSWERK_ORIGIN`. The engine reads it itself. No
+  variable starts with `PWK_`.
 - The key ring for webhook secrets (ADR-0096) is
   `PROZESSWERK_WEBHOOKS_ACTIVE_KEY` and `PROZESSWERK_WEBHOOKS_KEYS`.
 - The session settings are `PROZESSWERK_SESSION_SIGNING_KEY` and
   `PROZESSWERK_SESSION_TTL`. Local accounts have
   `PROZESSWERK_LOCALAUTH_ENABLED`, `PROZESSWERK_LOCALAUTH_LIMITS` and
-  `PROZESSWERK_LOCALAUTH_PASSWORD_MIN_LENGTH`. The limits have defaults. The
-  trusted origins are `PROZESSWERK_BROWSER_ORIGINS` and
-  `PROZESSWERK_WEBSOCKET_ORIGINS`.
+  `PROZESSWERK_LOCALAUTH_PASSWORD_MIN_LENGTH`. The limits have defaults. Clients
+  on other hosts are in `PROZESSWERK_BROWSER_ORIGINS`.
 - One table, `src/prozesswerk/config/environment.py`, maps each name to its
   setting. The engine does not report a name that it does not know.
 - The old names have no alias and no fallback.
