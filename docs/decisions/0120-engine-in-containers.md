@@ -28,8 +28,9 @@ shell variable with the same name overrides `.env`, so the operator unsets those
 first.
 
 The PostgreSQL container is the default. Setting `PROZESSWERK_DB_HOST` points
-the engine at another server, and `PROZESSWERK_DB_CONTAINERS=0` leaves the
-container out. The operator then creates the roles there.
+the engine at another server, and the container starts only with
+`COMPOSE_PROFILES=database`, which `env.example` sets. The operator then creates
+the roles there.
 
 The API trusts `X-Forwarded-For` from every peer, because only containers on its
 network can reach it. The proxy must replace the header with one address.
@@ -61,3 +62,6 @@ avoid the login limit for each address.
   the services and pulls the published image.
 - 2026-12-28: The password variables are `PROZESSWERK_DB_*_PASSWORD` (ADR-0136).
 - 2026-12-29: The other `PWK_DB_*` variables become `PROZESSWERK_DB_*` too.
+- 2026-12-29: The Compose profile `database` replaces
+  `PROZESSWERK_DB_CONTAINERS`. The port has its own variable, and Compose passes
+  every engine setting.

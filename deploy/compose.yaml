@@ -12,11 +12,13 @@ services:
   postgres:
     image: docker.io/library/postgres:17
     restart: unless-stopped
-    # Set 0 when PROZESSWERK_DB_HOST names another server.
-    scale: ${PROZESSWERK_DB_CONTAINERS:-1}
+    # Starts only with COMPOSE_PROFILES=database in .env.
+    profiles: [database]
     environment:
       POSTGRES_DB: ${PROZESSWERK_DB_NAME:?set PROZESSWERK_DB_NAME}
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      # The server and its tools read this port, so it is the same everywhere.
+      PGPORT: ${PROZESSWERK_DB_PORT:-5432}
     secrets:
       - postgres_password
     configs:
@@ -40,29 +42,35 @@ services:
     image: &image prozesswerk
     command: ["alembic", "upgrade", "head"]
     environment:
-      PROZESSWERK_DATABASE_URL: postgresql+psycopg://migrator:${PROZESSWERK_DB_MIGRATOR_PASSWORD:?set PROZESSWERK_DB_MIGRATOR_PASSWORD}@${PROZESSWERK_DB_HOST:-postgres}/${PROZESSWERK_DB_NAME}${PROZESSWERK_DB_OPTIONS:-}
+      PROZESSWERK_DATABASE_URL: postgresql+psycopg://migrator:${PROZESSWERK_DB_MIGRATOR_PASSWORD:?set PROZESSWERK_DB_MIGRATOR_PASSWORD}@${PROZESSWERK_DB_HOST:-postgres}:${PROZESSWERK_DB_PORT:-5432}/${PROZESSWERK_DB_NAME}${PROZESSWERK_DB_OPTIONS:-}
     depends_on:
       postgres:
         condition: service_healthy
+        required: false
 
   api:
     build: *build
     image: *image
     restart: unless-stopped
     environment:
-      PROZESSWERK_DATABASE_URL: postgresql+psycopg://runtime:${PROZESSWERK_DB_RUNTIME_PASSWORD:?set PROZESSWERK_DB_RUNTIME_PASSWORD}@${PROZESSWERK_DB_HOST:-postgres}/${PROZESSWERK_DB_NAME}${PROZESSWERK_DB_OPTIONS:-}
-      PROZESSWERK_DATA_DATABASE_URL: postgresql+psycopg://reader:${PROZESSWERK_DB_READER_PASSWORD:?set PROZESSWERK_DB_READER_PASSWORD}@${PROZESSWERK_DB_HOST:-postgres}/${PROZESSWERK_DB_NAME}${PROZESSWERK_DB_OPTIONS:-}
+      PROZESSWERK_DATABASE_URL: postgresql+psycopg://runtime:${PROZESSWERK_DB_RUNTIME_PASSWORD:?set PROZESSWERK_DB_RUNTIME_PASSWORD}@${PROZESSWERK_DB_HOST:-postgres}:${PROZESSWERK_DB_PORT:-5432}/${PROZESSWERK_DB_NAME}${PROZESSWERK_DB_OPTIONS:-}
+      PROZESSWERK_DATA_DATABASE_URL: postgresql+psycopg://reader:${PROZESSWERK_DB_READER_PASSWORD:?set PROZESSWERK_DB_READER_PASSWORD}@${PROZESSWERK_DB_HOST:-postgres}:${PROZESSWERK_DB_PORT:-5432}/${PROZESSWERK_DB_NAME}${PROZESSWERK_DB_OPTIONS:-}
       PROZESSWERK_SESSION_SIGNING_KEY: ${PROZESSWERK_SESSION_SIGNING_KEY:?set PROZESSWERK_SESSION_SIGNING_KEY}
       PROZESSWERK_ORIGIN: ${PROZESSWERK_ORIGIN:?set PROZESSWERK_ORIGIN}
-      PROZESSWERK_LOCALAUTH_ENABLED: "true"
+      PROZESSWERK_LOCALAUTH_ENABLED: ${PROZESSWERK_LOCALAUTH_ENABLED:-true}
       # Optional: set in .env only when used. Unset keys are not passed on.
       PROZESSWERK_SESSION_TTL:
+      PROZESSWERK_LOCALAUTH_LIMITS:
+      PROZESSWERK_LOCALAUTH_PASSWORD_MIN_LENGTH:
+      PROZESSWERK_BROWSER_ORIGINS:
+      PROZESSWERK_IDEMPOTENCY_RETENTION:
       PROZESSWERK_DEV_ALLOW_HTTP_LOCALHOST:
       PROZESSWERK_OIDC_ISSUER:
       PROZESSWERK_OIDC_CLIENT_ID:
       PROZESSWERK_OIDC_CLIENT_SECRET:
       PROZESSWERK_OIDC_SCOPE:
       PROZESSWERK_OIDC_GROUPS_CLAIM:
+      PROZESSWERK_OIDC_AUTOCREATE_GROUPS:
       PROZESSWERK_OIDC_ACTIVE_KEY:
       PROZESSWERK_OIDC_KEYS:
       PROZESSWERK_WEBHOOKS_ACTIVE_KEY:

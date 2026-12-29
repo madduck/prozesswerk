@@ -67,6 +67,12 @@ def test_env_example_lists_every_variable_of_the_deployment() -> None:
     assert used - listed == set()
 
 
+def test_compose_passes_every_setting_to_the_engine() -> None:
+    compose = (ROOT / "deploy/compose.yaml").read_text("utf-8")
+    passed = set(re.findall(r"^      (PROZESSWERK_[A-Z_]+):", compose, re.MULTILINE))
+    assert VARIABLES.keys() - passed == set()
+
+
 def test_login_url_replaces_the_login(example_env: dict[str, str]) -> None:
     url = migrate.login_url("migrator", "PROZESSWERK_DB_MIGRATOR_PASSWORD")
     runtime = runtime_url()

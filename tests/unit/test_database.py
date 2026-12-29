@@ -33,11 +33,9 @@ def test_defaults_name_this_machine(parts: pytest.MonkeyPatch) -> None:
     assert reader_url() is None
 
 
-@pytest.mark.parametrize(
-    ("host", "port"), [("db.example.org", 6000), ("db.example.org:7000", 7000)]
-)
+@pytest.mark.parametrize("host", ["db.example.org", "192.0.2.1", "2001:db8::1"])
 def test_host_port_and_options_apply_to_both_logins(
-    parts: pytest.MonkeyPatch, host: str, port: int
+    parts: pytest.MonkeyPatch, host: str
 ) -> None:
     parts.setenv("PROZESSWERK_DB_HOST", host)
     parts.setenv("PROZESSWERK_DB_PORT", "6000")
@@ -47,9 +45,26 @@ def test_host_port_and_options_apply_to_both_logins(
     assert reader is not None
     assert (reader.username, reader.password) == ("reader", "reader-secret")
     for url in (runtime_url(), reader):
-        assert (url.host, url.port) == ("db.example.org", port)
+        assert (url.host, url.port) == (host, 6000)
         assert url.database == "work"
         assert url.query == {"sslmode": "require"}
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("HOST", "db.example.org:7000"),
+        ("HOST", "user@db.example.org"),
+        ("OPTIONS", "sslmode=require"),
+    ],
+)
+def test_misplaced_parts_are_refused(
+    parts: pytest.MonkeyPatch, name: str, value: str
+) -> None:
+    """A port or an option in the wrong form must not be dropped silently."""
+    parts.setenv(f"PROZESSWERK_DB_{name}", value)
+    with pytest.raises(ValidationError, match=f"db_{name.lower()}"):
+        runtime_url()
 
 
 def test_complete_urls_win(parts: pytest.MonkeyPatch) -> None:

@@ -1,6 +1,6 @@
 """Server-side database configuration shared by Alembic and bootstrap."""
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL, Engine, create_engine, make_url
 from sqlalchemy.exc import ArgumentError, SQLAlchemyError
@@ -36,10 +36,13 @@ class _Overrides(_Settings):
 
 
 class _Server(_Settings):
-    db_host: str = "127.0.0.1"
+    # A name, or an address. The port has its own variable.
+    db_host: str = Field(
+        default="127.0.0.1", pattern=r"^([^:/@?]+|[0-9a-fA-F.]*(:[0-9a-fA-F.]*){2,7})$"
+    )
     db_port: int = 5432
     db_name: str
-    db_options: str = ""
+    db_options: str = Field(default="", pattern=r"^(\?.*)?$")
 
 
 class _RuntimeServer(_Server):
@@ -61,9 +64,13 @@ def server_url(username: str, password: SecretStr) -> URL:
         url = make_url(override.get_secret_value())
     else:
         server = _Server()
-        url = make_url(f"postgresql+psycopg://{server.db_host}/{server.db_options}")
-        # The host may carry its own port, as it may in Compose.
-        url = url.set(database=server.db_name, port=url.port or server.db_port)
+        url = URL.create(
+            "postgresql+psycopg",
+            host=server.db_host,
+            port=server.db_port,
+            database=server.db_name,
+            query=make_url(f"postgresql+psycopg:///{server.db_options}").query,
+        )
     return url.set(username=username, password=password.get_secret_value())
 
 

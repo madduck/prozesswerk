@@ -220,12 +220,14 @@ Set these:
   updates. It refuses to start if the value is not an exact origin.
 - `PROZESSWERK_SESSION_SIGNING_KEY`: a random key of at least 32 characters, for
   example from `openssl rand -hex 32`.
+- `COMPOSE_PROFILES=database`: starts the PostgreSQL container.
 
 Set these only when you use them:
 
-- `PROZESSWERK_DB_HOST`: another PostgreSQL server, as `host` or `host:port`.
-- `PROZESSWERK_DB_CONTAINERS`: `0` to leave the PostgreSQL container out. The
-  default is `1`.
+- `PROZESSWERK_DB_HOST`: the name or address of another PostgreSQL server.
+  Remove `COMPOSE_PROFILES=database` too, which starts the PostgreSQL container.
+- `PROZESSWERK_DB_PORT`: the port of the server, in the container too. The
+  default is `5432`.
 - `PROZESSWERK_DB_OPTIONS`: options for the connection URL, for example
   `?sslmode=require`. Set it for a server on another machine, because the
   default permits an unencrypted connection.
@@ -247,8 +249,9 @@ Write JSON values in single quotes, for example
 A shell variable with the same name overrides `.env`. Unset any `PROZESSWERK_*`
 variables in your shell before you start.
 
-Local login is on, with the default limits from
-[Browser login](#browser-login-bearer-api-and-cli).
+Local login is on. To turn it off, set `PROZESSWERK_LOCALAUTH_ENABLED=false`.
+The other settings in [Browser login](#browser-login-bearer-api-and-cli) work
+here too.
 
 The proxy must replace `X-Forwarded-For` with the one address of the client. The
 API believes this header from any peer, so never publish its port.
