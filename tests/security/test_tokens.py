@@ -83,8 +83,8 @@ def test_reject_invalid_claims(bad: dict[str, object]) -> None:
     assert verify_access(CONFIG, token, at=NOW) is None
 
 
-def test_session_lifetime_defaults_to_one_day() -> None:
-    assert SessionConfig(signing_key=SecretBytes(KEY)).session_ttl == timedelta(days=1)
+def test_session_lifetime_defaults_to_one_week() -> None:
+    assert SessionConfig(signing_key=SecretBytes(KEY)).session_ttl == timedelta(weeks=1)
 
 
 def test_reject_short_signing_key() -> None:
