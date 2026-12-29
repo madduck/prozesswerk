@@ -204,6 +204,11 @@ bound. Changing it requires updating `docs/auth.md` and this file together.
 - Update affected docs, docstrings and comments in the same change. Replace
   obsolete instructions and remove completed reminders. Do not keep old guides
   or add historical sections to explain edits. Git records past versions.
+- Add changelog entries under `## [Unreleased]` in `CHANGELOG.md` as the work
+  happens, in the same commit as the change. Use the Keep a Changelog sections
+  (Added, Changed, Removed, Fixed) and describe what users and operators see,
+  including renamed variables and their replacements. Skip changes they cannot
+  see, such as tests and CI.
 - Before committing a change to features, permissions, requirements, setup or
   examples, review `README.md` against the implementation. Follow the README
   review in `docs/testing.md`. Update affected claims and remove obsolete limits
