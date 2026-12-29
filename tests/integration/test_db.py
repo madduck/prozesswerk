@@ -30,11 +30,11 @@ def test_seed(app_database: Engine, monkeypatch: pytest.MonkeyPatch) -> None:
     with Session(app_database) as db_session:
         assert len(db_session.exec(select(User)).all()) == 8
         assert sorted(db_session.exec(select(Definition.name)).all()) == [
-            "assign_work",
-            "committee_decision",
-            "expense_claim",
-            "finance_approval",
-            "proposal_review",
-            "team_signoff",
+            "Assign work",
+            "Committee decision",
+            "Expense claim",
+            "Finance approval",
+            "Proposal review",
+            "Team sign-off",
         ]
         assert len(db_session.exec(select(Run)).all()) == 4

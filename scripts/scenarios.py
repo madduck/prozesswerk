@@ -14,6 +14,9 @@ import httpx2
 
 from prozesswerk.api.server import create_server
 
+# The name that examples/team-signoff deploys (its process name, not its id).
+TEAM_SIGNOFF = "Team sign-off"
+
 
 @dataclass(frozen=True)
 class Installation:
@@ -87,10 +90,15 @@ async def populate(password: str) -> bool:
         if (await api.get("runs"))["items"]:
             return False
         definition = next(
-            item
-            for item in (await api.get("definitions?startable=true"))["items"]
-            if item["name"] == "team_signoff"
+            (
+                item
+                for item in (await api.get("definitions?startable=true"))["items"]
+                if item["name"] == TEAM_SIGNOFF
+            ),
+            None,
         )
+        if definition is None:
+            raise LookupError(f"{TEAM_SIGNOFF!r} is not deployed. Run pwk_db examples.")
         # Run 1 waits at draft. Run 2 waits at sign-off. Run 3 is half joined, with
         # Alice still open. Run 4 is completed.
         runs = [

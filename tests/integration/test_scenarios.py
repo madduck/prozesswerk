@@ -12,8 +12,8 @@ from scripts import db, scenarios
 
 
 @pytest.fixture
-def seeded(app_database: Engine, monkeypatch: pytest.MonkeyPatch) -> str:
-    """Install the team example and return the shared password."""
+def users_only(app_database: Engine, monkeypatch: pytest.MonkeyPatch) -> str:
+    """Create the accounts without any process, and return the shared password."""
     password = token_hex(24)
     monkeypatch.setenv("PROZESSWERK_SESSION_SIGNING_KEY", token_hex(32))
     monkeypatch.setenv("PROZESSWERK_SESSION_TTL", "P1D")
@@ -22,8 +22,20 @@ def seeded(app_database: Engine, monkeypatch: pytest.MonkeyPatch) -> str:
         "PROZESSWERK_LOCALAUTH_LIMITS", '{"per_username":5,"per_ip":30,"window":"PT5M"}'
     )
     asyncio.run(db.users(password))
-    asyncio.run(db.examples(password))
     return password
+
+
+@pytest.fixture
+def seeded(users_only: str) -> str:
+    """Deploy the examples too, and return the shared password."""
+    asyncio.run(db.examples(users_only))
+    return users_only
+
+
+def test_populate_needs_the_team_example(users_only: str) -> None:
+    """Name the missing example, and create nothing."""
+    with pytest.raises(LookupError, match="Team sign-off"):
+        asyncio.run(scenarios.populate(users_only))
 
 
 def test_populate_creates_runs_in_each_state_once(
