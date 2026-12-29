@@ -104,7 +104,7 @@ several definitions can share one. A definition can limit them to chosen steps.
 A transient failure is retried at one, five and thirty minutes, then the event
 is marked failed (ADR-0094). A retried event can arrive after later ones, so
 receivers sort by `seq`. Webhooks need the secrets key ring,
-`PROZESSWERK_SECRETS__*` (ADR-0096), but no identity provider (ADR-0093). Email
+`PROZESSWERK_WEBHOOKS_*` (ADR-0096), but no identity provider (ADR-0093). Email
 notifications and service retries are planned.
 
 Work that nobody does in time can go to other people, or end so that the run

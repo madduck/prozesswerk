@@ -412,8 +412,8 @@ Body: `{ "resolution": "supplied_result", "result": {...} }` or
 
 A webhook is an endpoint of the deployment. Definitions refer to it by name, and
 several can share it (ADR-0112). The routes exist only when the secrets key ring
-is configured, with `PROZESSWERK_SECRETS__ACTIVE` and
-`PROZESSWERK_SECRETS__KEYS` (ADR-0096). An identity provider is not needed.
+is configured, with `PROZESSWERK_WEBHOOKS_ACTIVE_KEY` and
+`PROZESSWERK_WEBHOOKS_KEYS` (ADR-0096). An identity provider is not needed.
 
 | Method and path             | Purpose                                                                                                                | Who                           | CLI                                  |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ------------------------------------ |

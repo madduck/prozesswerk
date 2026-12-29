@@ -20,8 +20,7 @@ FEDERATION = {
 
 
 def _ring(prefix: str, active: str, keys: dict[str, str]) -> dict[str, str]:
-    name = "ACTIVE_KEY" if prefix == "PROZESSWERK_OIDC_" else "ACTIVE"
-    return {f"{prefix}{name}": active, f"{prefix}KEYS": dumps(keys)}
+    return {f"{prefix}ACTIVE_KEY": active, f"{prefix}KEYS": dumps(keys)}
 
 
 @pytest.fixture(autouse=True)
@@ -41,7 +40,7 @@ def _set(monkeypatch: pytest.MonkeyPatch, env: dict[str, str]) -> None:
 def test_secrets_ring_is_read_without_federation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _set(monkeypatch, _ring("PROZESSWERK_SECRETS__", "new", {"new": KEY}))
+    _set(monkeypatch, _ring("PROZESSWERK_WEBHOOKS_", "new", {"new": KEY}))
     settings = ServerSettings()
     assert settings.secrets is not None
     assert settings.secrets.active == "new"
@@ -95,6 +94,19 @@ def test_nested_federation_variables_are_not_read(
     assert ServerSettings().federation is None
 
 
+def test_the_nested_secrets_variables_are_not_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _set(monkeypatch, {"PROZESSWERK_SECRETS__ACTIVE": "new"})
+    assert ServerSettings().secrets is None
+
+
+def test_half_a_secrets_ring_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PROZESSWERK_WEBHOOKS_ACTIVE_KEY", "new")
+    with pytest.raises(ValidationError):
+        ServerSettings()
+
+
 def test_secrets_ring_is_optional(monkeypatch: pytest.MonkeyPatch) -> None:
     assert ServerSettings().secrets is None
 
@@ -107,7 +119,7 @@ def test_secrets_ring_is_optional(monkeypatch: pytest.MonkeyPatch) -> None:
         ("gone", {"new": KEY}),
     ],
 )
-@pytest.mark.parametrize("prefix", ["PROZESSWERK_SECRETS__", "PROZESSWERK_OIDC_"])
+@pytest.mark.parametrize("prefix", ["PROZESSWERK_WEBHOOKS_", "PROZESSWERK_OIDC_"])
 def test_both_rings_refuse_the_same_bad_keys(
     monkeypatch: pytest.MonkeyPatch,
     prefix: str,

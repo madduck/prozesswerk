@@ -9,7 +9,7 @@ from functools import partial
 from typing import Any
 
 from fastapi import FastAPI
-from pydantic import SecretStr
+from pydantic import BaseModel, SecretStr
 from pydantic_settings import (
     BaseSettings,
     EnvSettingsSource,
@@ -21,6 +21,7 @@ from ..auth.credentials import CredentialKeys
 from ..auth.provider import Federation
 from ..config.auth import AuthConfig
 from ..config.cleanup import CleanupConfig
+from ..config.oidc import OIDCConfig, ProviderConfig
 from ..config.session import SessionConfig
 from ..db.engine import database_engine
 from ..notifications.delivery import deliver
@@ -33,25 +34,37 @@ logger = logging.getLogger(__name__)
 
 
 class _ServerEnvironment(EnvSettingsSource):
-    """Read `federation` from flat PROZESSWERK_OIDC_* names, and the rest as usual."""
+    """Read OIDC and webhook settings from flat names, and the rest as usual."""
+
+    def _flat(self, model: type[BaseModel], prefix: str) -> dict[str, Any]:
+        """Read the fields of one model from variables that start with the prefix."""
+        values = EnvSettingsSource(
+            model,  # type: ignore[arg-type]  # Reads only the fields.
+            env_prefix=prefix,
+        )()
+        if model is CredentialKeys:
+            # The setting is "active", but the variable says what is active.
+            values.pop("active", None)
+            active = self.env_vars.get(f"{prefix}ACTIVE_KEY".lower())
+            if active is not None:
+                values["active"] = active
+        return values
 
     def __call__(self) -> dict[str, Any]:
         values = super().__call__()
         values.pop("federation", None)
-        parts = {
-            name: EnvSettingsSource(
-                field.annotation,  # type: ignore[arg-type]  # Reads only the fields.
-                env_prefix="PROZESSWERK_OIDC_",
-            )()
-            for name, field in Federation.model_fields.items()
+        values.pop("secrets", None)
+        oidc = {
+            "provider": self._flat(ProviderConfig, "PROZESSWERK_OIDC_"),
+            "keys": self._flat(CredentialKeys, "PROZESSWERK_OIDC_"),
+            "groups": self._flat(OIDCConfig, "PROZESSWERK_OIDC_"),
         }
-        # The setting is "active", but the variable says what is active.
-        parts["keys"].pop("active", None)
-        active = self.env_vars.get("prozesswerk_oidc_active_key")
-        if active is not None:
-            parts["keys"]["active"] = active
-        # Any one variable turns OIDC on, so that a missing one is reported.
-        return values | ({"federation": parts} if any(parts.values()) else {})
+        # Any one variable turns a feature on, so that a missing one is reported.
+        if any(oidc.values()):
+            values["federation"] = oidc
+        if webhooks := self._flat(CredentialKeys, "PROZESSWERK_WEBHOOKS_"):
+            values["secrets"] = webhooks
+        return values
 
 
 class ServerSettings(BaseSettings):
@@ -92,8 +105,8 @@ def create_server() -> FastAPI:
     settings = ServerSettings()
     if settings.secrets is None:
         logger.warning(
-            "Webhooks are off: set PROZESSWERK_SECRETS__ACTIVE and "
-            "PROZESSWERK_SECRETS__KEYS."
+            "Webhooks are off: set PROZESSWERK_WEBHOOKS_ACTIVE_KEY and "
+            "PROZESSWERK_WEBHOOKS_KEYS."
         )
     engine = database_engine()
     reader = (

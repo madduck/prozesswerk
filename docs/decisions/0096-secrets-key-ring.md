@@ -16,10 +16,10 @@ share one ring.
 ## Decision
 
 1. Webhook binding secrets have their own key ring, the secrets ring. It is set
-   with `PROZESSWERK_SECRETS__ACTIVE` and `PROZESSWERK_SECRETS__KEYS`. It has
-   the shape and validation of the federation ring: an active key ID, and a JSON
-   object that maps key IDs to base64-encoded 32-byte AES-256 keys. The server
-   refuses to start with an invalid ring.
+   with `PROZESSWERK_WEBHOOKS_ACTIVE_KEY` and `PROZESSWERK_WEBHOOKS_KEYS`. It
+   has the shape and validation of the federation ring: an active key ID, and a
+   JSON object that maps key IDs to base64-encoded 32-byte AES-256 keys. The
+   server refuses to start with an invalid ring.
 2. The federation ring (`PROZESSWERK_OIDC_ACTIVE_KEY` and
    `PROZESSWERK_OIDC_KEYS`) seals OIDC provider refresh credentials only
    (ADR-0058). Its behaviour does not change.
@@ -61,3 +61,5 @@ record waits for the rotation job.
   signing secret still needs the webhook to be created again.
 - 2026-12-28: The federation ring is read from `PROZESSWERK_OIDC_ACTIVE_KEY` and
   `PROZESSWERK_OIDC_KEYS` (ADR-0136).
+- 2026-12-29: The secrets ring is read from `PROZESSWERK_WEBHOOKS_ACTIVE_KEY`
+  and `PROZESSWERK_WEBHOOKS_KEYS` (ADR-0136).

@@ -24,17 +24,20 @@ variables repeated the nesting of the engine's settings models, as in
   `KEYS`, `GROUPS_CLAIM` and `AUTOCREATE_GROUPS`. Any one of them turns single
   sign-on on, and the server then refuses to start until the required ones are
   set.
+- The key ring for webhook secrets (ADR-0096) is
+  `PROZESSWERK_WEBHOOKS_ACTIVE_KEY` and `PROZESSWERK_WEBHOOKS_KEYS`.
 - The old names have no alias and no fallback.
 
 ## Consequences
 
 An installation must rename its variables when it upgrades. Compose stops if a
 password is missing. The engine ignores the old single sign-on names, so single
-sign-on is off until they are renamed. If local login is off too, the server
-refuses to start.
+sign-on is off until they are renamed. The same holds for webhooks. If local
+login is off too, the server refuses to start.
 
 The names of the settings models in the code do not change.
 
 ## History
 
 - 2026-12-28: Accepted.
+- 2026-12-29: The variables for webhook secrets are flat too.

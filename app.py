@@ -25,10 +25,10 @@ except ValidationError as exc:
                 )
             )
             continue
-        if path[:2] == ("federation", "keys") or path == ("secrets",):
+        if path[:2] == ("federation", "keys") or path[:1] == ("secrets",):
             ring = (
-                ("PROZESSWERK_SECRETS__ACTIVE", "PROZESSWERK_SECRETS__KEYS")
-                if path == ("secrets",)
+                ("PROZESSWERK_WEBHOOKS_ACTIVE_KEY", "PROZESSWERK_WEBHOOKS_KEYS")
+                if path[0] == "secrets"
                 else ("PROZESSWERK_OIDC_ACTIVE_KEY", "PROZESSWERK_OIDC_KEYS")
             )
             messages.append(

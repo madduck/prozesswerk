@@ -85,7 +85,7 @@ do. ADR-0020 is verified, so the job queue can carry the outbox.
    separate worker process is deferred.
 
 10. **Key source.** The key ring is the secrets ring of ADR-0096, set with
-    `PROZESSWERK_SECRETS__*`. Binding routes exist only when that ring is
+    `PROZESSWERK_WEBHOOKS_*`. Binding routes exist only when that ring is
     configured. An identity provider is not needed.
 
 11. **Deferred.** Bearer auth, secret rotation, `GET /webhooks/{id}/deliveries`,

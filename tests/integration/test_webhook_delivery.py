@@ -529,7 +529,7 @@ def test_server_starts_webhook_features_only_with_the_secrets_ring(
     for name in [
         name
         for name in os.environ
-        if name.startswith(("PROZESSWERK_OIDC_", "PROZESSWERK_SECRETS__"))
+        if name.startswith(("PROZESSWERK_OIDC_", "PROZESSWERK_WEBHOOKS_"))
     ]:
         monkeypatch.delenv(name)
     monkeypatch.setenv("PROZESSWERK_AUTH__LOCAL_ENABLED", "true")
@@ -540,8 +540,8 @@ def test_server_starts_webhook_features_only_with_the_secrets_ring(
     monkeypatch.setenv("PROZESSWERK_SESSION__SESSION_TTL", "P1D")
     key = b64encode(b"a" * 32).decode()
     if ring == "secrets":
-        monkeypatch.setenv("PROZESSWERK_SECRETS__ACTIVE", "test")
-        monkeypatch.setenv("PROZESSWERK_SECRETS__KEYS", json.dumps({"test": key}))
+        monkeypatch.setenv("PROZESSWERK_WEBHOOKS_ACTIVE_KEY", "test")
+        monkeypatch.setenv("PROZESSWERK_WEBHOOKS_KEYS", json.dumps({"test": key}))
     if ring == "federation":
         monkeypatch.setenv("PROZESSWERK_OIDC_ACTIVE_KEY", "test")
         monkeypatch.setenv("PROZESSWERK_OIDC_KEYS", json.dumps({"test": key}))

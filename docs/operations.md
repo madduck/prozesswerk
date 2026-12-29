@@ -88,10 +88,10 @@ keys come from the secret store at startup and are never written to the
 database. Each ciphertext records the key ID that encrypted it, stored next to
 the ciphertext.
 
-- The secrets ring seals webhook secrets. Set `PROZESSWERK_SECRETS__ACTIVE` to
-  the ID of the key for new secrets, and `PROZESSWERK_SECRETS__KEYS` to a secret
-  JSON object that maps key IDs to keys. Webhook routes exist only while this
-  ring is set. An identity provider is not needed.
+- The secrets ring seals webhook secrets. Set `PROZESSWERK_WEBHOOKS_ACTIVE_KEY`
+  to the ID of the key for new secrets, and `PROZESSWERK_WEBHOOKS_KEYS` to a
+  secret JSON object that maps key IDs to keys. Webhook routes exist only while
+  this ring is set. An identity provider is not needed.
 - The federation ring seals OIDC provider refresh tokens. Its variables are
   `PROZESSWERK_OIDC_ACTIVE_KEY` and `PROZESSWERK_OIDC_KEYS` (see OIDC below).
 
@@ -104,16 +104,16 @@ does not serve the webhook routes.
 
 Rotation adds a key. It does not yet re-encrypt existing secrets.
 
-1. Add the new key to `PROZESSWERK_SECRETS__KEYS`, set
-   `PROZESSWERK_SECRETS__ACTIVE` to its ID, and restart. Keep the old key, so
-   existing secrets still open. New secrets use the new key.
+1. Add the new key to `PROZESSWERK_WEBHOOKS_KEYS`, set
+   `PROZESSWERK_WEBHOOKS_ACTIVE_KEY` to its ID, and restart. Keep the old key,
+   so existing secrets still open. New secrets use the new key.
 2. Find the secrets that still use the old ID. In the database, run
    `SELECT webhook_name, kind, name FROM webhook_value WHERE key_id = 'OLD_ID';`
 3. Set each `bearer`, `header` and `query` secret again with
    `pwk webhooks change`. For a `signing` secret, delete the webhook and create
    it again.
 4. When the query returns no rows, remove the old key from
-   `PROZESSWERK_SECRETS__KEYS` and restart.
+   `PROZESSWERK_WEBHOOKS_KEYS` and restart.
 
 If a secret uses a key that is no longer in the ring, its deliveries fail with
 error class `secret`. The server log names the webhook and the secret. Set the
@@ -220,8 +220,8 @@ Set these only when you use them:
   `PROZESSWERK_OIDC_CLIENT_SECRET`, `PROZESSWERK_OIDC_ACTIVE_KEY` and
   `PROZESSWERK_OIDC_KEYS`: single sign-on, as in
   [Browser login](#browser-login-bearer-api-and-cli).
-- `PROZESSWERK_SECRETS__ACTIVE` and `PROZESSWERK_SECRETS__KEYS`: webhooks (see
-  [Encryption keys](#encryption-keys)).
+- `PROZESSWERK_WEBHOOKS_ACTIVE_KEY` and `PROZESSWERK_WEBHOOKS_KEYS`: webhooks
+  (see [Encryption keys](#encryption-keys)).
 - `PROZESSWERK_DEV_ALLOW_HTTP_LOCALHOST=1`: development only. It allows
   `PWK_ORIGIN` to be `http://localhost` with a port. Do not set it where anyone
   outside your machine can reach the server (see the

@@ -34,8 +34,8 @@ def test_fastapi_cli_entry_point(
             | {
                 "PROZESSWERK_DATABASE_URL": DATABASE_URL,
                 # Without a ring, the startup warning would be a second message.
-                "PROZESSWERK_SECRETS__ACTIVE": "test",
-                "PROZESSWERK_SECRETS__KEYS": dumps(
+                "PROZESSWERK_WEBHOOKS_ACTIVE_KEY": "test",
+                "PROZESSWERK_WEBHOOKS_KEYS": dumps(
                     {"test": b64encode(b"a" * 32).decode()}
                 ),
             },
@@ -105,16 +105,24 @@ def test_fastapi_cli_explains_missing_database_url() -> None:
             "Missing server setting. Set PROZESSWERK_OIDC_CLIENT_ID.",
         ),
         (
+            {"PROZESSWERK_WEBHOOKS_ACTIVE_KEY": "only-half"},
+            (
+                "Check PROZESSWERK_WEBHOOKS_ACTIVE_KEY and PROZESSWERK_WEBHOOKS_KEYS. "
+                "The active key must exist. Each encryption key must be valid base64 "
+                "and decode to exactly 32 bytes."
+            ),
+        ),
+        (
             {"PROZESSWERK_OIDC_KEYS": "not-json"},
             "Cannot read server settings. Check the format of your PROZESSWERK_ environment variables.",
         ),
         (
             {
-                "PROZESSWERK_SECRETS__ACTIVE": "gone",
-                "PROZESSWERK_SECRETS__KEYS": '{"new":"not-base64!"}',
+                "PROZESSWERK_WEBHOOKS_ACTIVE_KEY": "gone",
+                "PROZESSWERK_WEBHOOKS_KEYS": '{"new":"not-base64!"}',
             },
             (
-                "Check PROZESSWERK_SECRETS__ACTIVE and PROZESSWERK_SECRETS__KEYS. "
+                "Check PROZESSWERK_WEBHOOKS_ACTIVE_KEY and PROZESSWERK_WEBHOOKS_KEYS. "
                 "The active key must exist. Each encryption key must be valid base64 "
                 "and decode to exactly 32 bytes."
             ),

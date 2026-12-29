@@ -27,5 +27,5 @@ manage.
 
 - 2026-12-13: Accepted.
 - 2026-12-22: Webhook binding secrets have their own ring, set with
-  `PROZESSWERK_SECRETS__*` (ADR-0096). The master key rule still applies to both
+  `PROZESSWERK_WEBHOOKS_*` (ADR-0096). The master key rule still applies to both
   rings.
