@@ -203,8 +203,9 @@ Set these:
 - `PROZESSWERK_DB_MIGRATOR_PASSWORD`, `PROZESSWERK_DB_RUNTIME_PASSWORD` and
   `PROZESSWERK_DB_READER_PASSWORD`: one password for each login. Use only
   letters and digits, because they go into URLs and SQL.
-- `PWK_ORIGIN`: the exact public origin, for example `https://example.org`.
-  Without the right origin, the engine refuses live updates.
+- `PROZESSWERK_ORIGIN`: the exact public origin, for example
+  `https://example.org`. Without the right origin, the engine refuses live
+  updates.
 - `PROZESSWERK_SESSION__SIGNING_KEY`: a random key of at least 32 characters,
   for example from `openssl rand -hex 32`.
 
@@ -223,16 +224,16 @@ Set these only when you use them:
 - `PROZESSWERK_WEBHOOKS_ACTIVE_KEY` and `PROZESSWERK_WEBHOOKS_KEYS`: webhooks
   (see [Encryption keys](#encryption-keys)).
 - `PROZESSWERK_DEV_ALLOW_HTTP_LOCALHOST=1`: development only. It allows
-  `PWK_ORIGIN` to be `http://localhost` with a port. Do not set it where anyone
-  outside your machine can reach the server (see the
+  `PROZESSWERK_ORIGIN` to be `http://localhost` with a port. Do not set it where
+  anyone outside your machine can reach the server (see the
   [development flag](#development-flag)).
 
 Write JSON values in single quotes, for example
 `PROZESSWERK_OIDC_KEYS='{"k1":"…"}'`. Generate each key with
 `openssl rand -base64 32`.
 
-A shell variable with the same name overrides `.env`. Unset any `PWK_*` and
-`PROZESSWERK_*` variables in your shell before you start.
+A shell variable with the same name overrides `.env`. Unset any `PROZESSWERK_*`
+variables in your shell before you start.
 
 Local login is on, with the example limits from
 [Browser login](#browser-login-bearer-api-and-cli).
