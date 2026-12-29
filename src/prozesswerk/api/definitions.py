@@ -198,13 +198,14 @@ def register_definitions(
             },
         )
 
-    @app.get("/api/v1/definitions/{id}/xml", responses=problems(401, 403, 404, 422))
-    def process(id: UUID, access: Annotated[Access, Depends(current)]) -> Response:
-        (process_file,) = (
-            stored.content
-            for stored in stored_files(access, id)
-            if stored.path == "process.bpmn"
-        )
+    @app.get("/api/v1/definitions/{id}/xml", responses=problems(401, 404, 422))
+    def process(id: UUID, _: Annotated[Access, Depends(current)]) -> Response:
+        # Every signed-in reader may see the process (ADR-0137).
+        with Session(engine) as db:
+            try:
+                process_file = deployment.process_xml(db, id)
+            except LookupError:
+                raise HTTPException(404) from None
         return Response(
             process_file,
             media_type="application/xml",

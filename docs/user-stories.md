@@ -897,10 +897,12 @@ is needed.
 - An unknown team name gives an empty list.
 
 **US-DIS-07. Downloading a deployed definition.** As a designer or
-administrator, I read the BPMN of a deployed version, and download its bundle,
-so I can check what runs.
+administrator, I download the bundle of a deployed version, so I can check what
+runs. Every signed-in user reads its BPMN, so the run and task pages can draw
+the process.
 
-- The BPMN is served as XML and never as HTML.
+- The BPMN is served as XML and never as HTML. Every signed-in user may read it
+  (ADR-0137).
 - The bundle is a ZIP of every stored file, including templates and assets.
-- Other people do not get these files. They see the definition list and summary
-  only.
+- Other people do not get the bundle. They see the definition list, summary and
+  BPMN only.

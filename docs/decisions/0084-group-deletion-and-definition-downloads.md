@@ -43,6 +43,8 @@ them as exemptions. A CLI command is a small follow-up.
 
 ## History
 
+- 2026-12-29: Every signed-in user reads the XML (ADR-0137). The bundle stays
+  with editors.
 - 2026-12-24: Designers may download too. The modeler needs the BPMN of the
   version it edits.
 - 2026-12-21: Uploads may also be a plain `process.bpmn` (ADR-0088). The ZIP

@@ -110,7 +110,7 @@ def test_downloads_and_group_deletion(app_database: Engine) -> None:
         ).content == process.content
         assert (
             await request("mary", "get", f"definitions/{definition}/xml")
-        ).status_code == 403
+        ).content == process.content
         assert (
             await request("ops", "get", f"definitions/{uuid4()}/xml")
         ).status_code == 404
@@ -130,6 +130,9 @@ def test_downloads_and_group_deletion(app_database: Engine) -> None:
         assert (
             await request("mary", "get", f"definitions/{definition}/bundle")
         ).status_code == 403
+        assert (
+            await request("ops", "get", f"definitions/{uuid4()}/bundle")
+        ).status_code == 404
 
         assert (await request("mary", "delete", "groups/Temporary")).status_code == 403
         refused = await request("ops", "delete", "groups/Administrators")

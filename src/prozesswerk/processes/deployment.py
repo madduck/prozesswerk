@@ -392,6 +392,22 @@ def bundle_files(
     )
 
 
+def process_xml(db: Session, definition_id: UUID) -> bytes:
+    """Return the deployed `process.bpmn` of one version for any reader (ADR-0137).
+
+    Raises:
+        LookupError: The version does not exist.
+    """
+    if db.get(Definition, definition_id) is None:
+        raise LookupError(definition_id)
+    return db.exec(
+        select(DefinitionAsset.content).where(
+            DefinitionAsset.definition_id == definition_id,
+            DefinitionAsset.path == "process.bpmn",
+        )
+    ).one()
+
+
 def show(
     db: Session,
     definition_id: UUID,
