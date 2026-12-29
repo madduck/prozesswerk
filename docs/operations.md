@@ -88,10 +88,11 @@ keys come from the secret store at startup and are never written to the
 database. Each ciphertext records the key ID that encrypted it, stored next to
 the ciphertext.
 
-- The secrets ring seals webhook secrets. Set `PROZESSWERK_WEBHOOKS_ACTIVE_KEY`
-  to the ID of the key for new secrets, and `PROZESSWERK_WEBHOOKS_KEYS` to a
-  secret JSON object that maps key IDs to keys. Webhook routes exist only while
-  this ring is set. An identity provider is not needed.
+- The secrets ring seals webhook secrets. Set `PROZESSWERK_WEBHOOKS_KEYS` to a
+  secret JSON object that maps key IDs to keys. With several keys, also set
+  `PROZESSWERK_WEBHOOKS_ACTIVE_KEY` to the ID of the key for new secrets.
+  Webhook routes exist only while this ring is set. An identity provider is not
+  needed.
 - The federation ring seals OIDC provider refresh tokens. Its variables are
   `PROZESSWERK_OIDC_ACTIVE_KEY` and `PROZESSWERK_OIDC_KEYS` (see OIDC below).
 
@@ -444,17 +445,17 @@ To enable OIDC, set `PROZESSWERK_OIDC_ISSUER` and `PROZESSWERK_OIDC_CLIENT_ID`.
 The browser sends the callback URL with each login (ADR-0104). Register the
 exact public URL `https://example.org/api/v1/auth/callback` with the provider,
 replacing the host. The provider sends codes only to registered URLs. Supply
-`PROZESSWERK_OIDC_CLIENT_SECRET` through the secret store. Set
-`PROZESSWERK_OIDC_ACTIVE_KEY` to the current key ID. Supply
+`PROZESSWERK_OIDC_CLIENT_SECRET` through the secret store. Supply
 `PROZESSWERK_OIDC_KEYS` as a secret JSON object that maps key IDs to
-base64-encoded random 32-byte keys. If a value is not valid base64 or does not
-decode to exactly 32 bytes, the server refuses to start. Retain old keys until
-rotation finishes. The server discovers endpoints on first use. Set
-`PROZESSWERK_OIDC_GROUPS_CLAIM` if the provider names its groups claim
-differently; it defaults to `groups`. Restart it after endpoint changes. An
-unsuccessful provider refresh ends the session, including when a timeout leaves
-the result unknown; the server logs the cause at INFO with the session id before
-it revokes. Sign in again. During a provider outage, use
+base64-encoded random 32-byte keys. With several keys, set
+`PROZESSWERK_OIDC_ACTIVE_KEY` to the ID of the current one. If a value is not
+valid base64 or does not decode to exactly 32 bytes, the server refuses to
+start. Retain old keys until rotation finishes. The server discovers endpoints
+on first use. Set `PROZESSWERK_OIDC_GROUPS_CLAIM` if the provider names its
+groups claim differently; it defaults to `groups`. Restart it after endpoint
+changes. An unsuccessful provider refresh ends the session, including when a
+timeout leaves the result unknown; the server logs the cause at INFO with the
+session id before it revokes. Sign in again. During a provider outage, use
 `/api/v1/auth/login?all=1` if you have enabled local login.
 
 For a trusted proxy on the same host, start the listener with:

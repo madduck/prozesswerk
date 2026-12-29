@@ -27,7 +27,7 @@ except ValidationError as exc:
             messages.append(
                 _(
                     "Check {active} and {keys}. "
-                    "The active key must exist. Each encryption key must be valid base64 "
+                    "With several keys, name the active one. Each encryption key must be valid base64 "
                     "and decode to exactly 32 bytes."
                 ).format(active=ring[0], keys=ring[1])
             )

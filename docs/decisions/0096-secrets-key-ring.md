@@ -63,3 +63,5 @@ record waits for the rotation job.
   `PROZESSWERK_OIDC_KEYS` (ADR-0136).
 - 2026-12-29: The secrets ring is read from `PROZESSWERK_WEBHOOKS_ACTIVE_KEY`
   and `PROZESSWERK_WEBHOOKS_KEYS` (ADR-0136).
+- 2026-12-29: A ring with one key needs no active key ID. This applies to both
+  rings.

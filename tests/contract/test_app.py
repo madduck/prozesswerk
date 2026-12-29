@@ -93,7 +93,7 @@ def test_fastapi_cli_explains_missing_database_settings() -> None:
             },
             (
                 "Check PROZESSWERK_OIDC_ACTIVE_KEY and PROZESSWERK_OIDC_KEYS. "
-                "The active key must exist. Each encryption key must be valid base64 "
+                "With several keys, name the active one. Each encryption key must be valid base64 "
                 "and decode to exactly 32 bytes."
             ),
         ),
@@ -114,7 +114,7 @@ def test_fastapi_cli_explains_missing_database_settings() -> None:
             {"PROZESSWERK_WEBHOOKS_ACTIVE_KEY": "only-half"},
             (
                 "Check PROZESSWERK_WEBHOOKS_ACTIVE_KEY and PROZESSWERK_WEBHOOKS_KEYS. "
-                "The active key must exist. Each encryption key must be valid base64 "
+                "With several keys, name the active one. Each encryption key must be valid base64 "
                 "and decode to exactly 32 bytes."
             ),
         ),
@@ -129,7 +129,7 @@ def test_fastapi_cli_explains_missing_database_settings() -> None:
             },
             (
                 "Check PROZESSWERK_WEBHOOKS_ACTIVE_KEY and PROZESSWERK_WEBHOOKS_KEYS. "
-                "The active key must exist. Each encryption key must be valid base64 "
+                "With several keys, name the active one. Each encryption key must be valid base64 "
                 "and decode to exactly 32 bytes."
             ),
         ),

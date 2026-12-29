@@ -18,12 +18,14 @@ class CredentialKeys(BaseModel):
     """Write with the active key and keep older keys for reads during rotation."""
 
     model_config = ConfigDict(hide_input_in_errors=True)
-    active: str
+    active: str = ""
     keys: dict[str, SecretStr]
 
     @model_validator(mode="after")
     def validate_keys(self) -> Self:
-        """Require base64-encoded AES-256 keys before accepting login requests."""
+        """Require base64-encoded AES-256 keys, and a name if there are several."""
+        if not self.active and len(self.keys) == 1:
+            (self.active,) = self.keys
         if self.active not in self.keys:
             raise ValueError("missing_active_key")
         for key in self.keys.values():

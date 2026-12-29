@@ -76,10 +76,7 @@ def create_server() -> FastAPI:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
     settings = ServerSettings()
     if settings.secrets is None:
-        logger.warning(
-            "Webhooks are off: set PROZESSWERK_WEBHOOKS_ACTIVE_KEY and "
-            "PROZESSWERK_WEBHOOKS_KEYS."
-        )
+        logger.warning("Webhooks are off: set PROZESSWERK_WEBHOOKS_KEYS.")
     engine = database_engine()
     data_url = reader_url()
     reader = database_engine(data_url) if data_url else None

@@ -79,11 +79,27 @@ def test_every_oidc_variable_reaches_its_setting(
     assert federation.groups.autocreate_groups is True
 
 
-def test_the_active_key_has_no_short_name(monkeypatch: pytest.MonkeyPatch) -> None:
-    _set(monkeypatch, FEDERATION)
+@pytest.mark.parametrize("prefix", ["PROZESSWERK_WEBHOOKS_", "PROZESSWERK_OIDC_"])
+def test_a_single_key_is_the_active_one(
+    monkeypatch: pytest.MonkeyPatch, prefix: str
+) -> None:
+    _set(monkeypatch, FEDERATION | {f"{prefix}KEYS": dumps({"only": KEY})})
     monkeypatch.delenv("PROZESSWERK_OIDC_ACTIVE_KEY")
-    monkeypatch.setenv("PROZESSWERK_OIDC_ACTIVE", "oidc")
-    with pytest.raises(ValidationError):
+    settings = ServerSettings()
+    if prefix == "PROZESSWERK_OIDC_":
+        assert settings.federation is not None
+        assert settings.federation.keys.active == "only"
+    else:
+        assert settings.secrets is not None
+        assert settings.secrets.active == "only"
+
+
+@pytest.mark.parametrize("keys", [{}, {"old": KEY, "new": KEY}])
+def test_without_a_single_key_the_active_one_must_be_named(
+    monkeypatch: pytest.MonkeyPatch, keys: dict[str, str]
+) -> None:
+    monkeypatch.setenv("PROZESSWERK_WEBHOOKS_KEYS", dumps(keys))
+    with pytest.raises(ValidationError, match="missing_active_key"):
         ServerSettings()
 
 
