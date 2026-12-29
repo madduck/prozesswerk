@@ -5,10 +5,10 @@ import subprocess
 from importlib.metadata import entry_points
 
 import pytest
-from sqlalchemy.engine import make_url
 
 from prozesswerk.api.server import ServerSettings
 from prozesswerk.config.environment import VARIABLES
+from prozesswerk.db.engine import reader_url, runtime_url
 from scripts import migrate
 
 ROOT = migrate.ROOT
@@ -40,18 +40,16 @@ def test_env_example_starts_the_engine_on_the_development_database(
     assert settings.auth.local_enabled
     assert settings.auth.limits is not None
     assert settings.federation is None
-    assert settings.data_database_url is not None
     assert (
         len(example_env["PROZESSWERK_DB_SEED_PASSWORD"])
         >= settings.auth.password_min_length
     )
-    for text, login in (
-        (example_env["PROZESSWERK_DATABASE_URL"], "runtime"),
-        (settings.data_database_url.get_secret_value(), "reader"),
-    ):
-        url = make_url(text)
+    reader = reader_url()
+    assert reader is not None
+    for url, login in ((runtime_url(), "runtime"), (reader, "reader")):
         assert url.username == login
         assert url.password == example_env[f"PROZESSWERK_DB_{login.upper()}_PASSWORD"]
+        assert url.host == "127.0.0.1"
         assert str(url.port) == example_env["PROZESSWERK_DB_PORT"]
         assert url.database == example_env["PROZESSWERK_DB_NAME"]
 
@@ -65,14 +63,15 @@ def test_env_example_lists_every_variable_of_the_deployment() -> None:
         used |= set(re.findall(r"\$\{([A-Z_]+)", (ROOT / name).read_text("utf-8")))
     operations = (ROOT / "docs/operations.md").read_text("utf-8")
     used |= set(re.findall(r"\bPROZESSWERK_[A-Z_]*[A-Z]\b", operations))
-    # The file sets the limits as one JSON value.
+    # The file sets the limits as one JSON value. The URLs are for special cases.
     used = {name for name in used if "_LIMITS__" not in name}
+    used -= {"PROZESSWERK_DATABASE_URL", "PROZESSWERK_DATA_DATABASE_URL"}
     assert used - listed == set()
 
 
 def test_login_url_replaces_the_login(example_env: dict[str, str]) -> None:
     url = migrate.login_url("migrator", "PROZESSWERK_DB_MIGRATOR_PASSWORD")
-    runtime = make_url(example_env["PROZESSWERK_DATABASE_URL"])
+    runtime = runtime_url()
     assert url.username == "migrator"
     assert (url.host, url.port, url.database) == (
         runtime.host,

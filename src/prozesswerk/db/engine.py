@@ -2,7 +2,7 @@
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy import Engine, create_engine, make_url
+from sqlalchemy import URL, Engine, create_engine, make_url
 from sqlalchemy.exc import ArgumentError, SQLAlchemyError
 
 SCHEMA_HEAD = "0048"
@@ -22,18 +22,71 @@ def database_ready(engine: Engine) -> bool:
     return revisions == [SCHEMA_HEAD]
 
 
-class DatabaseSettings(BaseSettings):
-    """Read the database credential from the deployment environment."""
-
+class _Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_prefix="PROZESSWERK_", hide_input_in_errors=True
+        env_prefix="PROZESSWERK_", env_ignore_empty=True, hide_input_in_errors=True
     )
-    database_url: SecretStr
 
 
-def database_engine(credential: SecretStr | None = None) -> Engine:
+class _Overrides(_Settings):
+    """Complete URLs, for Compose, the tests and unusual servers."""
+
+    database_url: SecretStr | None = None
+    data_database_url: SecretStr | None = None
+
+
+class _Server(_Settings):
+    db_host: str = "127.0.0.1"
+    db_port: int = 5432
+    db_name: str
+    db_options: str = ""
+
+
+class _RuntimeServer(_Server):
+    db_runtime_password: SecretStr
+
+
+class _ReaderLogin(_Settings):
+    db_reader_password: SecretStr | None = None
+
+
+def server_url(username: str, password: SecretStr) -> URL:
+    """Address the configured database with the given login.
+
+    PROZESSWERK_DATABASE_URL names the server if it is set. Otherwise the
+    PROZESSWERK_DB_* variables do.
+    """
+    override = _Overrides().database_url
+    if override is not None:
+        url = make_url(override.get_secret_value())
+    else:
+        server = _Server()
+        url = make_url(f"postgresql+psycopg://{server.db_host}/{server.db_options}")
+        # The host may carry its own port, as it may in Compose.
+        url = url.set(database=server.db_name, port=url.port or server.db_port)
+    return url.set(username=username, password=password.get_secret_value())
+
+
+def runtime_url() -> URL:
+    """Return the address of the engine's own login, "runtime"."""
+    override = _Overrides().database_url
+    if override is not None:
+        return make_url(override.get_secret_value())
+    return server_url("runtime", _RuntimeServer().db_runtime_password)
+
+
+def reader_url() -> URL | None:
+    """Return the address of the login that reads form values, if there is one."""
+    override = _Overrides().data_database_url
+    if override is not None:
+        return make_url(override.get_secret_value())
+    password = _ReaderLogin().db_reader_password
+    return None if password is None else server_url("reader", password)
+
+
+def database_engine(url: URL | None = None) -> Engine:
     """Build a psycopg engine that hides bound values from SQL diagnostics."""
-    url = make_url((credential or DatabaseSettings().database_url).get_secret_value())
+    url = url or runtime_url()
     if url.drivername != "postgresql+psycopg":
         raise ArgumentError("invalid_database_driver")
     return create_engine(url, hide_parameters=True, isolation_level="READ COMMITTED")

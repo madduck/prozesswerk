@@ -47,7 +47,7 @@ from prozesswerk.api.server import ServerSettings
 from prozesswerk.auth.credentials import CredentialKeys
 from prozesswerk.auth.provider import Federation
 from prozesswerk.config.oidc import ProviderConfig
-from prozesswerk.db.engine import database_engine
+from prozesswerk.db.engine import database_engine, reader_url
 
 _PORT = 8004
 ISSUER = f"https://localhost:{_PORT}"
@@ -239,7 +239,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--port", type=int, default=8003, help="port of the engine")
     port = parser.parse_args().port
-    data_url = ServerSettings().data_database_url
+    data_url = reader_url()
     reader = database_engine(data_url) if data_url else None
     with TemporaryDirectory() as folder, mock_keys():
         certificate, key = _certificate(Path(folder))

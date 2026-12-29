@@ -173,9 +173,9 @@ bound. Changing it requires updating `docs/auth.md` and this file together.
   `deploy/compose.dev.yaml`, with the settings in `env.example`. The agent may
   delete its data with `down -v`, start it, migrate it, and seed it. Load the
   settings with `set -a; . ./env.example; set +a`. Never print or log passwords.
-- Run migrations only with `uv run --locked pwk_migrate`. It reads
-  `PROZESSWERK_DATABASE_URL` and `PROZESSWERK_DB_MIGRATOR_PASSWORD` from the
-  environment. Compose does not migrate the development database.
+- Run migrations only with `uv run --locked pwk_migrate`. It reads the
+  `PROZESSWERK_DB_*` variables from the environment. Compose does not migrate
+  the development database.
 - When you add, rename or remove an environment variable, update `env.example`
   in the same commit.
 - Do not write passwords or other secrets to disk, including under `.dev/`.

@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -10,7 +9,6 @@ from functools import partial
 from typing import Any
 
 from fastapi import FastAPI
-from pydantic import SecretStr
 from pydantic_settings import (
     BaseSettings,
     InitSettingsSource,
@@ -24,7 +22,7 @@ from ..config.auth import AuthConfig
 from ..config.cleanup import CleanupConfig
 from ..config.environment import read_section
 from ..config.session import SessionConfig
-from ..db.engine import database_engine
+from ..db.engine import database_engine, reader_url
 from ..notifications.delivery import deliver
 from ..notifications.targets import system_resolver
 from ..processes.escalation import watch
@@ -40,7 +38,6 @@ class ServerSettings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="PROZESSWERK_", hide_input_in_errors=True
     )
-    data_database_url: SecretStr | None = None
     auth: AuthConfig = AuthConfig()
     federation: Federation | None = None
     secrets: CredentialKeys | None = None
@@ -65,8 +62,6 @@ class ServerSettings(BaseSettings):
         if "federation" in values:
             # Any one variable turns OIDC on, so that a missing one is reported.
             values["federation"] = {"provider": {}, "keys": {}} | values["federation"]
-        if url := os.environ.get("PROZESSWERK_DATA_DATABASE_URL"):
-            values["data_database_url"] = url
         return init_settings, InitSettingsSource(settings_cls, values)
 
 
@@ -86,11 +81,8 @@ def create_server() -> FastAPI:
             "PROZESSWERK_WEBHOOKS_KEYS."
         )
     engine = database_engine()
-    reader = (
-        database_engine(settings.data_database_url)
-        if settings.data_database_url
-        else None
-    )
+    data_url = reader_url()
+    reader = database_engine(data_url) if data_url else None
     app = create_app(
         engine,
         settings.auth,

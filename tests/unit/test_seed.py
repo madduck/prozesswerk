@@ -12,6 +12,7 @@ def test_seeding_refuses_another_machine(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("PROZESSWERK_DB_SEED_PASSWORD", "test-only")
+    monkeypatch.setenv("PROZESSWERK_DB_RUNTIME_PASSWORD", "test-only")
     monkeypatch.setenv(
         "PROZESSWERK_DATABASE_URL", "postgresql+psycopg://runtime:x@db.example.org/p"
     )

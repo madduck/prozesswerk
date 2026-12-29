@@ -18,14 +18,6 @@ except ValidationError as exc:
     ):
         path = tuple(part for part in error["loc"] if isinstance(part, str))
         kind = error["type"]
-        if path == ("database_url",) and kind == "missing":
-            messages.append(
-                _(
-                    "The database URL is missing. Set PROZESSWERK_DATABASE_URL to a PostgreSQL "
-                    "URL starting with postgresql+psycopg://."
-                )
-            )
-            continue
         if path[:2] == ("federation", "keys") or path[:1] == ("secrets",):
             ring = (
                 ("PROZESSWERK_WEBHOOKS_ACTIVE_KEY", "PROZESSWERK_WEBHOOKS_KEYS")

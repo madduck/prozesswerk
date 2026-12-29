@@ -50,16 +50,16 @@ def test_fastapi_cli_entry_point(
     assert caplog.messages == ["access-log probe before import"]
 
 
-def test_fastapi_cli_explains_missing_database_url() -> None:
+def test_fastapi_cli_explains_missing_database_settings() -> None:
     with (
         patch.dict(os.environ, SERVER_ENV, clear=True),
         pytest.raises(SystemExit) as exc,
     ):
         run_path(str(ROOT / "app.py"))
-    assert str(exc.value) == (
-        "The database URL is missing. Set PROZESSWERK_DATABASE_URL to a PostgreSQL "
-        "URL starting with postgresql+psycopg://."
-    )
+    assert str(exc.value).splitlines() == [
+        "Missing server setting. Set PROZESSWERK_DB_NAME.",
+        "Missing server setting. Set PROZESSWERK_DB_RUNTIME_PASSWORD.",
+    ]
 
 
 @pytest.mark.parametrize(

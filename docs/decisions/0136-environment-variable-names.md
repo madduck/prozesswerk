@@ -19,6 +19,10 @@ variables repeated the nesting of the engine's settings models, as in
 - The other database settings of the Compose files are `PROZESSWERK_DB_NAME`,
   `PROZESSWERK_DB_PORT`, `PROZESSWERK_DB_HOST`, `PROZESSWERK_DB_CONTAINERS` and
   `PROZESSWERK_DB_OPTIONS`.
+- The engine and the scripts build the database address from these parts.
+  `PROZESSWERK_DATABASE_URL` and `PROZESSWERK_DATA_DATABASE_URL` override it.
+  They are for Compose, the tests and servers that the parts cannot describe, so
+  `env.example` leaves them out.
 - Each single sign-on variable is `PROZESSWERK_OIDC_` and the name of the
   setting: `ISSUER`, `CLIENT_ID`, `CLIENT_SECRET`, `SCOPE`, `ACTIVE_KEY`,
   `KEYS`, `GROUPS_CLAIM` and `AUTOCREATE_GROUPS`. Any one of them turns single
@@ -50,5 +54,5 @@ The names of the settings models in the code do not change.
 
 - 2026-12-28: Accepted.
 - 2026-12-29: The variables for webhook secrets are flat too. `PWK_ORIGIN`
-  becomes `PROZESSWERK_ORIGIN`. The session, login and origin variables lose the
-  nesting.
+  becomes `PROZESSWERK_ORIGIN`. The engine builds the database address. The
+  session, login and origin variables lose the nesting.

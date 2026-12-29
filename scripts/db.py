@@ -31,6 +31,7 @@ from sqlmodel import Session
 
 from prozesswerk.auth.bootstrap import AdministratorExists, bootstrap
 from prozesswerk.db.engine import database_engine
+from scripts.migrate import login_url
 from scripts.scenarios import installation, populate
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
@@ -107,11 +108,10 @@ def main() -> None:
     )
     parser.add_argument("action", choices=["seed", "users", "examples", "scenarios"])
     action = parser.parse_args().action
-    for name in ("PROZESSWERK_DATABASE_URL", "PROZESSWERK_DB_SEED_PASSWORD"):
-        if not os.environ.get(name):
-            raise SystemExit(f"{name} is not set. See env.example.")
-    engine = database_engine()
-    if engine.url.host not in ("127.0.0.1", "::1", "localhost"):
+    if not os.environ.get("PROZESSWERK_DB_SEED_PASSWORD"):
+        raise SystemExit("PROZESSWERK_DB_SEED_PASSWORD is not set. See env.example.")
+    url = login_url("runtime", "PROZESSWERK_DB_RUNTIME_PASSWORD")
+    if url.host not in ("127.0.0.1", "::1", "localhost"):
         raise SystemExit("Refusing to seed a database on another machine.")
     try:
         asyncio.run(seed(os.environ["PROZESSWERK_DB_SEED_PASSWORD"], action))

@@ -43,8 +43,8 @@ PostgreSQL stores the passwords only when the data volume is first created.
 Changing a password later needs `down -v` (see below).
 
 `pwk_migrate` runs all missing migrations, as the login `migrator`. Run it again
-after each new migration. It works on any server that `PROZESSWERK_DATABASE_URL`
-names.
+after each new migration. It works on any server that the `PROZESSWERK_DB_*`
+variables name.
 
 `pwk_db seed` runs three actions, which you can also run one at a time:
 
@@ -95,12 +95,11 @@ if setup failed partway through.
 
 ## Run with the FastAPI CLI
 
-Set `PROZESSWERK_DATABASE_URL` and the other
+Set the [database settings](operations.md#postgresql-roles) and the other
 [server variables](operations.md#browser-login-bearer-api-and-cli) before you
 start the server. The example team's `env.example` sets them. For another
-migrated PostgreSQL database, set `PROZESSWERK_DATABASE_URL` to its runtime URL,
-with the `postgresql+psycopg://` prefix. From the repository root, use one of
-these commands:
+migrated PostgreSQL database, change its `PROZESSWERK_DB_*` variables. From the
+repository root, use one of these commands:
 
 ```sh
 uv run --locked fastapi dev --port 8002

@@ -157,10 +157,9 @@ not grant it to the runtime login. The runtime can write form values but cannot
 read them. Only `prozesswerk_data` and the owner can read these rows.
 
 To enable deliverable reads, provision a third login, `reader`. Grant it only
-`GRANT prozesswerk_data TO reader;`. Set `PROZESSWERK_DATA_DATABASE_URL` in the
-server’s secret store to a `postgresql+psycopg` URL for that login in the same
-database. Keep it separate from the migration and runtime URLs. Without this
-setting, submissions still work but requests that need form values return 503.
+`GRANT prozesswerk_data TO reader;`. Supply its password to the server as
+`PROZESSWERK_DB_READER_PASSWORD`. Without this setting, submissions still work
+but requests that need form values return 503.
 
 Roles apply to the PostgreSQL cluster. If the roles already exist, check their
 memberships instead of creating them again. Do not grant the runtime login
@@ -168,12 +167,24 @@ ownership, schema creation rights or membership of the owner role. For databases
 already at `0001` or `0002`, transfer the existing application tables and
 `alembic_version` to `prozesswerk_owner` before the next migration.
 
-Supply `PROZESSWERK_DATABASE_URL` through the secret store. Use a SQLAlchemy URL
-with the `postgresql+psycopg` driver. To migrate, also supply
-`PROZESSWERK_DB_MIGRATOR_PASSWORD` and run `uv run --locked pwk_migrate`. It
-replaces the login in the URL with `migrator`. Use the runtime login for the
-application and bootstrap. Never pass the URL as a command argument or put it in
-`alembic.ini`.
+Tell the engine where the database is:
+
+- `PROZESSWERK_DB_HOST` (default `127.0.0.1`) and `PROZESSWERK_DB_PORT` (default
+  `5432`).
+- `PROZESSWERK_DB_NAME`: required.
+- `PROZESSWERK_DB_OPTIONS`: connection options, for example `?sslmode=require`.
+- `PROZESSWERK_DB_RUNTIME_PASSWORD`: the password of the login `runtime`,
+  through the secret store. The application and bootstrap use this login.
+
+To migrate, supply `PROZESSWERK_DB_MIGRATOR_PASSWORD` too, and run
+`uv run --locked pwk_migrate`. It uses the login `migrator`.
+
+If the logins have other names, or the server needs an address that these
+variables cannot express, set `PROZESSWERK_DATABASE_URL` to a complete
+SQLAlchemy URL with the `postgresql+psycopg` driver, and
+`PROZESSWERK_DATA_DATABASE_URL` for the reader. They win over the variables
+above. `deploy/compose.yaml` sets them itself. Never pass a URL as a command
+argument or put it in `alembic.ini`.
 
 ## Run in containers
 
@@ -386,10 +397,11 @@ connection limit.
 
 ## Bootstrap
 
-After migration, set `PROZESSWERK_DATABASE_URL` through the secret store for a
-login with `prozesswerk_app` privileges, not the migration login. Use a distinct
-operator login if the audit log must identify the individual operator. On the
-server, replace `jane` with the intended local username and run:
+After migration, use the [database settings](#postgresql-roles) of the server.
+If the audit log must identify the individual operator, set
+`PROZESSWERK_DATABASE_URL` to the URL of a distinct login with `prozesswerk_app`
+privileges. On the server, replace `jane` with the intended local username and
+run:
 
 ```sh
 uv run pwk admin bootstrap jane
@@ -406,13 +418,14 @@ Bootstrap does not enable local login.
 
 ## Browser login, bearer API and CLI
 
-Run Uvicorn behind a TLS reverse proxy (ADR-0061). Supply the runtime database
-URL and `PROZESSWERK_SESSION_SIGNING_KEY` through the secret store. Use a random
-signing key of at least 32 bytes. Keep it separate from the encryption key.
-Enable at least one login method. Sessions last one week by default. To change
-the lifetime for both login methods, set `PROZESSWERK_SESSION_TTL` to a positive
-duration, for example `PT8H` for eight hours. Local login requires rate limits.
-These are example local login settings, not defaults:
+Run Uvicorn behind a TLS reverse proxy (ADR-0061). Supply the
+[database settings](#postgresql-roles) and `PROZESSWERK_SESSION_SIGNING_KEY`
+through the secret store. Use a random signing key of at least 32 bytes. Keep it
+separate from the encryption key. Enable at least one login method. Sessions
+last one week by default. To change the lifetime for both login methods, set
+`PROZESSWERK_SESSION_TTL` to a positive duration, for example `PT8H` for eight
+hours. Local login requires rate limits. These are example local login settings,
+not defaults:
 
 ```sh
 export PROZESSWERK_AUTH_ENABLED=true
