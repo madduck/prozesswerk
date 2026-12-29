@@ -39,3 +39,6 @@ development containers need a reset to use the new name.
 - 2026-12-28: `scripts.run_tests` creates a test database for each branch on
   this server, migrates it and drops it. The fixtures no longer look for
   databases of crashed runs.
+- 2026-12-29: The scripts have commands: `pwk_migrate`, `pwk_db` and
+  `pwk_run_tests`. The default password is `changeme1234`, which meets the
+  default minimum length.

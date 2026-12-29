@@ -17,7 +17,7 @@ def test_seeding_refuses_another_machine(
     )
     monkeypatch.setattr(sys, "argv", ["db", "seed"])
     with pytest.raises(SystemExit, match="another machine"):
-        db._main()
+        db.main()
 
 
 def test_seeded_groups_and_accounts_cover_every_example() -> None:

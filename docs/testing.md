@@ -44,7 +44,7 @@ Pure logic includes:
 ### Integration
 
 Against PostgreSQL, through the application's service layer. During development,
-`scripts.run_tests` gives each branch a
+`pwk_run_tests` gives each branch a
 [temporary database](repository-setup.md#run-the-tests) on the development
 server. In CI, the tests start a PostgreSQL container with testcontainers. The
 server listens on a Unix socket in `/pwk`, so no host port is published. If the
@@ -244,9 +244,9 @@ assignments and stored form values in fresh sessions. The HTTP test in
 parallel order and a different group name. It races both signers, retries a
 submission concurrently and checks that a new version cannot move a live run.
 
-Before release, run `uv run python scripts/check_stories.py --release` and the
-full suite. The release check rejects missing markers and explicitly skipped
-story tests. Review the assertions against each story’s acceptance criteria.
+Before release, run `uv run pwk_check_stories --release` and the full suite. The
+release check rejects missing markers and explicitly skipped story tests. Review
+the assertions against each story’s acceptance criteria.
 
 ## Fixtures
 

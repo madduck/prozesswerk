@@ -1,4 +1,4 @@
-"""The PostgreSQL fixtures and scripts.run_tests share one server safely."""
+"""The PostgreSQL fixtures and pwk_run_tests share one server safely."""
 
 import os
 

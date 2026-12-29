@@ -19,6 +19,6 @@ repos:
       - id: stories
         name: Story traceability
         language: system
-        entry: uv run python scripts/check_stories.py
+        entry: uv run pwk_check_stories
         pass_filenames: false
         always_run: true

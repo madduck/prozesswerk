@@ -12,6 +12,11 @@ uv sync --locked
 uv run pre-commit run --all-files
 ```
 
+`uv sync` also installs commands for work on a checkout: `pwk_migrate`,
+`pwk_db`, `pwk_run_tests`, `pwk_check_stories` and `pwk_sso`. They run the files
+in `scripts/`, which the published package does not contain, so they do not work
+in an installation from PyPI or in the engine image.
+
 ## Run the example team
 
 Use this setup only for local development. All settings are in
@@ -21,8 +26,8 @@ root, load it, start PostgreSQL 17, create the tables and add example data:
 ```sh
 set -a; . ./env.example; set +a
 podman-compose -f deploy/compose.dev.yaml up -d
-uv run --locked python -m scripts.migrate
-uv run --locked python -m scripts.db seed
+uv run --locked pwk_migrate
+uv run --locked pwk_db seed
 ```
 
 With Docker, use `docker compose` instead of `podman-compose`. To use other
@@ -38,11 +43,11 @@ service prints a warning
 PostgreSQL stores the passwords only when the data volume is first created.
 Changing a password later needs `down -v` (see below).
 
-`scripts.migrate` runs all missing migrations, as the login `migrator`. Run it
-again after each new migration. It works on any server that
-`PROZESSWERK_DATABASE_URL` names.
+`pwk_migrate` runs all missing migrations, as the login `migrator`. Run it again
+after each new migration. It works on any server that `PROZESSWERK_DATABASE_URL`
+names.
 
-`scripts.db seed` runs three actions, which you can also run one at a time:
+`pwk_db seed` runs three actions, which you can also run one at a time:
 
 - `users` creates the administrator `admin`, seven other local accounts and
   their groups. It stops if an administrator already exists.
@@ -115,7 +120,7 @@ Start the development server and load `env.example`, as for the
 data. Then run:
 
 ```sh
-uv run --locked python -m scripts.run_tests --cov-fail-under=100
+uv run --locked pwk_run_tests --cov-fail-under=100
 ```
 
 The script creates a database for the current branch, runs all migrations,

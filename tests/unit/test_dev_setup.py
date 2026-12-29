@@ -2,6 +2,7 @@
 
 import re
 import subprocess
+from importlib.metadata import entry_points
 
 import pytest
 from sqlalchemy.engine import make_url
@@ -94,3 +95,19 @@ def test_login_url_does_not_repeat_an_invalid_url(
     with pytest.raises(SystemExit) as exc:
         migrate.login_url("migrator", "PROZESSWERK_DB_MIGRATOR_PASSWORD")
     assert "secret-value" not in str(exc.value)
+
+
+def test_every_command_of_a_checkout_loads() -> None:
+    commands = {
+        command.name: command.load()
+        for command in entry_points(group="console_scripts")
+        if command.value.startswith("scripts.")
+    }
+    assert commands["pwk_migrate"] is migrate.main
+    assert commands.keys() == {
+        "pwk_check_stories",
+        "pwk_db",
+        "pwk_migrate",
+        "pwk_run_tests",
+        "pwk_sso",
+    }

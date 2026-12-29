@@ -1,6 +1,6 @@
 """Start example runs in several states through the public API.
 
-`scripts.db` runs it after the team and the example processes exist. It signs in
+`pwk_db` runs it after the team and the example processes exist. It signs in
 as each person and uses only the routes a browser uses. Nothing here writes to
 the database.
 """

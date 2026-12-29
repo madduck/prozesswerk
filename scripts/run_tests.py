@@ -3,7 +3,7 @@
 Load the settings of the development server, then run from the repository root:
 
     set -a; . ./env.example; set +a
-    uv run --locked python -m scripts.run_tests [PYTEST ARGUMENTS]
+    uv run --locked pwk_run_tests [PYTEST ARGUMENTS]
 
 The script creates a database, runs all migrations, runs pytest and drops the
 database, also when a test fails. The name comes from the project and the branch,
@@ -82,7 +82,8 @@ def temporary_database(name: str) -> Iterator[URL]:
         admin.dispose()
 
 
-def _main() -> int:
+def main() -> int:
+    """Run pytest on the temporary database and return its exit status."""
     roles = ("ADMIN", "MIGRATOR", "RUNTIME", "READER")
     if len({os.environ.get(f"PROZESSWERK_DB_{role}_PASSWORD") for role in roles}) > 1:
         raise SystemExit(
@@ -102,4 +103,4 @@ def _main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(_main())
+    sys.exit(main())

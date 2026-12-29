@@ -3,12 +3,13 @@
 Run from the repository root:
 
     set -a; . ./env.example; set +a
-    uv run --locked python -m scripts.migrate
+    uv run --locked pwk_migrate
 
 It needs two environment variables. PROZESSWERK_DATABASE_URL names the server
 and the database. PROZESSWERK_DB_MIGRATOR_PASSWORD replaces the login in it.
 """
 
+import argparse
 import os
 from pathlib import Path
 
@@ -52,7 +53,15 @@ def migrate(url: URL) -> None:
         engine.dispose()
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Migrate the database that the environment names."""
+    argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    ).parse_args()
     target = login_url("migrator", "PROZESSWERK_DB_MIGRATOR_PASSWORD")
     migrate(target)
     print(f"Database {target.database} is at migration {SCHEMA_HEAD}.")
+
+
+if __name__ == "__main__":
+    main()

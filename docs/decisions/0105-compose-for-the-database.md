@@ -23,7 +23,7 @@ file for development. It defines PostgreSQL alone, on a loopback port that
 `env.example` sets, so development needs none of the engine's settings.
 `podman-compose` or Docker Compose runs it. The file creates the roles and takes
 its passwords from the environment (ADR-0069). It runs no migrations.
-`scripts.migrate` does that.
+`pwk_migrate` does that.
 
 ## Consequences
 

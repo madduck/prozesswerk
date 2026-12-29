@@ -83,7 +83,7 @@ def postgres() -> Iterator[Engine]:
 
 
 def _external_database(url_text: str) -> Iterator[Engine]:
-    """Create a blank database beside the migrated one that scripts.run_tests made.
+    """Create a blank database beside the migrated one that pwk_run_tests made.
 
     The URL names a superuser and the migrated database, which `app_database`
     copies. No connection to it may stay open, or PostgreSQL refuses the copy. The

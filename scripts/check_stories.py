@@ -36,7 +36,8 @@ def story_errors(
     )
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Check the markers of the whole suite, and the list of pending stories."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--release", action="store_true")
     args = parser.parse_args()
@@ -59,3 +60,7 @@ if __name__ == "__main__":
     if args.release:
         options.append("--release-stories")
     raise SystemExit(pytest.main(options))
+
+
+if __name__ == "__main__":
+    main()

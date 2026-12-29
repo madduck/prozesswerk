@@ -26,6 +26,6 @@ def test_different_role_passwords_are_refused(monkeypatch: pytest.MonkeyPatch) -
     for role in ("ADMIN", "MIGRATOR", "RUNTIME", "READER"):
         monkeypatch.setenv(f"PROZESSWERK_DB_{role}_PASSWORD", f"secret-{role}")
     with pytest.raises(SystemExit) as exc:
-        run_tests._main()
+        run_tests.main()
     assert "one password" in str(exc.value)
     assert "secret" not in str(exc.value)

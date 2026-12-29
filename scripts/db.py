@@ -3,7 +3,7 @@
 Start the database, set the environment and migrate first (see env.example).
 Then run from the repository root:
 
-    uv run --locked python -m scripts.db ACTION
+    uv run --locked pwk_db ACTION
 
 Actions:
 
@@ -100,7 +100,8 @@ async def seed(password: str, action: str = "seed") -> None:
         print("Scenario runs created." if created else "Scenario runs already exist.")
 
 
-def _main() -> None:
+def main() -> None:
+    """Run the action named on the command line."""
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -122,4 +123,4 @@ def _main() -> None:
 
 
 if __name__ == "__main__":
-    _main()
+    main()

@@ -170,10 +170,10 @@ already at `0001` or `0002`, transfer the existing application tables and
 
 Supply `PROZESSWERK_DATABASE_URL` through the secret store. Use a SQLAlchemy URL
 with the `postgresql+psycopg` driver. To migrate, also supply
-`PROZESSWERK_DB_MIGRATOR_PASSWORD` and run
-`uv run --locked python -m scripts.migrate`. It replaces the login in the URL
-with `migrator`. Use the runtime login for the application and bootstrap. Never
-pass the URL as a command argument or put it in `alembic.ini`.
+`PROZESSWERK_DB_MIGRATOR_PASSWORD` and run `uv run --locked pwk_migrate`. It
+replaces the login in the URL with `migrator`. Use the runtime login for the
+application and bootstrap. Never pass the URL as a command argument or put it in
+`alembic.ini`.
 
 ## Run in containers
 
@@ -568,10 +568,10 @@ API, then open the UI at `http://localhost:5174`. Use `localhost`, not
 ### Local development with a mock provider
 
 To try single sign-on without an identity provider, run
-`uv run --locked python -m scripts.sso` with the settings of the development
-database. The script serves the engine on port 8003 with a mock provider, whose
-sign-in page signs in as anybody. The start of `scripts/sso.py` has the
-commands. Never use it with real data.
+`uv run --locked pwk_sso` with the settings of the development database. The
+script serves the engine on port 8003 with a mock provider, whose sign-in page
+signs in as anybody. The start of `scripts/sso.py` has the commands. Never use
+it with real data.
 
 ## Development flag
 

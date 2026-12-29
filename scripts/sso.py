@@ -4,7 +4,7 @@ Run from the repository root, with the settings of the development database:
 
     set -a; . ./env.example; set +a
     export PROZESSWERK_DEV_ALLOW_HTTP_LOCALHOST=1
-    uv run --locked python -m scripts.sso
+    uv run --locked pwk_sso
 
 The engine listens on port 8003 and the provider's sign-in page on port 8004.
 That page signs in as anybody without a password, so both listen on 127.0.0.1
@@ -234,7 +234,8 @@ def _certificate(folder: Path) -> tuple[Path, Path]:
     return certificate_file, key_file
 
 
-def _main() -> None:
+def main() -> None:
+    """Serve the engine and the mock provider until interrupted."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--port", type=int, default=8003, help="port of the engine")
     port = parser.parse_args().port
@@ -264,4 +265,4 @@ def _main() -> None:
 
 
 if __name__ == "__main__":
-    _main()
+    main()

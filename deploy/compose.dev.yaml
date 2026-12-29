@@ -6,7 +6,7 @@
 #   podman-compose -f deploy/compose.dev.yaml down       # keeps the data
 #   podman-compose -f deploy/compose.dev.yaml down -v    # deletes the data
 #
-# Then create the tables: uv run --locked python -m scripts.migrate
+# Then create the tables: uv run --locked pwk_migrate
 #
 # An unset password falls back to another one, and the warn service prints a
 # warning. Never use this file for a real installation.

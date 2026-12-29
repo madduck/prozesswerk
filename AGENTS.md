@@ -68,9 +68,8 @@ These apply to all code, in addition to the rules below.
   contract, and they stay in English.
 - Every story test carries a `story` marker with the story ID. During
   development, remove covered IDs from `tests/pending-stories.txt`. Never add
-  IDs (ADR-0059). Before release, run
-  `uv run python scripts/check_stories.py --release` and the full suite. Every
-  active story needs a passing test.
+  IDs (ADR-0059). Before release, run `uv run pwk_check_stories --release` and
+  the full suite. Every active story needs a passing test.
 - Golden runs in `tests/golden/` are the acceptance tests for behaviour. Write
   the golden run before the code that makes it pass. Change an expected trace
   only with a reviewed snapshot update (ADR-0057).
@@ -154,7 +153,7 @@ bound. Changing it requires updating `docs/auth.md` and this file together.
   ```sh
   uv run pre-commit run --all-files
   set -a; . ./env.example; set +a
-  uv run --locked python -m scripts.run_tests --cov-fail-under=100
+  uv run --locked pwk_run_tests --cov-fail-under=100
   ```
 
 - Maintain 100% statement and branch coverage. Justify each exclusion
@@ -163,9 +162,9 @@ bound. Changing it requires updating `docs/auth.md` and this file together.
   OIDC provider with a generated JWKS key. Never test against a live IdP.
 - Run the migration tests after any model change.
 - Follow the `database-tests` skill in `.agents/skills/` for every test run that
-  needs a database. `scripts.run_tests` creates a temporary database for the
-  project and the branch, runs all migrations, runs the tests and drops the
-  database. CI runs `uv run pytest`, which starts a container instead.
+  needs a database. `pwk_run_tests` creates a temporary database for the project
+  and the branch, runs all migrations, runs the tests and drops the database. CI
+  runs `uv run pytest`, which starts a container instead.
 - In a sandbox, do not start, stop or restart the container engine or its
   service. If the development database does not answer, tell the user and report
   the database tests as not run. Do not stop or remove containers you did not
@@ -174,7 +173,7 @@ bound. Changing it requires updating `docs/auth.md` and this file together.
   `deploy/compose.dev.yaml`, with the settings in `env.example`. The agent may
   delete its data with `down -v`, start it, migrate it, and seed it. Load the
   settings with `set -a; . ./env.example; set +a`. Never print or log passwords.
-- Run migrations only with `uv run --locked python -m scripts.migrate`. It reads
+- Run migrations only with `uv run --locked pwk_migrate`. It reads
   `PROZESSWERK_DATABASE_URL` and `PROZESSWERK_DB_MIGRATOR_PASSWORD` from the
   environment. Compose does not migrate the development database.
 - When you add, rename or remove an environment variable, update `env.example`
@@ -182,8 +181,8 @@ bound. Changing it requires updating `docs/auth.md` and this file together.
 - Do not write passwords or other secrets to disk, including under `.dev/`.
   Compose and the scripts read them from the environment only. `env.example`
   holds public development defaults, never a real secret.
-- Only `scripts.run_tests` sets `PROZESSWERK_TEST_DATABASE_URL`. Do not set it
-  by hand or in CI, and never print or log it.
+- Only `pwk_run_tests` sets `PROZESSWERK_TEST_DATABASE_URL`. Do not set it by
+  hand or in CI, and never print or log it.
 - Every other PostgreSQL server, including port 15432, is outside the agent's
   control. Do not start, stop, reset, or reconfigure it, and do not change its
   ports or data. If a step needs anything from it, stop and ask the user.

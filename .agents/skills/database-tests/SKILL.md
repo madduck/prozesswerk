@@ -13,7 +13,7 @@ description:
 `scripts/run_tests.py` does the whole run on the development server:
 
 1. It creates the database `prozesswerk_test_BRANCH_HASH`.
-2. It runs all migrations with `scripts.migrate`.
+2. It runs all migrations with `pwk_migrate`.
 3. It runs pytest. The fixtures copy the migrated database for tests that
    commit, and add a blank one for the migration tests.
 4. It drops these databases, also when a test fails.
@@ -26,14 +26,14 @@ From the root of the checkout or worktree that you are testing:
 
 ```sh
 set -a; . ./env.example; set +a
-uv run --locked python -m scripts.run_tests --cov-fail-under=100
+uv run --locked pwk_run_tests --cov-fail-under=100
 ```
 
 Arguments go to pytest. For one file, add `--no-cov`, because the coverage floor
 applies to the whole suite:
 
 ```sh
-uv run --locked python -m scripts.run_tests tests/integration/test_pgqueuer.py --no-cov
+uv run --locked pwk_run_tests tests/integration/test_pgqueuer.py --no-cov
 ```
 
 Different branches can run at the same time. Two runs of one branch cannot.
@@ -65,7 +65,7 @@ not run.
 | `connection refused`, `server closed the …`  | The server is not running                                 | See above                                                                                        |
 | `password authentication failed`             | The data volume was made with other passwords             | Tell the user. Only `down -v` and a new start change them, and that deletes the development data |
 | `role "migrator" does not exist`             | The data volume is older than the roles                   | As above                                                                                         |
-| `Cannot start PostgreSQL`                    | pytest was started directly and found no container engine | Use `scripts.run_tests`                                                                          |
+| `Cannot start PostgreSQL`                    | pytest was started directly and found no container engine | Use `pwk_run_tests`                                                                              |
 
 ## Without the development server
 
