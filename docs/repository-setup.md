@@ -74,9 +74,9 @@ uv run --locked pwk auth whoami
 ```
 
 Enter the password from `PROZESSWERK_DB_SEED_PASSWORD` when prompted (default
-`changeme`). All eight local accounts share it. Use `jane` to start a run. Use
-`mary` or `ben`, then `joe` and `alice`, then `emily`. Use `auditor` to verify
-the history. Never use real data or reuse this password.
+`changeme1234`). All eight local accounts share it. Use `jane` to start a run.
+Use `mary` or `ben`, then `joe` and `alice`, then `emily`. Use `auditor` to
+verify the history. Never use real data or reuse this password.
 
 Run the UI separately from its own checkout. Its development server proxies
 `/api/v1/` to the API, so the browser sees one origin and can use secure
