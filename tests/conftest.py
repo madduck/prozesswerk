@@ -135,7 +135,7 @@ def _container_database() -> Iterator[Engine]:
                 .with_env("POSTGRES_USER", "test")
                 .with_env("POSTGRES_PASSWORD", "test")
                 .with_env("POSTGRES_DB", "test")
-                .with_volume_mapping(str(run_dir), "/sock", mode="rw,U")
+                .with_volume_mapping(str(run_dir), "/sock", mode="rw")
                 # Keep the default socket directory: the image's init step uses it.
                 .with_command(
                     [
