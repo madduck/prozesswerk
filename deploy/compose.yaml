@@ -12,10 +12,10 @@ services:
   postgres:
     image: docker.io/library/postgres:17
     restart: unless-stopped
-    # Set 0 when PWK_DB_HOST names another server.
-    scale: ${PWK_DB_CONTAINERS:-1}
+    # Set 0 when PROZESSWERK_DB_HOST names another server.
+    scale: ${PROZESSWERK_DB_CONTAINERS:-1}
     environment:
-      POSTGRES_DB: ${PWK_DB_NAME:?set PWK_DB_NAME}
+      POSTGRES_DB: ${PROZESSWERK_DB_NAME:?set PROZESSWERK_DB_NAME}
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
     secrets:
       - postgres_password
@@ -40,7 +40,7 @@ services:
     image: &image prozesswerk
     command: ["alembic", "upgrade", "head"]
     environment:
-      PROZESSWERK_DATABASE_URL: postgresql+psycopg://migrator:${PROZESSWERK_DB_MIGRATOR_PASSWORD:?set PROZESSWERK_DB_MIGRATOR_PASSWORD}@${PWK_DB_HOST:-postgres}/${PWK_DB_NAME}${PWK_DB_OPTIONS:-}
+      PROZESSWERK_DATABASE_URL: postgresql+psycopg://migrator:${PROZESSWERK_DB_MIGRATOR_PASSWORD:?set PROZESSWERK_DB_MIGRATOR_PASSWORD}@${PROZESSWERK_DB_HOST:-postgres}/${PROZESSWERK_DB_NAME}${PROZESSWERK_DB_OPTIONS:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -50,8 +50,8 @@ services:
     image: *image
     restart: unless-stopped
     environment:
-      PROZESSWERK_DATABASE_URL: postgresql+psycopg://runtime:${PROZESSWERK_DB_RUNTIME_PASSWORD:?set PROZESSWERK_DB_RUNTIME_PASSWORD}@${PWK_DB_HOST:-postgres}/${PWK_DB_NAME}${PWK_DB_OPTIONS:-}
-      PROZESSWERK_DATA_DATABASE_URL: postgresql+psycopg://reader:${PROZESSWERK_DB_READER_PASSWORD:?set PROZESSWERK_DB_READER_PASSWORD}@${PWK_DB_HOST:-postgres}/${PWK_DB_NAME}${PWK_DB_OPTIONS:-}
+      PROZESSWERK_DATABASE_URL: postgresql+psycopg://runtime:${PROZESSWERK_DB_RUNTIME_PASSWORD:?set PROZESSWERK_DB_RUNTIME_PASSWORD}@${PROZESSWERK_DB_HOST:-postgres}/${PROZESSWERK_DB_NAME}${PROZESSWERK_DB_OPTIONS:-}
+      PROZESSWERK_DATA_DATABASE_URL: postgresql+psycopg://reader:${PROZESSWERK_DB_READER_PASSWORD:?set PROZESSWERK_DB_READER_PASSWORD}@${PROZESSWERK_DB_HOST:-postgres}/${PROZESSWERK_DB_NAME}${PROZESSWERK_DB_OPTIONS:-}
       PROZESSWERK_SESSION__SIGNING_KEY: ${PROZESSWERK_SESSION__SIGNING_KEY:?set PROZESSWERK_SESSION__SIGNING_KEY}
       PROZESSWERK_AUTH__WEBSOCKET_ORIGINS: '["${PWK_ORIGIN:?set PWK_ORIGIN}"]'
       PROZESSWERK_AUTH__LOCAL_ENABLED: "true"

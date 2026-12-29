@@ -51,7 +51,7 @@ def test_env_example_starts_the_engine_on_the_development_database(
         assert url.username == login
         assert url.password == example_env[f"PROZESSWERK_DB_{login.upper()}_PASSWORD"]
         assert str(url.port) == example_env["PROZESSWERK_DB_PORT"]
-        assert url.database == example_env["PWK_DB_NAME"]
+        assert url.database == example_env["PROZESSWERK_DB_NAME"]
 
 
 def test_env_example_lists_every_variable_of_the_deployment() -> None:

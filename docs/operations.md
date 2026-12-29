@@ -197,7 +197,7 @@ you build. The Docker workflow does the same (ADR-0135).
 
 Set these:
 
-- `PWK_DB_NAME`: the database.
+- `PROZESSWERK_DB_NAME`: the database.
 - `PROZESSWERK_DB_ADMIN_PASSWORD`: the PostgreSQL superuser password. Only the
   container uses it.
 - `PROZESSWERK_DB_MIGRATOR_PASSWORD`, `PROZESSWERK_DB_RUNTIME_PASSWORD` and
@@ -210,10 +210,10 @@ Set these:
 
 Set these only when you use them:
 
-- `PWK_DB_HOST`: another PostgreSQL server, as `host` or `host:port`.
-- `PWK_DB_CONTAINERS`: `0` to leave the PostgreSQL container out. The default is
-  `1`.
-- `PWK_DB_OPTIONS`: options for the connection URL, for example
+- `PROZESSWERK_DB_HOST`: another PostgreSQL server, as `host` or `host:port`.
+- `PROZESSWERK_DB_CONTAINERS`: `0` to leave the PostgreSQL container out. The
+  default is `1`.
+- `PROZESSWERK_DB_OPTIONS`: options for the connection URL, for example
   `?sslmode=require`. Set it for a server on another machine, because the
   default permits an unencrypted connection.
 - `PROZESSWERK_OIDC_ISSUER`, `PROZESSWERK_OIDC_CLIENT_ID`,

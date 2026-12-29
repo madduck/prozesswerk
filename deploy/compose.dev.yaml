@@ -17,7 +17,7 @@ services:
     image: docker.io/library/postgres:17
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${PWK_DB_NAME:-prozesswerk_dev}
+      POSTGRES_DB: ${PROZESSWERK_DB_NAME:-prozesswerk_dev}
       POSTGRES_PASSWORD: ${PROZESSWERK_DB_ADMIN_PASSWORD:-changeme}
       # podman-compose ignores "configs", so the entrypoint writes this file.
       # PostgreSQL runs it once, when it creates an empty data volume.

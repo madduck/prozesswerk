@@ -16,6 +16,9 @@ variables repeated the nesting of the engine's settings models, as in
 - Each database password is `PROZESSWERK_DB_ROLE_PASSWORD`, where `ROLE` is
   `ADMIN` (the superuser), `MIGRATOR`, `RUNTIME` or `READER`. The accounts that
   the development script creates use `PROZESSWERK_DB_SEED_PASSWORD`.
+- The other database settings of the Compose files are `PROZESSWERK_DB_NAME`,
+  `PROZESSWERK_DB_PORT`, `PROZESSWERK_DB_HOST`, `PROZESSWERK_DB_CONTAINERS` and
+  `PROZESSWERK_DB_OPTIONS`.
 - Each single sign-on variable is `PROZESSWERK_OIDC_` and the name of the
   setting: `ISSUER`, `CLIENT_ID`, `CLIENT_SECRET`, `SCOPE`, `ACTIVE_KEY`,
   `KEYS`, `GROUPS_CLAIM` and `AUTOCREATE_GROUPS`. Any one of them turns single
