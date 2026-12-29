@@ -53,3 +53,13 @@ def test_malformed_json_is_reported_by_name_only(
         read_section("auth")
     assert "secret-value" not in str(exc.value)
     assert "PROZESSWERK_AUTH_LIMITS" in str(exc.value)
+
+
+@pytest.mark.parametrize("value", [None, "P1W"])
+def test_sessions_last_a_week_by_default(
+    monkeypatch: pytest.MonkeyPatch, value: str | None
+) -> None:
+    monkeypatch.setenv("PROZESSWERK_SESSION_SIGNING_KEY", "test-only-" * 4)
+    if value is not None:
+        monkeypatch.setenv("PROZESSWERK_SESSION_TTL", value)
+    assert ServerSettings().session.session_ttl == timedelta(days=7)

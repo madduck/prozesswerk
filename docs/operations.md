@@ -409,7 +409,7 @@ Bootstrap does not enable local login.
 Run Uvicorn behind a TLS reverse proxy (ADR-0061). Supply the runtime database
 URL and `PROZESSWERK_SESSION_SIGNING_KEY` through the secret store. Use a random
 signing key of at least 32 bytes. Keep it separate from the encryption key.
-Enable at least one login method. Sessions last 24 hours by default. To change
+Enable at least one login method. Sessions last one week by default. To change
 the lifetime for both login methods, set `PROZESSWERK_SESSION_TTL` to a positive
 duration, for example `PT8H` for eight hours. Local login requires rate limits.
 These are example local login settings, not defaults:

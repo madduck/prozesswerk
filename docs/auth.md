@@ -132,7 +132,7 @@ changes. Guest sessions have no account privileges.
 ## Sessions and tokens
 
 Every successful login creates a row in `session` and returns a token pair.
-`SessionConfig.session_ttl` defaults to 24 hours. If you override it, use a
+`SessionConfig.session_ttl` defaults to one week. If you override it, use a
 positive duration. This lifetime starts at login. Rotation never moves the
 expiry. Migration `0004` stores the current digest on `session` and previous
 digests in `spent_refresh`.
