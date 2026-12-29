@@ -4,7 +4,7 @@ WORKDIR /app
 # hatch-vcs reads the version from git, which the build context excludes.
 # The caller passes the version that git derives (docs/operations.md).
 ARG SETUPTOOLS_SCM_PRETEND_VERSION
-COPY pyproject.toml uv.lock README.md ./
+COPY pyproject.toml hatch_build.py uv.lock README.md ./
 COPY src src
 RUN uv sync --locked --no-dev --no-editable
 

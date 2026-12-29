@@ -31,8 +31,8 @@ dependencies = [
 
 [project.scripts]
 pwk = "prozesswerk.cli:app"
-# These need a checkout with its development dependencies. The wheel has no
-# "scripts" package, so they fail in an installation from PyPI.
+# These need a checkout with its development dependencies. hatch_build.py leaves
+# them out of the wheel, which has no "scripts" package.
 pwk_check_stories = "scripts.check_stories:main"
 pwk_db = "scripts.db:main"
 pwk_migrate = "scripts.migrate:main"
@@ -71,6 +71,8 @@ source = "vcs"
 # Let the commands above import "scripts" from the checkout.
 [tool.hatch.build]
 dev-mode-dirs = ["src", "."]
+
+[tool.hatch.build.targets.wheel.hooks.custom]
 
 [dependency-groups]
 dev = [

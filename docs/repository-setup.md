@@ -14,8 +14,7 @@ uv run pre-commit run --all-files
 
 `uv sync` also installs commands for work on a checkout: `pwk_migrate`,
 `pwk_db`, `pwk_run_tests`, `pwk_check_stories` and `pwk_sso`. They run the files
-in `scripts/`, which the published package does not contain, so they do not work
-in an installation from PyPI or in the engine image.
+in `scripts/`. The published package and the engine image do not contain them.
 
 ## Run the example team
 

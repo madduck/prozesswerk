@@ -1,6 +1,7 @@
 # Allowlist, so credentials such as .dev/ and .env files never reach a build.
 *
 !alembic.ini
+!hatch_build.py
 !migrations
 !pyproject.toml
 !README.md
