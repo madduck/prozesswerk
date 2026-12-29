@@ -1,5 +1,6 @@
 """Authentication API for browser and bearer clients."""
 
+import logging
 from collections.abc import Callable, Coroutine
 from datetime import datetime
 from http import HTTPStatus
@@ -15,6 +16,7 @@ from fastapi.routing import APIRoute
 from sqlalchemy import Engine
 from sqlmodel import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.base import RequestResponseEndpoint
 from starlette.types import Message
 
 from ..auth import device
@@ -63,6 +65,10 @@ from .webhooks import register_webhooks
 from .work import register_work
 
 _DEFINITION_UPLOADS = {"/api/v1/definitions", "/api/v1/definitions/validate"}
+logger = logging.getLogger(__name__)
+# Renewals and device-login polls run on a timer. Sign-ins are logged in sessions.
+_TIMER_PATHS = frozenset({"/api/v1/auth/refresh", "/api/v1/auth/cli/token"})
+_CHANGES = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 
 class AuthRoute(APIRoute):
@@ -203,6 +209,22 @@ def create_app(
             status_code=200 if database_ready(engine) else 503,
             headers={"Cache-Control": "no-store"},
         )
+
+    @app.middleware("http")
+    async def log_changes(
+        request: Request, call_next: RequestResponseEndpoint
+    ) -> Response:
+        response = await call_next(request)
+        if request.method in _CHANGES and request.url.path not in _TIMER_PATHS:
+            actor = getattr(request.state, "actor", "anonymous")
+            logger.info(
+                "%s %s %s -> %d",
+                actor,
+                request.method,
+                request.url.path,
+                response.status_code,
+            )
+        return response
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:

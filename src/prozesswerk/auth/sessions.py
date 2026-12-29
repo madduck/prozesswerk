@@ -78,6 +78,7 @@ def _start(
         refresh_hash=_digest(refresh),
     )
     pair = _issue(db, config, row, refresh, at)
+    logger.info("User %s signed in with %s.", user_id, provider)
     if credential is not None:
         keys, token = credential
         db.add(seal_credential(keys, row, token))

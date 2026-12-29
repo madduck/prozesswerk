@@ -214,3 +214,24 @@ def test_engine_logs_follow_uvicorn_level() -> None:
     finally:
         uvicorn_error.setLevel(logging.NOTSET)
         root.setLevel(saved)
+
+
+def test_uvicorn_and_idp_info_lines_are_hidden(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with patch.dict(
+        os.environ,
+        SERVER_ENV | {"PROZESSWERK_DATABASE_URL": DATABASE_URL},
+        clear=True,
+    ):
+        run_path(str(ROOT / "app.py"))
+    caplog.set_level(logging.INFO, logger="uvicorn.error")
+    caplog.clear()
+    logging.getLogger("httpx2").info(
+        'HTTP Request: POST %s "HTTP/1.1 200 OK"', DATABASE_URL
+    )
+    logging.getLogger("uvicorn.error").info(
+        '%s - "WebSocket %s" [accepted]', "192.0.2.1", "/ws"
+    )
+    logging.getLogger("uvicorn.error").info("Started server process [%d]", 1)
+    assert caplog.messages == ["Started server process [1]"]

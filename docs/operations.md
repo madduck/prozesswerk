@@ -23,8 +23,14 @@ the same database. Each server process runs its own consumer.
 
 The server logs to stderr, one line per record: `LEVEL logger message`, with no
 timestamps and no colour. Uvicorn's `--log-level` sets the level for the whole
-server (`warning`, `info` or `debug`; default `info`). Uvicorn prints nothing
-else.
+server (`warning`, `info` or `debug`; default `info`).
+
+At INFO, the server logs each sign-in, as `User <id> signed in with <provider>.`,
+and each change request, as `<user id or anonymous> <method> <path> -> <status>`.
+A change is any `POST`, `PUT`, `PATCH` or `DELETE` request, including a failed
+sign-in. Token refreshes, device-login polls and reads are not logged. Uvicorn's
+WebSocket connection lines and the requests to the identity provider are below
+INFO.
 
 Webhook retries run in that consumer too. A crashed API process therefore stops
 retries until it restarts. The retries wait in the queue, so none is lost, but

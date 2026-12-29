@@ -1,5 +1,6 @@
 """Shared PostgreSQL fixtures and story checks."""
 
+import logging
 import os
 import re
 from collections.abc import Iterator
@@ -71,6 +72,20 @@ def isolate_prozesswerk_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     """Start each test without PROZESSWERK_ settings from the developer's shell."""
     for name in [name for name in os.environ if name.startswith("PROZESSWERK_")]:
         monkeypatch.delenv(name)
+
+
+@pytest.fixture(autouse=True)
+def restore_server_loggers(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Undo the process-wide logger changes that create_server makes."""
+    root = logging.getLogger()
+    saved_root = root.level
+    httpx_logger = logging.getLogger("httpx2")
+    saved_httpx = httpx_logger.level
+    error_logger = logging.getLogger("uvicorn.error")
+    monkeypatch.setattr(error_logger, "filters", list(error_logger.filters))
+    yield
+    root.setLevel(saved_root)
+    httpx_logger.setLevel(saved_httpx)
 
 
 @pytest.fixture(scope="session")

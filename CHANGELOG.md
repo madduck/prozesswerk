@@ -18,6 +18,9 @@ and this project adheres to
 
 ### Added
 
+- At INFO, the server logs each sign-in and each change request with the user
+  who made it, for example `<user id> POST /api/v1/auth/logout -> 204`. Reads,
+  token refreshes and device-login polls are not logged.
 - Run the engine, its migrations and PostgreSQL from one Compose file,
   `deploy/compose.yaml`.
 - `env.example` lists every environment variable. For production, copy it to
@@ -29,6 +32,8 @@ and this project adheres to
 
 ### Changed
 
+- At INFO, the server no longer logs each WebSocket connection from Uvicorn,
+  or each request to the identity provider.
 - Renamed the environment variables. The old names have no alias, so the engine
   ignores them. Rename them when you upgrade (ADR-0136):
   - `PWK_ORIGIN` becomes `PROZESSWERK_ORIGIN`.

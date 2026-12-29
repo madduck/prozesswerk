@@ -78,6 +78,12 @@ def create_server() -> FastAPI:
         uvicorn_logger = logging.getLogger(name)
         uvicorn_logger.handlers = []
         uvicorn_logger.propagate = True
+    # Uvicorn logs every WebSocket handshake at INFO. The engine logs the actions instead.
+    logging.getLogger("uvicorn.error").addFilter(
+        lambda record: '"WebSocket ' not in str(record.msg)
+    )
+    # httpx2 logs each IdP request at INFO. Sign-ins are logged in the engine.
+    logging.getLogger("httpx2").setLevel(logging.WARNING)
     logging.basicConfig(format="%(levelname)s %(name)s %(message)s")
     logging.getLogger().setLevel(logging.getLogger("uvicorn.error").getEffectiveLevel())
     settings = ServerSettings()

@@ -38,6 +38,8 @@ class Authentication:
         access = self._verify(request)
         if access is None:
             raise HTTPException(401)
+        # The request log names the caller, see api/__init__.py.
+        request.state.actor = str(access.user_id)
         return access
 
     async def socket(self, ws: WebSocket) -> AsyncGenerator[Access, None]:
