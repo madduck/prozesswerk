@@ -39,10 +39,9 @@ def _transport(engine: Engine) -> httpx2.ASGITransport:
     return httpx2.ASGITransport(app=app)
 
 
-def test_startup_requires_login_and_limits(postgres: Engine) -> None:
-    for auth in (AuthConfig(), AuthConfig(local_enabled=True)):
-        with pytest.raises(ValueError, match="local_login_and_limits_required"):
-            create_app(postgres, auth, SESSIONS, clock=lambda: NOW)
+def test_startup_requires_a_login_method(postgres: Engine) -> None:
+    with pytest.raises(ValueError, match="login_method_required"):
+        create_app(postgres, AuthConfig(), SESSIONS, clock=lambda: NOW)
 
 
 def test_t07_request_boundaries(app_database: Engine) -> None:
@@ -78,10 +77,10 @@ def test_server_factory(
                 hide_password=False
             ),
         )
-    monkeypatch.setenv("PROZESSWERK_AUTH_ENABLED", "true")
-    monkeypatch.setenv("PROZESSWERK_AUTH_LIMITS__PER_USERNAME", "3")
-    monkeypatch.setenv("PROZESSWERK_AUTH_LIMITS__PER_IP", "5")
-    monkeypatch.setenv("PROZESSWERK_AUTH_LIMITS__WINDOW", "PT1M")
+    monkeypatch.setenv("PROZESSWERK_LOCALAUTH_ENABLED", "true")
+    monkeypatch.setenv(
+        "PROZESSWERK_LOCALAUTH_LIMITS", '{"per_username":3,"per_ip":5,"window":"PT1M"}'
+    )
     monkeypatch.setenv("PROZESSWERK_SESSION_SIGNING_KEY", "test-only-" * 4)
     monkeypatch.setenv("PROZESSWERK_SESSION_TTL", "P1D")
     app = create_server()

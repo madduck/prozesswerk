@@ -160,10 +160,10 @@ def create_app(
 ) -> FastAPI:
     """Construct the application with a caller-owned engine and clock."""
     login = None
-    if auth.local_enabled and auth.limits is not None:
+    if auth.local_enabled:
         login = LocalLogin(auth.limits, sessions)
-    elif auth.local_enabled or federation is None:
-        raise ValueError("local_login_and_limits_required")
+    elif federation is None:
+        raise ValueError("login_method_required")
     retention = (cleanup or CleanupConfig()).idempotency_retention
     app = FastAPI(title="prozesswerk", docs_url=None, redoc_url=None)
     app.router.route_class = AuthRoute

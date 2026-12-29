@@ -850,7 +850,9 @@ def bootstrap_admin(
         minimum = AuthConfig(**read_section("auth")).password_min_length
     except ValidationError:
         typer.echo(
-            _("Invalid password minimum. Check PROZESSWERK_AUTH_PASSWORD_MIN_LENGTH."),
+            _(
+                "Invalid password minimum. Check PROZESSWERK_LOCALAUTH_PASSWORD_MIN_LENGTH."
+            ),
             err=True,
         )
         raise typer.Exit(1) from None

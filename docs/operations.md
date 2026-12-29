@@ -246,7 +246,7 @@ Write JSON values in single quotes, for example
 A shell variable with the same name overrides `.env`. Unset any `PROZESSWERK_*`
 variables in your shell before you start.
 
-Local login is on, with the example limits from
+Local login is on, with the default limits from
 [Browser login](#browser-login-bearer-api-and-cli).
 
 The proxy must replace `X-Forwarded-For` with the one address of the client. The
@@ -424,23 +424,21 @@ through the secret store. Use a random signing key of at least 32 bytes. Keep it
 separate from the encryption key. Enable at least one login method. Sessions
 last one week by default. To change the lifetime for both login methods, set
 `PROZESSWERK_SESSION_TTL` to a positive duration, for example `PT8H` for eight
-hours. Local login requires rate limits. These are example local login settings,
-not defaults:
+hours.
 
-```sh
-export PROZESSWERK_AUTH_ENABLED=true
-export PROZESSWERK_AUTH_LIMITS__PER_USERNAME=5
-export PROZESSWERK_AUTH_LIMITS__PER_IP=30
-export PROZESSWERK_AUTH_LIMITS__WINDOW=PT5M
-```
+Set `PROZESSWERK_LOCALAUTH_ENABLED=true` to allow local accounts to sign in. In
+each window of five minutes, the engine accepts 5 failed logins for one username
+and 30 from one address. To change that, set `PROZESSWERK_LOCALAUTH_LIMITS` to a
+JSON object with any of `per_username`, `per_ip` and `window`, for example
+`{"per_ip":100,"window":"PT10M"}`.
 
-Set `PROZESSWERK_AUTH_PASSWORD_MIN_LENGTH` to the shortest allowed new local
-password. The default is 12, and the value may be from 1 to 4096. The server
-refuses to start with any other value. The minimum applies to account creation,
-password changes and administrator-set passwords. Set the same value where
-`pwk admin bootstrap` runs, because it reads the variable on that host. Changing
-the value does not invalidate existing passwords. Accounts keep their passwords
-until their holders change them (ADR-0090).
+Set `PROZESSWERK_LOCALAUTH_PASSWORD_MIN_LENGTH` to the shortest allowed new
+local password. The default is 12, and the value may be from 1 to 4096. The
+server refuses to start with any other value. The minimum applies to account
+creation, password changes and administrator-set passwords. Set the same value
+where `pwk admin bootstrap` runs, because it reads the variable on that host.
+Changing the value does not invalidate existing passwords. Accounts keep their
+passwords until their holders change them (ADR-0090).
 
 To enable OIDC, set `PROZESSWERK_OIDC_ISSUER` and `PROZESSWERK_OIDC_CLIENT_ID`.
 The browser sends the callback URL with each login (ADR-0104). Register the
@@ -523,8 +521,7 @@ To revoke another user’s open sessions, sign in as an administrator and run
 with the target UUID. The command prints the number revoked. For a retryable
 operation, pass `--idempotency-key` with a unique value on the first call and
 reuse it only for retries. Without the flag, each invocation gets a new key.
-`PROZESSWERK_CLEANUP__IDEMPOTENCY_RETENTION` sets the retention period (default
-`PT24H`).
+`PROZESSWERK_IDEMPOTENCY_RETENTION` sets the retention period (default `PT24H`).
 
 To deactivate an account, run
 `uv run pwk users deactivate USER_ID --reason 'Left the team'`. The command

@@ -4,7 +4,7 @@ import re
 from collections.abc import Collection
 from datetime import timedelta
 
-from pydantic import BaseModel, Field, HttpUrl, PositiveInt, field_validator
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, PositiveInt, field_validator
 
 from .dev import allow_http_localhost
 
@@ -22,20 +22,21 @@ def trusted_origin(origin: str, allowed: Collection[str]) -> bool:
 
 
 class LoginLimits(BaseModel):
-    """Independent failure limits within a deployment-defined interval."""
+    """Independent failure limits within one interval."""
 
-    per_username: PositiveInt
-    per_ip: PositiveInt
-    window: timedelta = Field(gt=timedelta(0))
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    per_username: PositiveInt = 5
+    per_ip: PositiveInt = 30
+    window: timedelta = Field(default=timedelta(minutes=5), gt=timedelta(0))
 
 
 class AuthConfig(BaseModel):
-    """Keep local login disabled until explicitly enabled with a policy."""
+    """Keep local login disabled until explicitly enabled."""
 
     browser_origins: frozenset[str] = frozenset()
     websocket_origins: frozenset[str] = frozenset()
     local_enabled: bool = False
-    limits: LoginLimits | None = None
+    limits: LoginLimits = LoginLimits()
     password_min_length: int = Field(default=12, ge=1, le=PASSWORD_MAX_LENGTH)
 
     @field_validator("browser_origins")

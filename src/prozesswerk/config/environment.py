@@ -9,12 +9,9 @@ from pydantic_settings import SettingsError
 VARIABLES = {
     "PROZESSWERK_SESSION_SIGNING_KEY": ("session", "signing_key"),
     "PROZESSWERK_SESSION_TTL": ("session", "session_ttl"),
-    "PROZESSWERK_AUTH_ENABLED": ("auth", "local_enabled"),
-    "PROZESSWERK_AUTH_LIMITS": ("auth", "limits"),
-    "PROZESSWERK_AUTH_LIMITS__PER_USERNAME": ("auth", "limits", "per_username"),
-    "PROZESSWERK_AUTH_LIMITS__PER_IP": ("auth", "limits", "per_ip"),
-    "PROZESSWERK_AUTH_LIMITS__WINDOW": ("auth", "limits", "window"),
-    "PROZESSWERK_AUTH_PASSWORD_MIN_LENGTH": ("auth", "password_min_length"),
+    "PROZESSWERK_LOCALAUTH_ENABLED": ("auth", "local_enabled"),
+    "PROZESSWERK_LOCALAUTH_LIMITS": ("auth", "limits"),
+    "PROZESSWERK_LOCALAUTH_PASSWORD_MIN_LENGTH": ("auth", "password_min_length"),
     "PROZESSWERK_BROWSER_ORIGINS": ("auth", "browser_origins"),
     "PROZESSWERK_WEBSOCKET_ORIGINS": ("auth", "websocket_origins"),
     "PROZESSWERK_OIDC_ISSUER": ("federation", "provider", "issuer"),
@@ -27,10 +24,10 @@ VARIABLES = {
     "PROZESSWERK_OIDC_AUTOCREATE_GROUPS": ("federation", "groups", "autocreate_groups"),
     "PROZESSWERK_WEBHOOKS_ACTIVE_KEY": ("secrets", "active"),
     "PROZESSWERK_WEBHOOKS_KEYS": ("secrets", "keys"),
-    "PROZESSWERK_CLEANUP__IDEMPOTENCY_RETENTION": ("cleanup", "idempotency_retention"),
+    "PROZESSWERK_IDEMPOTENCY_RETENTION": ("cleanup", "idempotency_retention"),
 }
 _JSON = {
-    "PROZESSWERK_AUTH_LIMITS",
+    "PROZESSWERK_LOCALAUTH_LIMITS",
     "PROZESSWERK_BROWSER_ORIGINS",
     "PROZESSWERK_WEBSOCKET_ORIGINS",
     "PROZESSWERK_OIDC_KEYS",
@@ -50,11 +47,11 @@ def read_section(section: str) -> dict[str, Any]:
         text = os.environ.get(name)
         if path[0] != section or text is None:
             continue
+        node = values
+        for part in path[1:-1]:
+            node = node.setdefault(part, {})
         try:
-            node = values
-            for part in path[1:-1]:
-                node = node.setdefault(part, {})
             node[path[-1]] = json.loads(text) if name in _JSON else text
-        except (AttributeError, TypeError, ValueError):
+        except ValueError:
             raise SettingsError(name) from None
     return values

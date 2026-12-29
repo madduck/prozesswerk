@@ -33,7 +33,11 @@ except ValidationError as exc:
             )
             continue
         setting = next(
-            (name for name, target in VARIABLES.items() if target == path),
+            (
+                name
+                for name, target in VARIABLES.items()
+                if path[: len(target)] == target
+            ),
             "PROZESSWERK_" + "_".join(path).upper(),
         )
         message = (
@@ -53,8 +57,8 @@ except ValueError:
     # Only create_app raises a plain ValueError; config errors are ValidationError.
     raise SystemExit(
         _(
-            "Missing server setting. Local login needs PROZESSWERK_AUTH_LIMITS. "
-            "Without local login, configure OIDC."
+            "Nobody can sign in. Set PROZESSWERK_LOCALAUTH_ENABLED=true, or configure "
+            "OIDC."
         )
     ) from None
 

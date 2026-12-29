@@ -6,7 +6,7 @@ from pydantic import ValidationError
 from prozesswerk.api.server import ServerSettings
 from prozesswerk.config.auth import AuthConfig
 
-MINIMUM = "PROZESSWERK_AUTH_PASSWORD_MIN_LENGTH"
+MINIMUM = "PROZESSWERK_LOCALAUTH_PASSWORD_MIN_LENGTH"
 
 
 def test_default_minimum_is_twelve() -> None:

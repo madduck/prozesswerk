@@ -38,7 +38,6 @@ def test_env_example_starts_the_engine_on_the_development_database(
 ) -> None:
     settings = ServerSettings()
     assert settings.auth.local_enabled
-    assert settings.auth.limits is not None
     assert settings.federation is None
     assert (
         len(example_env["PROZESSWERK_DB_SEED_PASSWORD"])
@@ -63,8 +62,7 @@ def test_env_example_lists_every_variable_of_the_deployment() -> None:
         used |= set(re.findall(r"\$\{([A-Z_]+)", (ROOT / name).read_text("utf-8")))
     operations = (ROOT / "docs/operations.md").read_text("utf-8")
     used |= set(re.findall(r"\bPROZESSWERK_[A-Z_]*[A-Z]\b", operations))
-    # The file sets the limits as one JSON value. The URLs are for special cases.
-    used = {name for name in used if "_LIMITS__" not in name}
+    # The URLs are for special cases.
     used -= {"PROZESSWERK_DATABASE_URL", "PROZESSWERK_DATA_DATABASE_URL"}
     assert used - listed == set()
 

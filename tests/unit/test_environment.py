@@ -15,21 +15,19 @@ def test_session_and_login_variables_reach_their_settings(
     for name, value in {
         "SESSION_SIGNING_KEY": "test-only-" * 4,
         "SESSION_TTL": "PT8H",
-        "AUTH_ENABLED": "true",
-        "AUTH_LIMITS": '{"per_username":3,"per_ip":5,"window":"PT1M"}',
-        "AUTH_LIMITS__PER_IP": "7",
-        "AUTH_PASSWORD_MIN_LENGTH": "16",
+        "LOCALAUTH_ENABLED": "true",
+        "LOCALAUTH_LIMITS": '{"per_username":3,"per_ip":5,"window":"PT1M"}',
+        "LOCALAUTH_PASSWORD_MIN_LENGTH": "16",
         "BROWSER_ORIGINS": '["https://ui.example.org"]',
         "WEBSOCKET_ORIGINS": '["https://live.example.org"]',
-        "CLEANUP__IDEMPOTENCY_RETENTION": "PT48H",
+        "IDEMPOTENCY_RETENTION": "PT48H",
     }.items():
         monkeypatch.setenv(f"PROZESSWERK_{name}", value)
     settings = ServerSettings()
     assert settings.session.signing_key.get_secret_value() == b"test-only-" * 4
     assert settings.session.session_ttl == timedelta(hours=8)
     assert settings.auth.local_enabled is True
-    assert settings.auth.limits is not None
-    assert (settings.auth.limits.per_username, settings.auth.limits.per_ip) == (3, 7)
+    assert (settings.auth.limits.per_username, settings.auth.limits.per_ip) == (3, 5)
     assert settings.auth.password_min_length == 16
     assert settings.auth.browser_origins == {"https://ui.example.org"}
     assert settings.auth.websocket_origins == {"https://live.example.org"}
@@ -43,16 +41,14 @@ def test_nested_names_are_not_read(monkeypatch: pytest.MonkeyPatch) -> None:
     assert read_section("auth") == {}
 
 
-@pytest.mark.parametrize("value", ["secret-value", '"secret-value"'])
 def test_malformed_json_is_reported_by_name_only(
-    monkeypatch: pytest.MonkeyPatch, value: str
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("PROZESSWERK_AUTH_LIMITS", value)
-    monkeypatch.setenv("PROZESSWERK_AUTH_LIMITS__PER_IP", "7")
+    monkeypatch.setenv("PROZESSWERK_LOCALAUTH_LIMITS", "secret-value")
     with pytest.raises(SettingsError) as exc:
         read_section("auth")
     assert "secret-value" not in str(exc.value)
-    assert "PROZESSWERK_AUTH_LIMITS" in str(exc.value)
+    assert "PROZESSWERK_LOCALAUTH_LIMITS" in str(exc.value)
 
 
 @pytest.mark.parametrize("value", [None, "P1W"])
@@ -63,3 +59,15 @@ def test_sessions_last_a_week_by_default(
     if value is not None:
         monkeypatch.setenv("PROZESSWERK_SESSION_TTL", value)
     assert ServerSettings().session.session_ttl == timedelta(days=7)
+
+
+def test_limits_have_defaults_that_can_change_one_by_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PROZESSWERK_SESSION_SIGNING_KEY", "test-only-" * 4)
+    limits = ServerSettings().auth.limits
+    assert (limits.per_username, limits.per_ip) == (5, 30)
+    assert limits.window == timedelta(minutes=5)
+    monkeypatch.setenv("PROZESSWERK_LOCALAUTH_LIMITS", '{"per_ip":100}')
+    limits = ServerSettings().auth.limits
+    assert (limits.per_username, limits.per_ip) == (5, 100)

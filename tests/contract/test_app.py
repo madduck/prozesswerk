@@ -14,8 +14,8 @@ from scripts.check_stories import ROOT
 
 SERVER_ENV = {
     "PROZESSWERK_SESSION_SIGNING_KEY": "test-only-" * 4,
-    "PROZESSWERK_AUTH_ENABLED": "true",
-    "PROZESSWERK_AUTH_LIMITS": '{"per_username":3,"per_ip":5,"window":"PT1M"}',
+    "PROZESSWERK_LOCALAUTH_ENABLED": "true",
+    "PROZESSWERK_LOCALAUTH_LIMITS": '{"per_username":3,"per_ip":5,"window":"PT1M"}',
 }
 DATABASE_URL = "postgresql+psycopg://test@example.org/test"
 
@@ -75,9 +75,9 @@ def test_fastapi_cli_explains_missing_database_settings() -> None:
         ),
         (
             {
-                "PROZESSWERK_AUTH_LIMITS": '{"per_username":0,"per_ip":5,"window":"PT1M"}'
+                "PROZESSWERK_LOCALAUTH_LIMITS": '{"per_username":0,"per_ip":5,"window":"PT1M"}'
             },
-            "Invalid server setting. Check PROZESSWERK_AUTH_LIMITS__PER_USERNAME.",
+            "Invalid server setting. Check PROZESSWERK_LOCALAUTH_LIMITS.",
         ),
         (
             {"PROZESSWERK_SESSION_TTL": "0"},
@@ -105,6 +105,10 @@ def test_fastapi_cli_explains_missing_database_settings() -> None:
                 "PROZESSWERK_OIDC_CLIENT_SECRET": "test-only",
             },
             "Missing server setting. Set PROZESSWERK_OIDC_CLIENT_ID.",
+        ),
+        (
+            {"PROZESSWERK_LOCALAUTH_LIMITS": '{"per_ipp":5}'},
+            "Invalid server setting. Check PROZESSWERK_LOCALAUTH_LIMITS.",
         ),
         (
             {"PROZESSWERK_WEBHOOKS_ACTIVE_KEY": "only-half"},
@@ -150,17 +154,15 @@ def test_fastapi_cli_explains_missing_signing_key() -> None:
     )
 
 
-def test_fastapi_cli_explains_missing_login_limits() -> None:
+def test_fastapi_cli_explains_missing_login_method() -> None:
     settings = {
-        key: value
-        for key, value in SERVER_ENV.items()
-        if key != "PROZESSWERK_AUTH_LIMITS"
-    } | {"PROZESSWERK_DATABASE_URL": DATABASE_URL}
+        "PROZESSWERK_SESSION_SIGNING_KEY": "test-only-" * 4,
+        "PROZESSWERK_DATABASE_URL": DATABASE_URL,
+    }
     with patch.dict(os.environ, settings, clear=True), pytest.raises(SystemExit) as exc:
         run_path(str(ROOT / "app.py"))
     assert str(exc.value) == (
-        "Missing server setting. Local login needs PROZESSWERK_AUTH_LIMITS. "
-        "Without local login, configure OIDC."
+        "Nobody can sign in. Set PROZESSWERK_LOCALAUTH_ENABLED=true, or configure OIDC."
     )
 
 

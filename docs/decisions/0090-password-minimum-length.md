@@ -17,9 +17,9 @@ asked for this decision.
 
 - `password_min_length` in the authentication configuration sets the minimum for
   every local password. Its environment variable is
-  `PROZESSWERK_AUTH_PASSWORD_MIN_LENGTH`. The default is 12, the stricter of the
-  two earlier values. The value must be from 1 to 4096. The server refuses to
-  start with any other value.
+  `PROZESSWERK_LOCALAUTH_PASSWORD_MIN_LENGTH`. The default is 12, the stricter
+  of the two earlier values. The value must be from 1 to 4096. The server
+  refuses to start with any other value.
 - The same value applies to account creation, to a holder's own change, to an
   administrator's set, and to `pwk admin bootstrap`. A shorter password is
   refused with 422, or with exit code 2 for bootstrap.

@@ -50,9 +50,10 @@ Local auth is off by default and enabled with `AuthConfig.local_enabled`.
   response.
 - `LoginLimits` sets the number of failed attempts per username and per client
   IP within a fixed window. The window starts at the first attempt for each key.
-  When either limit is reached, refuse attempts until that window expires.
-  Successful logins do not reset the counters. Migration `0005` stores the
-  shared counters under hashes of the username and IP.
+  The defaults are 5 per username and 30 per IP in five minutes. When either
+  limit is reached, refuse attempts until that window expires. Successful logins
+  do not reset the counters. Migration `0005` stores the shared counters under
+  hashes of the username and IP.
 - With `local_enabled` false, the API omits local login from OpenAPI and returns
   404 for that route before validating credentials or headers. Refresh rejects
   existing local sessions. Local users and their data are kept. Disabling is not

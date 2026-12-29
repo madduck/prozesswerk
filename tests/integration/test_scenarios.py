@@ -17,9 +17,9 @@ def seeded(app_database: Engine, monkeypatch: pytest.MonkeyPatch) -> str:
     password = token_hex(24)
     monkeypatch.setenv("PROZESSWERK_SESSION_SIGNING_KEY", token_hex(32))
     monkeypatch.setenv("PROZESSWERK_SESSION_TTL", "P1D")
-    monkeypatch.setenv("PROZESSWERK_AUTH_ENABLED", "true")
+    monkeypatch.setenv("PROZESSWERK_LOCALAUTH_ENABLED", "true")
     monkeypatch.setenv(
-        "PROZESSWERK_AUTH_LIMITS", '{"per_username":5,"per_ip":30,"window":"PT5M"}'
+        "PROZESSWERK_LOCALAUTH_LIMITS", '{"per_username":5,"per_ip":30,"window":"PT5M"}'
     )
     asyncio.run(db.users(password))
     asyncio.run(db.examples(password))
