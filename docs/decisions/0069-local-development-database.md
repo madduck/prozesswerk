@@ -42,3 +42,5 @@ development containers need a reset to use the new name.
 - 2026-12-29: The scripts have commands: `pwk_migrate`, `pwk_db` and
   `pwk_run_tests`. The default password is `changeme1234`, which meets the
   default minimum length.
+- 2026-12-29: The fallback passwords in Compose and the service that warned
+  about them are gone. The defaults are in `env.example` only.

@@ -35,9 +35,8 @@ settings, copy `env.example` to `.env`, which Git ignores, and load that file.
 Compose creates the
 [`prozesswerk_dev` database](decisions/0069-local-development-database.md) on
 `127.0.0.1:15433`, with separate migration, runtime and data reader accounts,
-but no tables. If a password is not set, Compose uses a fallback, and the `warn`
-service prints a warning
-(`podman-compose -f deploy/compose.dev.yaml logs warn`).
+but no tables. Every `podman-compose` command for this file needs the settings,
+so load them first in each new shell.
 
 PostgreSQL stores the passwords only when the data volume is first created.
 Changing a password later needs `down -v` (see below).

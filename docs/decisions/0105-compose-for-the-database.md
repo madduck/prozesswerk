@@ -22,8 +22,8 @@ file. The service publishes no port. `deploy/compose.dev.yaml` is a separate
 file for development. It defines PostgreSQL alone, on a loopback port that
 `env.example` sets, so development needs none of the engine's settings.
 `podman-compose` or Docker Compose runs it. The file creates the roles and takes
-its passwords from the environment (ADR-0069). It runs no migrations.
-`pwk_migrate` does that.
+its passwords from the environment (ADR-0069). It has no defaults, and stops if
+one is missing. It runs no migrations. `pwk_migrate` does that.
 
 ## Consequences
 
