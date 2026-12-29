@@ -6,7 +6,7 @@ from pydantic import ValidationError
 from prozesswerk.api.server import ServerSettings
 from prozesswerk.config.auth import AuthConfig
 
-MINIMUM = "PROZESSWERK_AUTH__PASSWORD_MIN_LENGTH"
+MINIMUM = "PROZESSWERK_AUTH_PASSWORD_MIN_LENGTH"
 
 
 def test_default_minimum_is_twelve() -> None:
@@ -28,15 +28,15 @@ def test_minimum_outside_bounds_is_refused(minimum: int) -> None:
 def test_server_refuses_to_start_with_invalid_minimum(
     minimum: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("PROZESSWERK_SESSION__SIGNING_KEY", "test-only-" * 4)
-    monkeypatch.setenv("PROZESSWERK_SESSION__SESSION_TTL", "P1D")
+    monkeypatch.setenv("PROZESSWERK_SESSION_SIGNING_KEY", "test-only-" * 4)
+    monkeypatch.setenv("PROZESSWERK_SESSION_TTL", "P1D")
     monkeypatch.setenv(MINIMUM, minimum)
     with pytest.raises(ValidationError, match="password_min_length"):
         ServerSettings()
 
 
 def test_server_reads_minimum_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("PROZESSWERK_SESSION__SIGNING_KEY", "test-only-" * 4)
-    monkeypatch.setenv("PROZESSWERK_SESSION__SESSION_TTL", "P1D")
+    monkeypatch.setenv("PROZESSWERK_SESSION_SIGNING_KEY", "test-only-" * 4)
+    monkeypatch.setenv("PROZESSWERK_SESSION_TTL", "P1D")
     monkeypatch.setenv(MINIMUM, "16")
     assert ServerSettings().auth.password_min_length == 16

@@ -28,8 +28,8 @@ def _environment(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in list(os.environ):
         if name.startswith("PROZESSWERK_"):
             monkeypatch.delenv(name)
-    monkeypatch.setenv("PROZESSWERK_SESSION__SIGNING_KEY", "test-only-" * 4)
-    monkeypatch.setenv("PROZESSWERK_SESSION__SESSION_TTL", "P1D")
+    monkeypatch.setenv("PROZESSWERK_SESSION_SIGNING_KEY", "test-only-" * 4)
+    monkeypatch.setenv("PROZESSWERK_SESSION_TTL", "P1D")
 
 
 def _set(monkeypatch: pytest.MonkeyPatch, env: dict[str, str]) -> None:

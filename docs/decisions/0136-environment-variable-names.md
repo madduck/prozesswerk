@@ -28,6 +28,13 @@ variables repeated the nesting of the engine's settings models, as in
   starts with `PWK_`.
 - The key ring for webhook secrets (ADR-0096) is
   `PROZESSWERK_WEBHOOKS_ACTIVE_KEY` and `PROZESSWERK_WEBHOOKS_KEYS`.
+- The session settings are `PROZESSWERK_SESSION_SIGNING_KEY` and
+  `PROZESSWERK_SESSION_TTL`. Local login is `PROZESSWERK_AUTH_ENABLED`,
+  `PROZESSWERK_AUTH_LIMITS` and `PROZESSWERK_AUTH_PASSWORD_MIN_LENGTH`. The
+  trusted origins are `PROZESSWERK_BROWSER_ORIGINS` and
+  `PROZESSWERK_WEBSOCKET_ORIGINS`.
+- One table, `src/prozesswerk/config/environment.py`, maps each name to its
+  setting. The engine does not report a name that it does not know.
 - The old names have no alias and no fallback.
 
 ## Consequences
@@ -43,4 +50,5 @@ The names of the settings models in the code do not change.
 
 - 2026-12-28: Accepted.
 - 2026-12-29: The variables for webhook secrets are flat too. `PWK_ORIGIN`
-  becomes `PROZESSWERK_ORIGIN`.
+  becomes `PROZESSWERK_ORIGIN`. The session, login and origin variables lose the
+  nesting.

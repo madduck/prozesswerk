@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy.engine import make_url
 
 from prozesswerk.api.server import ServerSettings
+from prozesswerk.config.environment import VARIABLES
 from scripts import migrate
 
 ROOT = migrate.ROOT
@@ -59,13 +60,13 @@ def test_env_example_lists_every_variable_of_the_deployment() -> None:
     listed = set(
         re.findall(r"^#?([A-Z_]+)=", ENV_FILE.read_text("utf-8"), re.MULTILINE)
     )
-    used: set[str] = set()
+    used = set(VARIABLES)
     for name in ("deploy/compose.yaml", "deploy/compose.dev.yaml"):
         used |= set(re.findall(r"\$\{([A-Z_]+)", (ROOT / name).read_text("utf-8")))
     operations = (ROOT / "docs/operations.md").read_text("utf-8")
     used |= set(re.findall(r"\bPROZESSWERK_[A-Z_]*[A-Z]\b", operations))
     # The file sets the limits as one JSON value.
-    used = {name for name in used if "__LIMITS__" not in name}
+    used = {name for name in used if "_LIMITS__" not in name}
     assert used - listed == set()
 
 

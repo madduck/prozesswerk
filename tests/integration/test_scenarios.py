@@ -15,11 +15,11 @@ from scripts import db, scenarios
 def seeded(app_database: Engine, monkeypatch: pytest.MonkeyPatch) -> str:
     """Install the team example and return the shared password."""
     password = token_hex(24)
-    monkeypatch.setenv("PROZESSWERK_SESSION__SIGNING_KEY", token_hex(32))
-    monkeypatch.setenv("PROZESSWERK_SESSION__SESSION_TTL", "P1D")
-    monkeypatch.setenv("PROZESSWERK_AUTH__LOCAL_ENABLED", "true")
+    monkeypatch.setenv("PROZESSWERK_SESSION_SIGNING_KEY", token_hex(32))
+    monkeypatch.setenv("PROZESSWERK_SESSION_TTL", "P1D")
+    monkeypatch.setenv("PROZESSWERK_AUTH_ENABLED", "true")
     monkeypatch.setenv(
-        "PROZESSWERK_AUTH__LIMITS", '{"per_username":5,"per_ip":30,"window":"PT5M"}'
+        "PROZESSWERK_AUTH_LIMITS", '{"per_username":5,"per_ip":30,"window":"PT5M"}'
     )
     asyncio.run(db.users(password))
     asyncio.run(db.examples(password))

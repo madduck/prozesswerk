@@ -13,9 +13,9 @@ from fastapi import FastAPI
 from scripts.check_stories import ROOT
 
 SERVER_ENV = {
-    "PROZESSWERK_SESSION__SIGNING_KEY": "test-only-" * 4,
-    "PROZESSWERK_AUTH__LOCAL_ENABLED": "true",
-    "PROZESSWERK_AUTH__LIMITS": '{"per_username":3,"per_ip":5,"window":"PT1M"}',
+    "PROZESSWERK_SESSION_SIGNING_KEY": "test-only-" * 4,
+    "PROZESSWERK_AUTH_ENABLED": "true",
+    "PROZESSWERK_AUTH_LIMITS": '{"per_username":3,"per_ip":5,"window":"PT1M"}',
 }
 DATABASE_URL = "postgresql+psycopg://test@example.org/test"
 
@@ -66,20 +66,22 @@ def test_fastapi_cli_explains_missing_database_url() -> None:
     ("settings", "message"),
     [
         (
-            {"PROZESSWERK_SESSION__SIGNING_KEY": "secret"},
-            "Invalid server setting. Check PROZESSWERK_SESSION__SIGNING_KEY.",
+            {"PROZESSWERK_SESSION_SIGNING_KEY": "secret"},
+            "Invalid server setting. Check PROZESSWERK_SESSION_SIGNING_KEY.",
         ),
         (
-            {"PROZESSWERK_SESSION": "secret"},
+            {"PROZESSWERK_BROWSER_ORIGINS": "https://ui.example.org"},
             "Cannot read server settings. Check the format of your PROZESSWERK_ environment variables.",
         ),
         (
-            {"PROZESSWERK_SESSION__SESSION_TTL": "0"},
-            "Invalid server setting. Check PROZESSWERK_SESSION__SESSION_TTL.",
+            {
+                "PROZESSWERK_AUTH_LIMITS": '{"per_username":0,"per_ip":5,"window":"PT1M"}'
+            },
+            "Invalid server setting. Check PROZESSWERK_AUTH_LIMITS__PER_USERNAME.",
         ),
         (
-            {"PROZESSWERK_SESSION__SECRET_INPUT": "test-only"},
-            "Invalid server setting. Check PROZESSWERK_SESSION.",
+            {"PROZESSWERK_SESSION_TTL": "0"},
+            "Invalid server setting. Check PROZESSWERK_SESSION_TTL.",
         ),
         (
             {
@@ -144,7 +146,7 @@ def test_fastapi_cli_explains_missing_signing_key() -> None:
     with patch.dict(os.environ, clear=True), pytest.raises(SystemExit) as exc:
         run_path(str(ROOT / "app.py"))
     assert str(exc.value) == (
-        "Missing server setting. Set PROZESSWERK_SESSION__SIGNING_KEY."
+        "Missing server setting. Set PROZESSWERK_SESSION_SIGNING_KEY."
     )
 
 
@@ -152,12 +154,12 @@ def test_fastapi_cli_explains_missing_login_limits() -> None:
     settings = {
         key: value
         for key, value in SERVER_ENV.items()
-        if key != "PROZESSWERK_AUTH__LIMITS"
+        if key != "PROZESSWERK_AUTH_LIMITS"
     } | {"PROZESSWERK_DATABASE_URL": DATABASE_URL}
     with patch.dict(os.environ, settings, clear=True), pytest.raises(SystemExit) as exc:
         run_path(str(ROOT / "app.py"))
     assert str(exc.value) == (
-        "Missing server setting. Local login needs PROZESSWERK_AUTH__LIMITS. "
+        "Missing server setting. Local login needs PROZESSWERK_AUTH_LIMITS. "
         "Without local login, configure OIDC."
     )
 

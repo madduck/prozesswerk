@@ -532,12 +532,12 @@ def test_server_starts_webhook_features_only_with_the_secrets_ring(
         if name.startswith(("PROZESSWERK_OIDC_", "PROZESSWERK_WEBHOOKS_"))
     ]:
         monkeypatch.delenv(name)
-    monkeypatch.setenv("PROZESSWERK_AUTH__LOCAL_ENABLED", "true")
-    monkeypatch.setenv("PROZESSWERK_AUTH__LIMITS__PER_USERNAME", "3")
-    monkeypatch.setenv("PROZESSWERK_AUTH__LIMITS__PER_IP", "5")
-    monkeypatch.setenv("PROZESSWERK_AUTH__LIMITS__WINDOW", "PT1M")
-    monkeypatch.setenv("PROZESSWERK_SESSION__SIGNING_KEY", "test-only-" * 4)
-    monkeypatch.setenv("PROZESSWERK_SESSION__SESSION_TTL", "P1D")
+    monkeypatch.setenv("PROZESSWERK_AUTH_ENABLED", "true")
+    monkeypatch.setenv("PROZESSWERK_AUTH_LIMITS__PER_USERNAME", "3")
+    monkeypatch.setenv("PROZESSWERK_AUTH_LIMITS__PER_IP", "5")
+    monkeypatch.setenv("PROZESSWERK_AUTH_LIMITS__WINDOW", "PT1M")
+    monkeypatch.setenv("PROZESSWERK_SESSION_SIGNING_KEY", "test-only-" * 4)
+    monkeypatch.setenv("PROZESSWERK_SESSION_TTL", "P1D")
     key = b64encode(b"a" * 32).decode()
     if ring == "secrets":
         monkeypatch.setenv("PROZESSWERK_WEBHOOKS_ACTIVE_KEY", "test")

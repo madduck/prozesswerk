@@ -206,8 +206,8 @@ Set these:
 - `PROZESSWERK_ORIGIN`: the exact public origin, for example
   `https://example.org`. Without the right origin, the engine refuses live
   updates.
-- `PROZESSWERK_SESSION__SIGNING_KEY`: a random key of at least 32 characters,
-  for example from `openssl rand -hex 32`.
+- `PROZESSWERK_SESSION_SIGNING_KEY`: a random key of at least 32 characters, for
+  example from `openssl rand -hex 32`.
 
 Set these only when you use them:
 
@@ -407,22 +407,21 @@ Bootstrap does not enable local login.
 ## Browser login, bearer API and CLI
 
 Run Uvicorn behind a TLS reverse proxy (ADR-0061). Supply the runtime database
-URL and `PROZESSWERK_SESSION__SIGNING_KEY` through the secret store. Use a
-random signing key of at least 32 bytes. Keep it separate from the encryption
-key. Enable at least one login method. Sessions last 24 hours by default. To
-change the lifetime for both login methods, set
-`PROZESSWERK_SESSION__SESSION_TTL` to a positive duration, for example `PT8H`
-for eight hours. Local login requires rate limits. These are example local login
-settings, not defaults:
+URL and `PROZESSWERK_SESSION_SIGNING_KEY` through the secret store. Use a random
+signing key of at least 32 bytes. Keep it separate from the encryption key.
+Enable at least one login method. Sessions last 24 hours by default. To change
+the lifetime for both login methods, set `PROZESSWERK_SESSION_TTL` to a positive
+duration, for example `PT8H` for eight hours. Local login requires rate limits.
+These are example local login settings, not defaults:
 
 ```sh
-export PROZESSWERK_AUTH__LOCAL_ENABLED=true
-export PROZESSWERK_AUTH__LIMITS__PER_USERNAME=5
-export PROZESSWERK_AUTH__LIMITS__PER_IP=30
-export PROZESSWERK_AUTH__LIMITS__WINDOW=PT5M
+export PROZESSWERK_AUTH_ENABLED=true
+export PROZESSWERK_AUTH_LIMITS__PER_USERNAME=5
+export PROZESSWERK_AUTH_LIMITS__PER_IP=30
+export PROZESSWERK_AUTH_LIMITS__WINDOW=PT5M
 ```
 
-Set `PROZESSWERK_AUTH__PASSWORD_MIN_LENGTH` to the shortest allowed new local
+Set `PROZESSWERK_AUTH_PASSWORD_MIN_LENGTH` to the shortest allowed new local
 password. The default is 12, and the value may be from 1 to 4096. The server
 refuses to start with any other value. The minimum applies to account creation,
 password changes and administrator-set passwords. Set the same value where
@@ -458,9 +457,9 @@ Only trust forwarded client addresses from the proxy. The API uses this address
 for login rate limits. Strip query strings from proxy logs and never log cookies
 or authorisation headers.
 
-For a browser client on a sibling host, set `PROZESSWERK_AUTH__BROWSER_ORIGINS`
-to a JSON list of exact HTTPS origins, for example `["https://ui.example.org"]`
-for an engine at `https://api.example.org`. Use lower-case host names. Include a
+For a browser client on a sibling host, set `PROZESSWERK_BROWSER_ORIGINS` to a
+JSON list of exact HTTPS origins, for example `["https://ui.example.org"]` for
+an engine at `https://api.example.org`. Use lower-case host names. Include a
 non-default port but omit the trailing slash. Choose only trusted hosts on the
 same registrable domain. Remove each entry before you give up control of the
 host.
@@ -476,9 +475,9 @@ cookie-authenticated WebSockets and receive login redirects. Set
 `credentials: "include"` on browser requests. Keep the `__Host-` cookies on the
 engine host. Do not add a cookie domain or CORS headers at the proxy.
 
-For socket access alone, use `PROZESSWERK_AUTH__WEBSOCKET_ORIGINS` in the same
-format. Both lists default to empty. This disables CORS, restricts login returns
-to local paths and rejects all cookie-authenticated socket upgrades.
+For socket access alone, use `PROZESSWERK_WEBSOCKET_ORIGINS` in the same format.
+Both lists default to empty. This disables CORS, restricts login returns to
+local paths and rejects all cookie-authenticated socket upgrades.
 
 On the client, set the server origin in `config.toml` under the platform’s
 `prozesswerk` configuration directory (`server = "https://example.org"`), set
@@ -583,10 +582,10 @@ deployed server, and use it only with the engine bound to loopback.
 
 When the flag is on, the engine accepts HTTP origins on host `localhost`, with
 or without a port, if the exact origin is listed in
-`PROZESSWERK_AUTH__BROWSER_ORIGINS` or `PROZESSWERK_AUTH__WEBSOCKET_ORIGINS`.
-With the flag off, a `localhost` HTTP origin in `browser_origins` is rejected at
-startup. In `websocket_origins`, which has no startup check, it is refused at
-run time. `127.0.0.1` stays refused either way.
+`PROZESSWERK_BROWSER_ORIGINS` or `PROZESSWERK_WEBSOCKET_ORIGINS`. With the flag
+off, a `localhost` HTTP origin in `browser_origins` is rejected at startup. In
+`websocket_origins`, which has no startup check, it is refused at run time.
+`127.0.0.1` stays refused either way.
 
 When the flag is on, the engine also accepts an HTTP callback on host
 `localhost` in a login request. The issuer and the provider endpoints stay on

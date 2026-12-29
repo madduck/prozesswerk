@@ -5,7 +5,6 @@ from collections.abc import Collection
 from datetime import timedelta
 
 from pydantic import BaseModel, Field, HttpUrl, PositiveInt, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .dev import allow_http_localhost
 
@@ -54,12 +53,3 @@ class AuthConfig(BaseModel):
             ):
                 raise ValueError("invalid_browser_origin")
         return origins
-
-
-class AuthSettings(BaseSettings):
-    """Read the local-account policy for commands that run without the server."""
-
-    model_config = SettingsConfigDict(
-        env_prefix="PROZESSWERK_", env_nested_delimiter="__", hide_input_in_errors=True
-    )
-    auth: AuthConfig = AuthConfig()

@@ -62,7 +62,7 @@ def test_connection_settings_are_not_printed(monkeypatch: pytest.MonkeyPatch) ->
 def test_bootstrap_refuses_password_below_configured_minimum(
     minimum: str, length: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("PROZESSWERK_AUTH__PASSWORD_MIN_LENGTH", minimum)
+    monkeypatch.setenv("PROZESSWERK_AUTH_PASSWORD_MIN_LENGTH", minimum)
     secret = "x" * length
     result = CliRunner().invoke(
         app,
@@ -79,7 +79,7 @@ def test_bootstrap_refuses_password_below_configured_minimum(
 def test_bootstrap_passes_password_at_default_minimum(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.delenv("PROZESSWERK_AUTH__PASSWORD_MIN_LENGTH", raising=False)
+    monkeypatch.delenv("PROZESSWERK_AUTH_PASSWORD_MIN_LENGTH", raising=False)
     monkeypatch.delenv("PROZESSWERK_DATABASE_URL", raising=False)
     result = CliRunner().invoke(
         app,
@@ -95,9 +95,9 @@ def test_bootstrap_passes_password_at_default_minimum(
 def test_bootstrap_refuses_invalid_minimum_before_prompt(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("PROZESSWERK_AUTH__PASSWORD_MIN_LENGTH", "0")
+    monkeypatch.setenv("PROZESSWERK_AUTH_PASSWORD_MIN_LENGTH", "0")
     result = CliRunner().invoke(
         app, ["admin", "bootstrap", "jane"], catch_exceptions=False
     )
     assert result.exit_code == 1
-    assert "PROZESSWERK_AUTH__PASSWORD_MIN_LENGTH" in result.stderr
+    assert "PROZESSWERK_AUTH_PASSWORD_MIN_LENGTH" in result.stderr

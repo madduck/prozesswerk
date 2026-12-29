@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from pydantic_settings import SettingsError
 
 from prozesswerk.api.server import create_server
+from prozesswerk.config.environment import VARIABLES
 
 try:
     app = create_server()
@@ -39,13 +40,10 @@ except ValidationError as exc:
                 ).format(active=ring[0], keys=ring[1])
             )
             continue
-        if path == ("session",) and kind == "missing":
-            path = ("session", "signing_key")
-        if kind == "extra_forbidden":
-            path = path[:-1]
-        if path[:1] == ("federation",):
-            path = (f"oidc_{path[-1]}",)
-        setting = "PROZESSWERK_" + "__".join(path).upper()
+        setting = next(
+            (name for name, target in VARIABLES.items() if target == path),
+            "PROZESSWERK_" + "_".join(path).upper(),
+        )
         message = (
             _("Missing server setting. Set {setting}.")
             if kind == "missing"
@@ -63,7 +61,7 @@ except ValueError:
     # Only create_app raises a plain ValueError; config errors are ValidationError.
     raise SystemExit(
         _(
-            "Missing server setting. Local login needs PROZESSWERK_AUTH__LIMITS. "
+            "Missing server setting. Local login needs PROZESSWERK_AUTH_LIMITS. "
             "Without local login, configure OIDC."
         )
     ) from None

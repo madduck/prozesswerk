@@ -78,12 +78,12 @@ def test_server_factory(
                 hide_password=False
             ),
         )
-    monkeypatch.setenv("PROZESSWERK_AUTH__LOCAL_ENABLED", "true")
-    monkeypatch.setenv("PROZESSWERK_AUTH__LIMITS__PER_USERNAME", "3")
-    monkeypatch.setenv("PROZESSWERK_AUTH__LIMITS__PER_IP", "5")
-    monkeypatch.setenv("PROZESSWERK_AUTH__LIMITS__WINDOW", "PT1M")
-    monkeypatch.setenv("PROZESSWERK_SESSION__SIGNING_KEY", "test-only-" * 4)
-    monkeypatch.setenv("PROZESSWERK_SESSION__SESSION_TTL", "P1D")
+    monkeypatch.setenv("PROZESSWERK_AUTH_ENABLED", "true")
+    monkeypatch.setenv("PROZESSWERK_AUTH_LIMITS__PER_USERNAME", "3")
+    monkeypatch.setenv("PROZESSWERK_AUTH_LIMITS__PER_IP", "5")
+    monkeypatch.setenv("PROZESSWERK_AUTH_LIMITS__WINDOW", "PT1M")
+    monkeypatch.setenv("PROZESSWERK_SESSION_SIGNING_KEY", "test-only-" * 4)
+    monkeypatch.setenv("PROZESSWERK_SESSION_TTL", "P1D")
     app = create_server()
 
     async def exercise() -> None:

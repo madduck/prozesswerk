@@ -17,8 +17,9 @@ from sqlmodel import Session
 from typer import _completion_shared  # Typer has no public completion API.
 
 from ..auth.bootstrap import AdministratorExists, UsernameTaken, bootstrap
-from ..config.auth import AuthSettings
+from ..config.auth import AuthConfig
 from ..config.bundle import BundleConfig
+from ..config.environment import read_section
 from ..db.engine import database_engine
 from ..schemas import (
     ArchiveProcess,
@@ -846,10 +847,10 @@ def bootstrap_admin(
             _("Enter a username without leading or trailing spaces.")
         )
     try:
-        minimum = AuthSettings().auth.password_min_length
+        minimum = AuthConfig(**read_section("auth")).password_min_length
     except ValidationError:
         typer.echo(
-            _("Invalid password minimum. Check PROZESSWERK_AUTH__PASSWORD_MIN_LENGTH."),
+            _("Invalid password minimum. Check PROZESSWERK_AUTH_PASSWORD_MIN_LENGTH."),
             err=True,
         )
         raise typer.Exit(1) from None

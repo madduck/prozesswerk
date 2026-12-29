@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -9,10 +10,10 @@ from functools import partial
 from typing import Any
 
 from fastapi import FastAPI
-from pydantic import BaseModel, SecretStr
+from pydantic import SecretStr
 from pydantic_settings import (
     BaseSettings,
-    EnvSettingsSource,
+    InitSettingsSource,
     PydanticBaseSettingsSource,
     SettingsConfigDict,
 )
@@ -21,7 +22,7 @@ from ..auth.credentials import CredentialKeys
 from ..auth.provider import Federation
 from ..config.auth import AuthConfig
 from ..config.cleanup import CleanupConfig
-from ..config.oidc import OIDCConfig, ProviderConfig
+from ..config.environment import read_section
 from ..config.session import SessionConfig
 from ..db.engine import database_engine
 from ..notifications.delivery import deliver
@@ -33,45 +34,11 @@ from . import create_app
 logger = logging.getLogger(__name__)
 
 
-class _ServerEnvironment(EnvSettingsSource):
-    """Read OIDC and webhook settings from flat names, and the rest as usual."""
-
-    def _flat(self, model: type[BaseModel], prefix: str) -> dict[str, Any]:
-        """Read the fields of one model from variables that start with the prefix."""
-        values = EnvSettingsSource(
-            model,  # type: ignore[arg-type]  # Reads only the fields.
-            env_prefix=prefix,
-        )()
-        if model is CredentialKeys:
-            # The setting is "active", but the variable says what is active.
-            values.pop("active", None)
-            active = self.env_vars.get(f"{prefix}ACTIVE_KEY".lower())
-            if active is not None:
-                values["active"] = active
-        return values
-
-    def __call__(self) -> dict[str, Any]:
-        values = super().__call__()
-        values.pop("federation", None)
-        values.pop("secrets", None)
-        oidc = {
-            "provider": self._flat(ProviderConfig, "PROZESSWERK_OIDC_"),
-            "keys": self._flat(CredentialKeys, "PROZESSWERK_OIDC_"),
-            "groups": self._flat(OIDCConfig, "PROZESSWERK_OIDC_"),
-        }
-        # Any one variable turns a feature on, so that a missing one is reported.
-        if any(oidc.values()):
-            values["federation"] = oidc
-        if webhooks := self._flat(CredentialKeys, "PROZESSWERK_WEBHOOKS_"):
-            values["secrets"] = webhooks
-        return values
-
-
 class ServerSettings(BaseSettings):
     """Validate environment settings before serving any requests."""
 
     model_config = SettingsConfigDict(
-        env_prefix="PROZESSWERK_", env_nested_delimiter="__", hide_input_in_errors=True
+        env_prefix="PROZESSWERK_", hide_input_in_errors=True
     )
     data_database_url: SecretStr | None = None
     auth: AuthConfig = AuthConfig()
@@ -89,8 +56,18 @@ class ServerSettings(BaseSettings):
         dotenv_settings: PydanticBaseSettingsSource,
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
-        """Read the environment only."""
-        return init_settings, _ServerEnvironment(settings_cls)
+        """Read the environment only, by the names in `config.environment`."""
+        # The model names a missing signing key itself.
+        values: dict[str, Any] = {"session": read_section("session")}
+        for name in ("auth", "federation", "secrets", "cleanup"):
+            if section := read_section(name):
+                values[name] = section
+        if "federation" in values:
+            # Any one variable turns OIDC on, so that a missing one is reported.
+            values["federation"] = {"provider": {}, "keys": {}} | values["federation"]
+        if url := os.environ.get("PROZESSWERK_DATA_DATABASE_URL"):
+            values["data_database_url"] = url
+        return init_settings, InitSettingsSource(settings_cls, values)
 
 
 def _clock() -> datetime:
