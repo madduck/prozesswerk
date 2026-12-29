@@ -83,21 +83,21 @@ def test_fastapi_cli_explains_missing_database_url() -> None:
         ),
         (
             {
-                "PROZESSWERK_OIDC_ACTIVE": "test",
+                "PROZESSWERK_OIDC_ACTIVE_KEY": "test",
                 "PROZESSWERK_OIDC_KEYS": '{"test":"not-base64!"}',
                 "PROZESSWERK_OIDC_ISSUER": "https://id.example.org",
                 "PROZESSWERK_OIDC_CLIENT_ID": "test",
                 "PROZESSWERK_OIDC_CLIENT_SECRET": "test-only",
             },
             (
-                "Check PROZESSWERK_OIDC_ACTIVE and PROZESSWERK_OIDC_KEYS. "
+                "Check PROZESSWERK_OIDC_ACTIVE_KEY and PROZESSWERK_OIDC_KEYS. "
                 "The active key must exist. Each encryption key must be valid base64 "
                 "and decode to exactly 32 bytes."
             ),
         ),
         (
             {
-                "PROZESSWERK_OIDC_ACTIVE": "test",
+                "PROZESSWERK_OIDC_ACTIVE_KEY": "test",
                 "PROZESSWERK_OIDC_KEYS": dumps({"test": b64encode(b"a" * 32).decode()}),
                 "PROZESSWERK_OIDC_ISSUER": "https://id.example.org",
                 "PROZESSWERK_OIDC_CLIENT_SECRET": "test-only",

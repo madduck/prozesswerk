@@ -543,7 +543,7 @@ def test_server_starts_webhook_features_only_with_the_secrets_ring(
         monkeypatch.setenv("PROZESSWERK_SECRETS__ACTIVE", "test")
         monkeypatch.setenv("PROZESSWERK_SECRETS__KEYS", json.dumps({"test": key}))
     if ring == "federation":
-        monkeypatch.setenv("PROZESSWERK_OIDC_ACTIVE", "test")
+        monkeypatch.setenv("PROZESSWERK_OIDC_ACTIVE_KEY", "test")
         monkeypatch.setenv("PROZESSWERK_OIDC_KEYS", json.dumps({"test": key}))
         monkeypatch.setenv("PROZESSWERK_OIDC_ISSUER", "https://id.example.org")
         monkeypatch.setenv("PROZESSWERK_OIDC_CLIENT_ID", "test")

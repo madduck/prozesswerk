@@ -17,9 +17,10 @@ variables repeated the nesting of the engine's settings models, as in
   `ADMIN` (the superuser), `MIGRATOR`, `RUNTIME` or `READER`. The accounts that
   the development script creates use `PROZESSWERK_DB_SEED_PASSWORD`.
 - Each single sign-on variable is `PROZESSWERK_OIDC_` and the name of the
-  setting: `ISSUER`, `CLIENT_ID`, `CLIENT_SECRET`, `SCOPE`, `ACTIVE`, `KEYS`,
-  `GROUPS_CLAIM` and `AUTOCREATE_GROUPS`. Any one of them turns single sign-on
-  on, and the server then refuses to start until the required ones are set.
+  setting: `ISSUER`, `CLIENT_ID`, `CLIENT_SECRET`, `SCOPE`, `ACTIVE_KEY`,
+  `KEYS`, `GROUPS_CLAIM` and `AUTOCREATE_GROUPS`. Any one of them turns single
+  sign-on on, and the server then refuses to start until the required ones are
+  set.
 - The old names have no alias and no fallback.
 
 ## Consequences

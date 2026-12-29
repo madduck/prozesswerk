@@ -11,7 +11,7 @@ from prozesswerk.api.server import ServerSettings
 
 KEY = b64encode(b"a" * 32).decode()
 FEDERATION = {
-    "PROZESSWERK_OIDC_ACTIVE": "oidc",
+    "PROZESSWERK_OIDC_ACTIVE_KEY": "oidc",
     "PROZESSWERK_OIDC_KEYS": dumps({"oidc": KEY}),
     "PROZESSWERK_OIDC_ISSUER": "https://id.example.org",
     "PROZESSWERK_OIDC_CLIENT_ID": "client",
@@ -20,7 +20,8 @@ FEDERATION = {
 
 
 def _ring(prefix: str, active: str, keys: dict[str, str]) -> dict[str, str]:
-    return {f"{prefix}ACTIVE": active, f"{prefix}KEYS": dumps(keys)}
+    name = "ACTIVE_KEY" if prefix == "PROZESSWERK_OIDC_" else "ACTIVE"
+    return {f"{prefix}{name}": active, f"{prefix}KEYS": dumps(keys)}
 
 
 @pytest.fixture(autouse=True)
@@ -77,6 +78,14 @@ def test_every_oidc_variable_reaches_its_setting(
     assert federation.keys.active == "oidc"
     assert federation.groups.groups_claim == "roles"
     assert federation.groups.autocreate_groups is True
+
+
+def test_the_active_key_has_no_short_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    _set(monkeypatch, FEDERATION)
+    monkeypatch.delenv("PROZESSWERK_OIDC_ACTIVE_KEY")
+    monkeypatch.setenv("PROZESSWERK_OIDC_ACTIVE", "oidc")
+    with pytest.raises(ValidationError):
+        ServerSettings()
 
 
 def test_nested_federation_variables_are_not_read(

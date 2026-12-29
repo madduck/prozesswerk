@@ -45,6 +45,11 @@ class _ServerEnvironment(EnvSettingsSource):
             )()
             for name, field in Federation.model_fields.items()
         }
+        # The setting is "active", but the variable says what is active.
+        parts["keys"].pop("active", None)
+        active = self.env_vars.get("prozesswerk_oidc_active_key")
+        if active is not None:
+            parts["keys"]["active"] = active
         # Any one variable turns OIDC on, so that a missing one is reported.
         return values | ({"federation": parts} if any(parts.values()) else {})
 
