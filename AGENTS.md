@@ -189,6 +189,31 @@ bound. Changing it requires updating `docs/auth.md` and this file together.
 - Do not weaken checks, remove assertions, or mark regressions as expected
   failures. Report any check you did not run, and why.
 
+## Logging
+
+Operators read the server log to learn what happened, so write each line for
+someone who was not there.
+
+- Log every change of state at INFO, whether a person or a background job made
+  it. Name the actor, the object and the result by ID. A background job names
+  itself. Log after the change is committed, where the code can do so cheaply: a
+  line must not claim a change that a rollback undid.
+- Log a failure that an operator must act on at ERROR. Add a traceback only for
+  an unexpected exception. Log a state an operator can fix, such as a feature
+  that is off, at WARNING.
+- Log nothing for a read, or for a timer tick that finds no work.
+- Never log tokens, passwords, secrets, cookies, `Authorization` headers, query
+  strings (OIDC callbacks carry codes), request or webhook bodies, or form data.
+  Log IDs, states and reasons.
+- Use `logging.getLogger(__name__)`, `%`-style arguments and a complete English
+  sentence. These are diagnostics for operators, not user-visible text, so they
+  are not in the process bundle.
+- Keep third-party loggers quiet at INFO. If one logs per request, raise its
+  level where the server is configured (`create_server`).
+- Every new state change, background job or failure path adds its line in the
+  same commit, and the tests assert it where the behaviour is not trivial. Add
+  operator-visible lines to `docs/operations.md`.
+
 ## Implementation
 
 - Keep changes focused. Do not refactor, reformat or upgrade unrelated code or
