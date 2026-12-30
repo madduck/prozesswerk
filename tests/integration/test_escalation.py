@@ -110,7 +110,12 @@ def _waiting(run: _Votes, step: str = "check") -> list[str]:
 
 
 @pytest.mark.story("US-DES-04")
-def test_other_people_get_the_step(api: _Api, clock: Any) -> None:  # noqa: F811
+def test_other_people_get_the_step(
+    api: _Api,  # noqa: F811
+    clock: Any,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO)
     run = _started(api, _PROCESS)
     (task,) = run.client("joe", "GET", "tasks")["items"]
     assert (task["next_escalation"], task["handed_over"]) == ("assign", False)
@@ -127,6 +132,7 @@ def test_other_people_get_the_step(api: _Api, clock: Any) -> None:  # noqa: F811
     clock(minutes=1)
     _sweep(run)
     assert _waiting(run) == ["emily"]
+    assert "Escalated activation" in caplog.text
     first, second = _items(run, "check")
     assert (first["status"], second["status"]) == ("handed_over", "open")
     assert [p["display_name"] for p in first["done_by"]] == ["joe"]

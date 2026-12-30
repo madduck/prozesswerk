@@ -59,6 +59,8 @@ async def serve(url: str, deliver: Callable[[UUID], None], stop: asyncio.Event) 
                 )
 
         running = asyncio.create_task(manager.run(dequeue_timeout=timedelta(seconds=1)))
+        logger.info("Webhook delivery consumer started.")
         await stop.wait()
         manager.shutdown.set()
         await running
+        logger.info("Webhook delivery consumer stopped.")

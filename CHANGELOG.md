@@ -21,6 +21,9 @@ and this project adheres to
 - At INFO, the server logs each sign-in and each change request with the user
   who made it, for example `<user id> POST /api/v1/auth/logout -> 204`. Reads,
   token refreshes and device-login polls are not logged.
+- At INFO, the server logs each escalation and each delivered webhook
+  notification, and when the background watch and webhook consumer start and
+  stop.
 - Run the engine, its migrations and PostgreSQL from one Compose file,
   `deploy/compose.yaml`.
 - `env.example` lists every environment variable. For production, copy it to

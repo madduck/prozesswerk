@@ -149,6 +149,12 @@ def deliver(
             row.status = "failed"
             row.reason = "unbound"
             db.commit()
+            logger.warning(
+                "Notification %s not sent: webhook %s is not bound to process %s.",
+                notification_id,
+                webhook,
+                process,
+            )
             return
         event = db.get_one(Event, (row.run_id, row.event_seq))
         body = envelope(process, webhook, event)
@@ -204,3 +210,9 @@ def deliver(
                 enqueue_delivery(db, notification_id, wait)
     if error is not None:
         raise DeliveryFailed(error)
+    logger.info(
+        "Delivered notification %s to webhook %s of process %s.",
+        delivery_id,
+        webhook,
+        process,
+    )

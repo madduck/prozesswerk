@@ -59,11 +59,14 @@ def sweep(
         try:
             with Session(engine) as db, db.begin():
                 db.execute(_PATIENCE)
-                escalate(db, step, at)
+                fired = escalate(db, step, at)
         except Exception:  # One run must not stop the others.
             if step not in stuck:
                 logger.exception("Cannot escalate activation %s.", step)
             stuck.add(step)
+        else:
+            if fired:
+                logger.info("Escalated activation %s.", step)
 
 
 async def watch(
@@ -78,6 +81,7 @@ async def watch(
     """
     stuck: set[UUID] = set()
     away = False
+    logger.info("Watching for overdue steps every %s seconds.", every)
     while not stop.is_set():
         try:
             await asyncio.to_thread(

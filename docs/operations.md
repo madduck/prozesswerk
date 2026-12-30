@@ -32,6 +32,13 @@ sign-in. Token refreshes, device-login polls and reads are not logged. Uvicorn's
 WebSocket connection lines and the requests to the identity provider are below
 INFO.
 
+Background work logs at INFO too. The escalation watch logs its start and each
+step it escalates, as `Escalated activation <id>.`. The webhook consumer logs its
+start and stop, and each delivered notification, as `Delivered notification <id>
+to webhook <name> of process <name>.`. A notification whose webhook is no longer
+bound to its process is logged at WARNING and not sent. A failed attempt is
+logged at ERROR, including attempts that will be retried.
+
 Webhook retries run in that consumer too. A crashed API process therefore stops
 retries until it restarts. The retries wait in the queue, so none is lost, but
 none is sent until a server process runs the consumer again (ADR-0094).

@@ -96,12 +96,14 @@ def _transport(
 
 @pytest.mark.story("US-NTF-03")
 def test_signed_cloudevent_is_posted_to_the_checked_address(
-    app_database: Engine,
+    app_database: Engine, caplog: pytest.LogCaptureFixture
 ) -> None:
+    caplog.set_level(logging.INFO)
     row_id = _queue_row(app_database)
     seen: list[httpx2.Request] = []
     resolve = _resolver({"example.org": [_PUBLIC]})
     deliver(app_database, KEYS, _transport(seen), resolve, _clock, row_id)
+    assert f"Delivered notification {row_id} to webhook finance" in caplog.text
     (request,) = seen
     assert request.method == "POST"
     assert request.url.host == _PUBLIC
@@ -392,7 +394,7 @@ def test_unreadable_secret_is_recorded_as_a_failure(app_database: Engine) -> Non
 
 @pytest.mark.parametrize("change", ["deleted", "restricted"])
 def test_webhook_that_became_unusable_records_unbound_without_sending(
-    app_database: Engine, change: str
+    app_database: Engine, change: str, caplog: pytest.LogCaptureFixture
 ) -> None:
     row_id = _queue_row(app_database)
     with Session(app_database) as db, db.begin():
@@ -403,8 +405,10 @@ def test_webhook_that_became_unusable_records_unbound_without_sending(
             webhook.process_name = "Other"
     seen: list[httpx2.Request] = []
     resolve = _resolver({"example.org": [_PUBLIC]})
-    deliver(app_database, KEYS, _transport(seen), resolve, _clock, row_id)
+    with caplog.at_level(logging.WARNING):
+        deliver(app_database, KEYS, _transport(seen), resolve, _clock, row_id)
     assert seen == []
+    assert f"Notification {row_id} not sent" in caplog.text
     row = _row(app_database, row_id)
     assert (row.status, row.reason) == ("failed", "unbound")
 
