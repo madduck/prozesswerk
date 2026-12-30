@@ -1,38 +1,51 @@
-# Runs after the Check workflow ends. Pushes only when Check passed for a push
-# to main. Pull requests never get the Docker Hub secrets. Needs the secrets
+# Runs when Check passes on main, or by hand for a commit that passed Check.
+# Pull requests never get the Docker Hub secrets. Needs the secrets
 # DOCKERHUB_USERNAME and DOCKERHUB_TOKEN in the "docker" environment (an access
 # token with write scope). Docs: docs/operations.md, "Run in containers".
 name: Docker
 
 on:
   workflow_run:
-    workflows: [Check]
+    # GitHub drops the name "Check" when a pushed ref has an invalid check.yml.
+    workflows: [Check, .github/workflows/check.yml]
     types: [completed]
     branches: [main]
+  workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
-  group: docker-main
+  group: docker-${{ github.ref }}
 
 jobs:
   push:
     if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push'
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event != 'pull_request')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Environment secrets are only available to a job that names the environment.
     environment: docker
     env:
       IMAGE: madduck/prozesswerk
-      SHA: ${{ github.event.workflow_run.head_sha }}
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
+      - name: Require a passing Check for this commit
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=$(gh run list -R "$GITHUB_REPOSITORY" --workflow check.yml \
+            --commit "$SHA" --status success --json databaseId --jq length)
+          test "$passed" -gt 0
+
       # Build the commit that Check tested, not the current tip of main.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ env.SHA }}
           fetch-depth: 0
           fetch-tags: true
           persist-credentials: false
@@ -47,7 +60,7 @@ jobs:
         run: |
           {
             echo 'tags<<EOF'
-            echo "$IMAGE:latest"
+            if [ "$GITHUB_REF" = refs/heads/main ]; then echo "$IMAGE:latest"; fi
             echo "$IMAGE:sha-$(printf '%s' "$SHA" | cut -c1-7)"
             echo EOF
           } >> "$GITHUB_OUTPUT"

@@ -1,39 +1,52 @@
 # Publishes the package to PyPI when "Check" passes for a version tag such as
-# v0.2.0. It runs beside the Docker workflow and does not wait for it. The job
-# uses PyPI trusted publishing, so the repository stores no token. Docs:
-# docs/operations.md, "Publish to PyPI".
+# v0.2.0, or by hand for a tag whose commit passed "Check". It runs beside the
+# Docker workflow and does not wait for it. The job uses PyPI trusted publishing,
+# so the repository stores no token. Docs: docs/operations.md, "Publish to PyPI".
 name: PyPI
 
 on:
   workflow_run:
-    workflows: [Check]
+    # GitHub drops the name "Check" when a pushed ref has an invalid check.yml.
+    workflows: [Check, .github/workflows/check.yml]
     types: [completed]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: pypi-${{ github.event.workflow_run.head_branch }}
+  group: pypi-${{ github.event.workflow_run.head_branch || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   publish:
     if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      startsWith(github.event.workflow_run.head_branch, 'v')
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event != 'pull_request' &&
+      startsWith(github.event.workflow_run.head_branch, 'v'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
       name: pypi
       url: https://pypi.org/project/prozesswerk/
     permissions:
+      actions: read
       contents: read
       id-token: write
     env:
-      TAG: ${{ github.event.workflow_run.head_branch }}
-      SHA: ${{ github.event.workflow_run.head_sha }}
+      TAG: ${{ github.event.workflow_run.head_branch || github.ref_name }}
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
+      - name: Require a passing Check for this commit
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=$(gh run list -R "$GITHUB_REPOSITORY" --workflow check.yml \
+            --commit "$SHA" --status success --json databaseId --jq length)
+          test "$passed" -gt 0
+
       # Build the commit that Check tested.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,6 +54,12 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
           persist-credentials: false
+
+      # A branch can have the same name, so look the tag up.
+      - name: Require a version tag on this commit
+        run: |
+          printf '%s\n' "$TAG" | grep -Eq '^v[0-9]'
+          test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$(git rev-parse HEAD)"
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 

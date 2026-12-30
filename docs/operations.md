@@ -279,18 +279,26 @@ Every push and pull request runs the tests in the Check workflow. When a push to
 on Docker Hub (ADR-0133). Other branches, pull requests and git tags publish no
 image. Each image has the tags `sha-SHORTSHA` for its commit and `latest`.
 
+You can start each workflow by hand: open it on GitHub, select "Run workflow"
+and choose a branch or tag. Docker and PyPI refuse a commit that has not passed
+Check. A Docker run by hand sets `latest` only for `main`. A Check run by hand
+starts Docker and PyPI in the same way as a push.
+
 ## Publish to PyPI
 
 When the Check workflow passes for a git tag whose name starts with `v`, the
 PyPI workflow builds the package and uploads it to PyPI (ADR-0134). It runs
 beside the Docker workflow and does not wait for it. The tag must be `v`
 followed by the version that git derives (ADR-0135), or the job refuses to
-publish. Pushes to branches and pull requests publish nothing.
+publish. Pushes to branches and pull requests publish nothing. To publish by
+hand, start the PyPI workflow and choose the tag.
 
 The upload uses PyPI trusted publishing, so no token is stored. Before the first
 tag, configure a trusted publisher on PyPI for owner `madduck`, repository
 `prozesswerk`, workflow `pypi.yml` and environment `pypi`. Then restrict the
-`pypi` environment in the repository settings to tags.
+`pypi` environment in the repository settings to the branch `main` and the tags
+`v*`. GitHub runs the automatic upload with `main` as its ref, so a rule that
+allows only tags blocks it.
 
 ## Migrations
 

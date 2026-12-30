@@ -1,12 +1,13 @@
-# Runs the checks and the test suite on every push and pull request. The Docker
-# workflow builds only a push to main that passed this one. The suite runs in
-# three groups in parallel. The coverage job combines their data and enforces
+# Runs the checks and the test suite on every push and pull request, and by
+# hand. The Docker and PyPI workflows start when it passes. The suite runs in
+# parallel groups. The coverage job combines their data and enforces
 # 100 per cent over the whole suite.
 name: Check
 
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
