@@ -8,6 +8,12 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Changed
+
+- Every signed-in user can read the BPMN of a deployed definition at
+  `GET /api/v1/definitions/{id}/xml`, so the run and task pages can draw the
+  process. The bundle stays with designers and administrators (ADR-0137).
+
 ## [0.2.0] - 2026-12-29
 
 ### Added
@@ -23,9 +29,6 @@ and this project adheres to
 
 ### Changed
 
-- Every signed-in user can read the BPMN of a deployed definition at
-  `GET /api/v1/definitions/{id}/xml`, so the run and task pages can draw the
-  process. The bundle stays with designers and administrators (ADR-0137).
 - Renamed the environment variables. The old names have no alias, so the engine
   ignores them. Rename them when you upgrade (ADR-0136):
   - `PWK_ORIGIN` becomes `PROZESSWERK_ORIGIN`.
