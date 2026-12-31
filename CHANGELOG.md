@@ -13,6 +13,8 @@ and this project adheres to
 - Every signed-in user can read the BPMN of a deployed definition at
   `GET /api/v1/definitions/{id}/xml`, so the run and task pages can draw the
   process. The bundle stays with designers and administrators (ADR-0137).
+- At INFO, the server no longer logs each WebSocket `connection open` line.
+  It logs at DEBUG instead, which `--log-level debug` shows.
 
 ## [0.2.0] - 2026-12-29
 

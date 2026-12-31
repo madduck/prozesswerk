@@ -82,6 +82,15 @@ def create_server() -> FastAPI:
     logging.getLogger("uvicorn.error").addFilter(
         lambda record: '"WebSocket ' not in str(record.msg)
     )
+
+    def connection_open_at_debug(record: logging.LogRecord) -> bool:
+        """Log the WebSocket library's `connection open` at DEBUG, not INFO."""
+        if record.msg != "connection open":
+            return True
+        record.levelno, record.levelname = logging.DEBUG, "DEBUG"
+        return logging.getLogger("uvicorn.error").isEnabledFor(logging.DEBUG)
+
+    logging.getLogger("uvicorn.error").addFilter(connection_open_at_debug)
     # httpx2 logs each IdP request at INFO. Sign-ins are logged in the engine.
     logging.getLogger("httpx2").setLevel(logging.WARNING)
     logging.basicConfig(format="%(levelname)s %(name)s %(message)s")

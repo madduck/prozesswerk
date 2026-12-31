@@ -234,4 +234,24 @@ def test_uvicorn_and_idp_info_lines_are_hidden(
         '%s - "WebSocket %s" [accepted]', "192.0.2.1", "/ws"
     )
     logging.getLogger("uvicorn.error").info("Started server process [%d]", 1)
+    logging.getLogger("uvicorn.error").info("connection open")
     assert caplog.messages == ["Started server process [1]"]
+
+
+def test_websocket_connection_open_is_debug(caplog: pytest.LogCaptureFixture) -> None:
+    with patch.dict(
+        os.environ,
+        SERVER_ENV | {"PROZESSWERK_DATABASE_URL": DATABASE_URL},
+        clear=True,
+    ):
+        run_path(str(ROOT / "app.py"))
+    caplog.set_level(logging.DEBUG, logger="uvicorn.error")
+    caplog.clear()
+    logging.getLogger("uvicorn.error").info("connection open")
+    assert [(r.levelname, r.getMessage()) for r in caplog.records] == [
+        ("DEBUG", "connection open")
+    ]
+    caplog.set_level(logging.INFO, logger="uvicorn.error")
+    caplog.clear()
+    logging.getLogger("uvicorn.error").info("connection open")
+    assert caplog.messages == []
