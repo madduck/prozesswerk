@@ -124,9 +124,11 @@ def deliverables(
         for task, step in rows
         if task.data_ref is not None and (task.id in own or step in grants)
     }
-    if run.kickoff_ref is not None and start.attrib["id"] in grants:
+    starter = user_id == run.starter_id
+    if run.kickoff_ref is not None and (starter or start.attrib["id"] in grants):
         # `start` always records kickoff values with the first event (ADR-0111).
-        records[run.kickoff_ref, 1] = (start.attrib["id"], False)
+        # The starter wrote them, so they read all of them, as with own submissions.
+        records[run.kickoff_ref, 1] = (start.attrib["id"], starter)
     if not records:
         return schemas.Deliverables(
             steps={}, names={}, labels={}, links={}, head_seq=run.head_seq

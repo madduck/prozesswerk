@@ -25,10 +25,12 @@ could not keep a value from a step, unlike values from task forms.
 
 ## Consequences
 
-Start values and task values follow one sharing rule. The starter still cannot
-read their own start values again through the API. `pw:deliverable` remains
-limited to task fields.
+Start values and task values follow one sharing rule. The starter reads the
+start values they wrote through the API, as they read their own submissions
+(ADR-0066). `pw:deliverable` remains limited to task fields.
 
 ## History
 
 - 2026-12-25: Accepted.
+- 2026-12-31: The starter reads their own start values through
+  `GET /runs/{id}/deliverables`. The first version left them out.

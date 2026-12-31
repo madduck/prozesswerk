@@ -155,7 +155,7 @@ def test_only_a_starter_sees_whom_they_can_pick(
 def test_a_step_reads_only_the_start_values_it_declares(
     board: tuple[_Api, dict[str, str]],
 ) -> None:
-    """The actor reads the note while the task waits, and nobody else ever does."""
+    """The actor reads the note while the task waits, and the starter reads all of it."""
     client, ids = board
     xml = _EXAMPLE.replace(
         '<startEvent id="start">', '<startEvent id="start" name="Request">'
@@ -186,8 +186,14 @@ def test_a_step_reads_only_the_start_values_it_declares(
         # The title of `responsible` stays out with its value.
         assert shown.labels == {"start": {"note": "What to do"}}
         assert shown.links == {"start": ["note"]}
-        # The starter and an auditor see the run, with no records to read.
-        assert read("ben", run).steps == {}
+        # The starter reads the values they wrote, as they read their submissions.
+        assert read("ben", run).steps == {
+            "start": {
+                "note": "https://example.org/brief",
+                "responsible": [ids["emily"]],
+            }
+        }
+        # An auditor sees the run, with no records to read.
         assert read("alice", run).steps == {}
         with pytest.raises(LookupError):
             read("joe", run)

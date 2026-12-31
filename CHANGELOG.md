@@ -16,6 +16,11 @@ and this project adheres to
 - At INFO, the server no longer logs each WebSocket `connection open` line.
   It logs at DEBUG instead, which `--log-level debug` shows.
 
+### Fixed
+
+- Starters can read the start form values they wrote. `GET /runs/{id}/deliverables`
+  and `pwk runs deliverables` previously left them out (ADR-0111).
+
 ## [0.2.0] - 2026-12-29
 
 ### Added
